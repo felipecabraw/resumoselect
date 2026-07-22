@@ -1,0 +1,1513 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { v7 as uuid } from 'uuid'
+
+import { CaptureOverlay } from './components/CaptureOverlay'
+import { AppMenu } from './components/AppMenu'
+import { DocumentEditor } from './components/DocumentEditor'
+import { DonationDialog } from './components/Donation'
+import { Inspector } from './components/Inspector'
+import { Sidebar } from './components/Sidebar'
+import { Toolbar } from './components/Toolbar'
+import { TrashDialog } from './components/TrashDialog'
+import {
+  type DeletedDocumentMetadata,
+  type CapturedImage,
+  type CapturedText,
+  captureScreenshotRegion,
+  captureSelectedText,
+  isTauri,
+  loadStoredDocuments,
+  onDesktopEvent,
+  openImageCaptureOverlay,
+  playNativeCaptureSound,
+  deleteStoredDocument,
+  exportDocumentsBackup,
+  importDocumentsBackup,
+  loadDocumentHistory,
+  listDeletedDocuments,
+  permanentlyDeleteDocument,
+  runAutomaticBackup,
+  exportDiagnosticReport,
+  persistDocument,
+  restoreDocumentHistory,
+  restoreDeletedDocument,
+  saveBinaryFile,
+  setShortcutsEnabled,
+} from './lib/desktop'
+import { appendCapture, normalizeDocuments, undoLatestCapture } from './lib/documentModel'
+import { buildFormattedHtml, type TextFormat } from './lib/textFormatting'
+import { normalizeTextFlow } from './lib/textNormalization'
+import { playImageCapturedSound, playTextCapturedSound } from './lib/sounds'
+import { loadLocalDocuments, loadLocalPreferences, saveLocalDocuments, saveLocalPreferences } from './lib/storage'
+import { checkForAppUpdate, type AvailableUpdate, type UpdateProgress } from './lib/updater'
+import { prepareForUpdate } from './lib/updateSafety'
+import type { AppPreferences, CaptureBlock, SaveState, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
+import './index.css'
+
+async function playRequiredCaptureSound(kind: 'text' | 'image') {
+  if (isTauri()) {
+    try {
+      await playNativeCaptureSound(kind)
+      return
+    } catch {
+      // Fall back to WebAudio below.
+    }
+  }
+
+  try {
+    if (kind === 'text') {
+      await playTextCapturedSound()
+    } else {
+      await playImageCapturedSound()
+    }
+  } catch {
+    await playNativeCaptureSound(kind).catch(() => undefined)
+  }
+}
+
+const defaultPreferences: AppPreferences = {
+  shortcuts: {
+    text: 'Alt + A',
+    image: 'Alt + S',
+    topic: 'Alt + Q',
+    undo: 'Alt + Z',
+  },
+  topicStyle: 'numeric',
+  zoom: 100,
+  showSidebar: true,
+  showInspector: true,
+  theme: 'system',
+  autoBackupEnabled: true,
+  autoBackupIntervalHours: 24,
+}
+
+type DocumentTemplate = 'blank' | 'study' | 'meeting' | 'legal'
+type DeletedOperation =
+  | { documentId: string; kind: 'block'; block: CaptureBlock; index: number }
+  | { documentId: string; kind: 'item'; blockId: string; item: TopicContentItem; index: number }
+
+function errorMessage(error: unknown, fallback: string) {
+  if (typeof error === 'string' && error.trim()) return error
+  if (error instanceof Error && error.message.trim()) return error.message
+  return fallback
+}
+
+function safeExportName(title: string, extension: 'docx' | 'pdf') {
+  const safeTitle = Array.from(title)
+    .filter((character) => character.charCodeAt(0) >= 32)
+    .join('')
+    .replace(/[<>:"/\\|?*]/g, '_')
+    .replace(/[.\s]+$/g, '')
+    .trim() || 'Resumo'
+  return `${safeTitle}.${extension}`
+}
+
+const templateTopics: Record<Exclude<DocumentTemplate, 'blank'>, string[]> = {
+  study: ['Conceitos principais', 'Exemplos e aplicações', 'Pontos para revisar'],
+  meeting: ['Objetivo', 'Decisões', 'Próximos passos'],
+  legal: ['Contexto', 'Fundamentos', 'Pedidos e conclusão'],
+}
+
+function documentWordCount(document: SummaryDocument) {
+  const text = document.blocks.flatMap((block) => block.kind === 'text' ? [block.content, ...(block.items ?? []).flatMap((item) => item.kind === 'text' ? [item.content] : [])] : []).join(' ')
+  return text.trim() ? text.trim().split(/\s+/u).length : 0
+}
+
+function createDocument(template: DocumentTemplate = 'blank'): SummaryDocument {
+  const now = new Date().toISOString()
+  const topics = template === 'blank' ? [] : templateTopics[template]
+  return {
+    id: uuid(),
+    title: `Resumo ${new Date().toLocaleDateString('pt-BR')}`,
+    createdAt: now,
+    updatedAt: now,
+    blocks: topics.map((content) => ({ id: uuid(), kind: 'text' as const, content, isTopic: true, items: [], createdAt: now })),
+  }
+}
+
+function App() {
+  const [documents, setDocuments] = useState<SummaryDocument[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [shortcutsEnabled, setShortcutsEnabledState] = useState(false)
+  const [status, setStatus] = useState('Pronto')
+  const [isSelectingImage, setIsSelectingImage] = useState(false)
+  const [preferences, setPreferences] = useState(defaultPreferences)
+  const [previewTheme, setPreviewTheme] = useState<AppPreferences['theme'] | null>(null)
+  const [isPreferencesOpen, setIsPreferencesOpen] = useState(false)
+  const [infoDialog, setInfoDialog] = useState<'about' | 'help' | 'legal' | null>(null)
+  const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false)
+  const [selectedItem, setSelectedItem] = useState<{ blockId: string; itemId?: string } | null>(null)
+  const [donationDialog, setDonationDialog] = useState<'manual' | 'afterExport' | null>(null)
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [isExporting, setIsExporting] = useState(false)
+  const [isFinishOpen, setIsFinishOpen] = useState(false)
+  const [isNewDocumentOpen, setIsNewDocumentOpen] = useState(false)
+  const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedOperation | null>(null)
+  const [history, setHistory] = useState<SummaryDocument[] | null>(null)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [historyDocumentId, setHistoryDocumentId] = useState<string | null>(null)
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
+  const [isHydrated, setIsHydrated] = useState(false)
+  const [isTrashOpen, setIsTrashOpen] = useState(false)
+  const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
+  const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
+  const [trashError, setTrashError] = useState<string | null>(null)
+  const donationShownRef = useRef(new Set<string>())
+  const documentsRef = useRef<SummaryDocument[]>([])
+  const savedSignaturesRef = useRef(new Map<string, string>())
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const closingRef = useRef(false)
+  const selectionRequestRef = useRef(0)
+
+  const enqueueSave = useCallback((task: () => Promise<void>) => {
+    const queued = saveQueueRef.current.catch(() => undefined).then(task)
+    saveQueueRef.current = queued
+    return queued
+  }, [])
+
+  const persistDocumentsQueued = useCallback(async (candidates: SummaryDocument[]) => {
+    const uniqueDocuments = [...new Map(candidates.map((document) => [document.id, document])).values()]
+    await enqueueSave(async () => {
+      for (const document of uniqueDocuments) {
+        if (savedSignaturesRef.current.get(document.id) === document.updatedAt) continue
+        await persistDocument(document)
+        savedSignaturesRef.current.set(document.id, document.updatedAt)
+      }
+    })
+  }, [enqueueSave])
+
+  const flushPendingDocuments = useCallback(async () => {
+    await saveQueueRef.current.catch(() => undefined)
+    const pending = documentsRef.current.filter((document) => savedSignaturesRef.current.get(document.id) !== document.updatedAt)
+    if (!pending.length) return
+    await persistDocumentsQueued(pending)
+  }, [persistDocumentsQueued])
+
+  const activeDocument = useMemo(
+    () => documents.find((document) => document.id === activeId) ?? null,
+    [activeId, documents],
+  )
+  const activeDocumentRef = useRef<SummaryDocument | null>(null)
+
+  useEffect(() => {
+    activeDocumentRef.current = activeDocument
+  }, [activeDocument])
+
+  useEffect(() => {
+    documentsRef.current = documents
+  }, [documents])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function hydrate() {
+      let source: SummaryDocument[]
+      try {
+        source = isTauri() ? ((await loadStoredDocuments()) ?? []) : loadLocalDocuments()
+      } catch {
+        source = []
+        setStatus('Não foi possível abrir o banco local. Seus dados não foram substituídos; restaure um backup ou consulte o diagnóstico.')
+      }
+      const stored = normalizeDocuments(source)
+      const storedPreferences = loadLocalPreferences(defaultPreferences)
+      if (cancelled) return
+
+      setPreferences(storedPreferences)
+      setDocuments(stored)
+      savedSignaturesRef.current = new Map(stored.map((document) => [document.id, document.updatedAt]))
+      setActiveId(stored[0]?.id ?? null)
+      setSaveState('saved')
+      setIsHydrated(true)
+      if (stored[0]) {
+        setShortcutsEnabledState(true)
+        await setShortcutsEnabled(true, storedPreferences.shortcuts).catch(() => undefined)
+      }
+    }
+
+    hydrate()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const checkUpdates = useCallback(async (silent = false) => {
+    setIsCheckingUpdate(true)
+    try {
+      const update = await checkForAppUpdate()
+      setAvailableUpdate(update)
+      if (!update && !silent) setStatus('Você já está usando a versão mais recente')
+    } catch {
+      if (!silent) setStatus('Não foi possível verificar atualizações')
+    } finally {
+      setIsCheckingUpdate(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void checkUpdates(true) }, 2500)
+    return () => window.clearTimeout(timer)
+  }, [checkUpdates])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    if (!documents.length) {
+      if (!isTauri()) saveLocalDocuments([])
+      return
+    }
+    const changed = documents.filter((document) => savedSignaturesRef.current.get(document.id) !== document.updatedAt)
+    if (!changed.length) return
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          if (!isTauri() && !saveLocalDocuments(documents)) throw new Error('O armazenamento local está cheio')
+          await persistDocumentsQueued(changed)
+          setSaveState('saved')
+        } catch (error) {
+          setSaveState('error')
+          setStatus(`${errorMessage(error, 'Não foi possível salvar as alterações')}. Tente novamente ou faça um backup.`)
+        }
+      })()
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [documents, isHydrated, persistDocumentsQueued])
+
+  useEffect(() => {
+    const flushBeforeClose = () => {
+      if (!isTauri()) saveLocalDocuments(documentsRef.current)
+    }
+    window.addEventListener('beforeunload', flushBeforeClose)
+    return () => window.removeEventListener('beforeunload', flushBeforeClose)
+  }, [])
+
+  useEffect(() => {
+    if (!isTauri()) return
+    let unlisten: (() => void) | undefined
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onCloseRequested(async (event) => {
+      if (closingRef.current) return
+      event.preventDefault()
+      closingRef.current = true
+      setStatus('Salvando antes de fechar…')
+      try {
+        await flushPendingDocuments()
+        await getCurrentWindow().destroy()
+      } catch (error) {
+        closingRef.current = false
+        setSaveState('error')
+        setStatus(`Não foi possível salvar antes de fechar: ${errorMessage(error, 'erro desconhecido')}. Tente novamente ou faça um backup.`)
+      }
+    })).then((dispose) => { unlisten = dispose })
+    return () => unlisten?.()
+  }, [flushPendingDocuments])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    saveLocalPreferences(preferences)
+  }, [isHydrated, preferences])
+
+  useEffect(() => {
+    if (!preferences.autoBackupEnabled || !isTauri()) return
+    const hours = Math.max(1, preferences.autoBackupIntervalHours ?? 24)
+    const parsedLast = preferences.lastAutoBackupAt ? new Date(preferences.lastAutoBackupAt).getTime() : 0
+    const last = Number.isFinite(parsedLast) ? parsedLast : 0
+    const delay = Math.max(5_000, hours * 3_600_000 - (Date.now() - last))
+    const timer = window.setTimeout(() => {
+      void flushPendingDocuments().then(() => runAutomaticBackup()).then((result) => {
+        setPreferences((current) => ({ ...current, lastAutoBackupAt: result.createdAt }))
+        setStatus(`Backup automático concluído: ${result.fileName}`)
+      }).catch(() => setStatus('Falha no backup automático'))
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [flushPendingDocuments, preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const applyTheme = () => {
+      const selectedTheme = previewTheme ?? preferences.theme
+      const resolved = selectedTheme === 'system' ? (media.matches ? 'dark' : 'light') : selectedTheme
+      document.documentElement.dataset.theme = resolved
+      document.documentElement.dataset.themePreference = selectedTheme
+    }
+    applyTheme()
+    media.addEventListener('change', applyTheme)
+    return () => media.removeEventListener('change', applyTheme)
+  }, [preferences.theme, previewTheme])
+
+  const updateDocument = useCallback((id: string, updater: (document: SummaryDocument) => SummaryDocument) => {
+    setSaveState('saving')
+    setDocuments((current) =>
+      current.map((document) =>
+        document.id === id ? { ...updater(document), updatedAt: new Date().toISOString() } : document,
+      ),
+    )
+  }, [])
+
+  const appendBlock = useCallback(
+    (block: CaptureBlock) => {
+      if (!activeId) return
+      if (activeDocumentRef.current?.id === activeId) {
+        activeDocumentRef.current = {
+          ...activeDocumentRef.current,
+          ...appendCapture(activeDocumentRef.current, block),
+        }
+      }
+      updateDocument(activeId, (document) => appendCapture(document, block))
+    },
+    [activeId, updateDocument],
+  )
+
+  const appendTextBlock = useCallback(
+    (capture: string | CapturedText) => {
+      const text = typeof capture === 'string' ? capture : capture.text
+      const html = typeof capture === 'string' ? undefined : (capture.html ?? undefined)
+      const content = normalizeTextFlow(text)
+      if (!content) {
+        setStatus('Nenhum texto encontrado na área de transferência ou seleção')
+        return false
+      }
+
+      const now = new Date().toISOString()
+      const currentDocument = activeDocumentRef.current
+      const topicIndex = currentDocument?.blocks.findLastIndex((block) => block.kind === 'text' && block.isTopic) ?? -1
+      const topicItem = { id: uuid(), kind: 'text' as const, content, html, createdAt: now }
+
+      if (activeId && topicIndex >= 0) {
+        if (currentDocument?.id === activeId) {
+          activeDocumentRef.current = {
+            ...currentDocument,
+            blocks: currentDocument.blocks.map((block, index) =>
+              index === topicIndex && block.kind === 'text'
+                ? {
+                    ...block,
+                    items: [...(block.items ?? []), topicItem],
+                  }
+                : block,
+            ),
+          }
+        }
+        updateDocument(activeId, (document) => {
+          return {
+            ...document,
+            blocks: document.blocks.map((block, index) =>
+              index === topicIndex && block.kind === 'text'
+                ? {
+                    ...block,
+                    items: [...(block.items ?? []), topicItem],
+                  }
+                : block,
+            ),
+          }
+        })
+        setStatus('Texto adicionado ao tópico')
+        void playRequiredCaptureSound('text')
+        return true
+      }
+
+      appendBlock({
+        id: uuid(),
+        kind: 'text',
+        content,
+        html,
+        createdAt: now,
+      })
+      setStatus('Texto adicionado')
+      void playRequiredCaptureSound('text')
+      return true
+    },
+    [activeId, appendBlock, updateDocument],
+  )
+
+  const appendImageBlock = useCallback((image: CapturedImage) => {
+    if (!activeId) return false
+    const now = new Date().toISOString()
+    const currentDocument = activeDocumentRef.current
+    const topicIndex = currentDocument?.blocks.findLastIndex((block) => block.kind === 'text' && block.isTopic) ?? -1
+    const item = { id: uuid(), kind: 'image' as const, src: image.dataUrl, width: image.width, height: image.height, createdAt: now }
+
+    if (topicIndex >= 0) {
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block, index) => index === topicIndex && block.kind === 'text'
+          ? { ...block, items: [...(block.items ?? []), item] }
+          : block),
+      }))
+      if (currentDocument?.id === activeId) {
+        activeDocumentRef.current = {
+          ...currentDocument,
+          blocks: currentDocument.blocks.map((block, index) => index === topicIndex && block.kind === 'text'
+            ? { ...block, items: [...(block.items ?? []), item] }
+            : block),
+        }
+      }
+      setStatus('Imagem adicionada ao tópico')
+    } else {
+      appendBlock({ ...item })
+      setStatus('Imagem adicionada')
+    }
+    void playRequiredCaptureSound('image')
+    return true
+  }, [activeId, appendBlock, updateDocument])
+
+  const appendTopicBlock = useCallback(
+    (capture: string | CapturedText) => {
+      if (!activeId || !activeDocument) return false
+      const text = typeof capture === 'string' ? capture : capture.text
+      const html = typeof capture === 'string' ? undefined : (capture.html ?? undefined)
+      const content = normalizeTextFlow(text)
+      if (!content) {
+        setStatus('Nenhum texto encontrado para abrir tópico')
+        return false
+      }
+
+      const topicNumber = activeDocument.blocks.filter((block) => block.kind === 'text' && block.isTopic).length + 1
+      appendBlock({
+        id: uuid(),
+        kind: 'text',
+        content,
+        html,
+        isTopic: true,
+        items: [],
+        createdAt: new Date().toISOString(),
+      })
+      setStatus(`Topico ${topicNumber} aberto`)
+      void playRequiredCaptureSound('text')
+      return true
+    },
+    [activeDocument, activeId, appendBlock],
+  )
+
+  const handleCreateTopic = useCallback(async () => {
+    if (!activeId) return
+    setStatus('Capturando texto do novo tópico')
+
+    try {
+      appendTopicBlock(await captureSelectedText())
+    } catch {
+      setStatus('Não foi possível abrir o tópico')
+    }
+  }, [activeId, appendTopicBlock])
+
+  const handleCreateDocument = useCallback(async (template: DocumentTemplate = 'blank') => {
+    if (activeDocumentRef.current) await persistDocumentsQueued([activeDocumentRef.current]).catch(() => undefined)
+    const document = createDocument(template)
+    setDocuments((current) => [document, ...current])
+    setActiveId(document.id)
+    setShortcutsEnabledState(true)
+    await setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
+    setStatus('Documento criado; atalhos ativos')
+    setIsNewDocumentOpen(false)
+  }, [persistDocumentsQueued, preferences.shortcuts])
+
+  const handleSelectDocument = useCallback(
+    async (documentId: string) => {
+      const request = ++selectionRequestRef.current
+      if (activeDocumentRef.current && activeDocumentRef.current.id !== documentId) {
+        await persistDocumentsQueued([activeDocumentRef.current]).catch(() => undefined)
+      }
+      if (request !== selectionRequestRef.current) return
+      setActiveId(documentId)
+      setSelectedItem(null)
+      setDeletedSnapshot(null)
+      setIsHistoryOpen(false)
+      setShortcutsEnabledState(true)
+      setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
+    },
+    [persistDocumentsQueued, preferences.shortcuts],
+  )
+
+  const handleToggleShortcuts = useCallback(async () => {
+    const next = !shortcutsEnabled
+    setShortcutsEnabledState(next)
+    await setShortcutsEnabled(next, preferences.shortcuts).catch(() => {
+      setStatus('Atalhos nativos indisponíveis no navegador')
+    })
+  }, [preferences.shortcuts, shortcutsEnabled])
+
+  const handleSavePreferences = useCallback(
+    async (next: AppPreferences) => {
+      try {
+        if (shortcutsEnabled) {
+          await setShortcutsEnabled(true, next.shortcuts)
+        } else if (isTauri()) {
+          await setShortcutsEnabled(false, next.shortcuts)
+        }
+        setPreferences(next)
+        setStatus('Preferências atualizadas')
+        return true
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : 'Não foi possível registrar os atalhos')
+        return false
+      }
+    },
+    [shortcutsEnabled],
+  )
+
+  const handleCaptureText = useCallback(async () => {
+    if (!activeId) return
+    setStatus('Capturando texto selecionado')
+
+    try {
+      appendTextBlock(await captureSelectedText())
+    } catch {
+      setStatus('Não foi possível capturar o texto')
+    }
+  }, [activeId, appendTextBlock])
+
+  const handleCaptureImage = useCallback(() => {
+    if (!activeId) return
+
+    if (isTauri()) {
+      openImageCaptureOverlay()
+        .then(() => {
+          setStatus('Selecione uma área da tela')
+        })
+        .catch(() => {
+          setStatus('Não foi possível abrir a captura de imagem')
+        })
+      return
+    }
+
+    setIsSelectingImage(true)
+    setStatus('Selecione uma área da tela')
+  }, [activeId])
+
+  const handleImageRegion = useCallback(
+    async (region: { x: number; y: number; width: number; height: number }) => {
+      setIsSelectingImage(false)
+      setStatus('Capturando imagem')
+
+      try {
+        const image = await captureScreenshotRegion(region)
+        appendImageBlock(image)
+      } catch {
+        setStatus('A captura de imagem exige o aplicativo desktop')
+      }
+    },
+    [appendImageBlock],
+  )
+
+  const handleUndo = useCallback(() => {
+    if (!activeId) return
+    updateDocument(activeId, undoLatestCapture)
+    setStatus('Último bloco removido')
+  }, [activeId, updateDocument])
+
+  const handleUpdateBlock = useCallback(
+    (blockId: string, content: string) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block) => (block.id === blockId && block.kind === 'text' ? { ...block, content, html: undefined } : block)),
+      }))
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleUpdateTopicItem = useCallback(
+    (blockId: string, itemId: string, content: string) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block) =>
+          block.id === blockId && block.kind === 'text' && block.isTopic
+            ? {
+                ...block,
+                items: (block.items ?? []).map((item) =>
+                  item.id === itemId && item.kind === 'text' ? { ...item, content, html: undefined } : item,
+                ),
+              }
+            : block,
+        ),
+      }))
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleDeleteTopicItem = useCallback(
+    (blockId: string, itemId: string) => {
+      if (!activeId) return
+      if (activeDocumentRef.current?.id === activeId) {
+        const parent = activeDocumentRef.current.blocks.find((block) => block.id === blockId)
+        if (parent?.kind === 'text') {
+          const index = (parent.items ?? []).findIndex((item) => item.id === itemId)
+          const item = parent.items?.[index]
+          if (item && index >= 0) setDeletedSnapshot({ documentId: activeId, kind: 'item', blockId, item: structuredClone(item), index })
+        }
+      }
+      if (activeDocumentRef.current?.id === activeId) {
+        activeDocumentRef.current = {
+          ...activeDocumentRef.current,
+          blocks: activeDocumentRef.current.blocks.map((block) =>
+            block.id === blockId && block.kind === 'text' && block.isTopic
+              ? {
+                  ...block,
+                  items: (block.items ?? []).filter((item) => item.id !== itemId),
+                }
+              : block,
+          ),
+        }
+      }
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block) =>
+          block.id === blockId && block.kind === 'text' && block.isTopic
+            ? {
+                ...block,
+                items: (block.items ?? []).filter((item) => item.id !== itemId),
+              }
+            : block,
+        ),
+      }))
+      setStatus('Item movido para a lixeira. Você pode desfazer esta ação.')
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleMoveTopicItem = useCallback(
+    (blockId: string, itemId: string, direction: -1 | 1) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block) => {
+          if (block.id !== blockId || block.kind !== 'text' || !block.isTopic) return block
+          const items = [...(block.items ?? [])]
+          const index = items.findIndex((item) => item.id === itemId)
+          const nextIndex = index + direction
+          if (index < 0 || nextIndex < 0 || nextIndex >= items.length) return block
+          const [item] = items.splice(index, 1)
+          items.splice(nextIndex, 0, item)
+          return { ...block, items }
+        }),
+      }))
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleMoveTopicItemToIndex = useCallback((blockId: string, itemId: string, targetIndex: number) => {
+    if (!activeId) return
+    updateDocument(activeId, (document) => ({ ...document, blocks: document.blocks.map((block) => {
+      if (block.id !== blockId || block.kind !== 'text' || !block.isTopic) return block
+      const items = [...(block.items ?? [])]
+      const sourceIndex = items.findIndex((item) => item.id === itemId)
+      if (sourceIndex < 0 || sourceIndex === targetIndex) return block
+      const [item] = items.splice(sourceIndex, 1)
+      items.splice(Math.max(0, Math.min(targetIndex, items.length)), 0, item)
+      return { ...block, items }
+    }) }))
+  }, [activeId, updateDocument])
+
+  const handleFormatTopicItem = useCallback((blockId: string, itemId: string, format: TextFormat) => {
+    if (!activeId) return
+    updateDocument(activeId, (document) => ({ ...document, blocks: document.blocks.map((block) => {
+      if (block.id !== blockId || block.kind !== 'text') return block
+      return { ...block, items: (block.items ?? []).map((item) => {
+        if (item.id !== itemId || item.kind !== 'text') return item
+        return { ...item, html: buildFormattedHtml(item.content, item.html, format) }
+      }) }
+    }) }))
+  }, [activeId, updateDocument])
+
+  const handleUpdateImage = useCallback((blockId: string, itemId: string | undefined, patch: { src?: string; width?: number; height?: number; caption?: string; displayScale?: number; rotation?: 0 | 90 | 180 | 270 }) => {
+    if (!activeId) return
+    updateDocument(activeId, (document) => ({ ...document, blocks: document.blocks.map((block) => {
+      if (block.id !== blockId) return block
+      if (!itemId && block.kind === 'image') return { ...block, ...patch }
+      if (block.kind !== 'text') return block
+      return { ...block, items: (block.items ?? []).map((item) => item.id === itemId && item.kind === 'image' ? { ...item, ...patch } : item) }
+    }) }))
+  }, [activeId, updateDocument])
+
+  const handleRecognizeImage = useCallback(async (blockId: string, itemId: string | undefined, src: string) => {
+    if (!activeId) return
+    setStatus('OCR: preparando imagem…')
+    try {
+      const { recognizeImageText } = await import('./lib/ocr')
+      const text = (await recognizeImageText(src, (progress) => setStatus(`OCR: ${Math.round(progress)}%`))).trim()
+      if (!text) { setStatus('OCR não encontrou texto'); return }
+      const createdAt = new Date().toISOString()
+      updateDocument(activeId, (document) => ({ ...document, blocks: document.blocks.flatMap((block) => {
+        if (block.id !== blockId) return [block]
+        if (itemId && block.kind === 'text') {
+          const items = [...(block.items ?? [])]
+          const index = items.findIndex((item) => item.id === itemId)
+          items.splice(index + 1, 0, { id: uuid(), kind: 'text', content: text, createdAt })
+          return [{ ...block, items }]
+        }
+        return [block, { id: uuid(), kind: 'text' as const, content: text, createdAt }]
+      }) }))
+      setStatus('Texto reconhecido e inserido após a imagem')
+    } catch {
+      setStatus('Não foi possível reconhecer o texto da imagem')
+    }
+  }, [activeId, updateDocument])
+
+  const handleFormatBlock = useCallback(
+    (blockId: string, format: TextFormat) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.map((block) => {
+          if (block.id !== blockId || block.kind !== 'text') return block
+
+          return {
+            ...block,
+            html: buildFormattedHtml(block.content, block.html, format),
+          }
+        }),
+      }))
+      setStatus('Formatação aplicada ao bloco')
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleMergeBlock = useCallback(
+    (blockId: string) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => {
+        const index = document.blocks.findIndex((block) => block.id === blockId)
+        if (index <= 0) return document
+
+        const previous = document.blocks[index - 1]
+        const current = document.blocks[index]
+        if (previous.kind !== 'text' || current.kind !== 'text') return document
+
+        const merged: CaptureBlock = {
+          ...previous,
+          content: `${previous.content}\n\n${current.content}`,
+          html: previous.html || current.html ? `${previous.html ?? previous.content}<br><br>${current.html ?? current.content}` : undefined,
+        }
+        const blocks = [...document.blocks]
+        blocks.splice(index - 1, 2, merged)
+        return { ...document, blocks }
+      })
+      setStatus('Blocos mesclados')
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleDeleteBlock = useCallback(
+    (blockId: string) => {
+      if (!activeId) return
+      if (activeDocumentRef.current?.id === activeId) {
+        const index = activeDocumentRef.current.blocks.findIndex((block) => block.id === blockId)
+        const block = activeDocumentRef.current.blocks[index]
+        if (block && index >= 0) setDeletedSnapshot({ documentId: activeId, kind: 'block', block: structuredClone(block), index })
+        activeDocumentRef.current = { ...activeDocumentRef.current, blocks: activeDocumentRef.current.blocks.filter((candidate) => candidate.id !== blockId) }
+      }
+      updateDocument(activeId, (document) => ({
+        ...document,
+        blocks: document.blocks.filter((block) => block.id !== blockId),
+      }))
+      setStatus('Bloco movido para a lixeira. Você pode desfazer esta ação.')
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleRestoreDeleted = useCallback(() => {
+    if (!deletedSnapshot) return
+    if (activeId !== deletedSnapshot.documentId) {
+      setStatus('Abra o documento original para restaurar este conteúdo')
+      return
+    }
+    setDocuments((current) => current.map((document) => {
+      if (document.id !== deletedSnapshot.documentId) return document
+      let restored: SummaryDocument
+      if (deletedSnapshot.kind === 'block') {
+        const blocks = [...document.blocks]
+        blocks.splice(deletedSnapshot.index, 0, deletedSnapshot.block)
+        restored = { ...document, blocks, updatedAt: new Date().toISOString() }
+      } else {
+        restored = { ...document, updatedAt: new Date().toISOString(), blocks: document.blocks.map((block) => {
+          if (block.id !== deletedSnapshot.blockId || block.kind !== 'text') return block
+          const items = [...(block.items ?? [])]
+          items.splice(deletedSnapshot.index, 0, deletedSnapshot.item)
+          return { ...block, items }
+        }) }
+      }
+      activeDocumentRef.current = restored
+      return restored
+    }))
+    setDeletedSnapshot(null)
+    setStatus('Conteúdo restaurado')
+  }, [activeId, deletedSnapshot])
+
+  const handleRenameDocument = useCallback(
+    async (documentId: string, title: string) => {
+      updateDocument(documentId, (document) => ({ ...document, title }))
+      setStatus('Documento renomeado')
+    },
+    [updateDocument],
+  )
+
+  const handleDeleteDocument = useCallback(
+    async (documentId: string) => {
+      try {
+        await flushPendingDocuments()
+        await deleteStoredDocument(documentId)
+      } catch {
+        setStatus('Não foi possível apagar o documento. Nenhum dado foi removido.')
+        return
+      }
+      setDocuments((current) => {
+        const next = current.filter((document) => document.id !== documentId)
+        if (activeId === documentId) {
+          setActiveId(next[0]?.id ?? null)
+        }
+        return next
+      })
+      setStatus('Documento removido dos recentes')
+    },
+    [activeId, flushPendingDocuments],
+  )
+
+  const handleOpenTrash = useCallback(async () => {
+    setIsTrashOpen(true)
+    setTrashError(null)
+    try {
+      setTrashItems(await listDeletedDocuments())
+    } catch (error) {
+      setTrashError(error instanceof Error ? error.message : 'Não foi possível abrir a lixeira.')
+    }
+  }, [])
+
+  const handleRestoreTrashedDocument = useCallback(async (documentId: string) => {
+    setTrashBusyId(documentId)
+    setTrashError(null)
+    try {
+      const restored = normalizeDocuments([await restoreDeletedDocument(documentId)])[0]
+      if (!restored) throw new Error('O documento restaurado é inválido.')
+      setDocuments((current) => [restored, ...current.filter((document) => document.id !== restored.id)])
+      documentsRef.current = [restored, ...documentsRef.current.filter((document) => document.id !== restored.id)]
+      savedSignaturesRef.current.set(restored.id, restored.updatedAt)
+      setTrashItems((current) => current.filter((item) => item.id !== documentId))
+      setActiveId(restored.id)
+      setStatus('Documento restaurado da lixeira')
+    } catch (error) {
+      setTrashError(error instanceof Error ? error.message : 'Não foi possível restaurar o documento.')
+    } finally {
+      setTrashBusyId(null)
+    }
+  }, [])
+
+  const handlePermanentlyDeleteDocument = useCallback(async (documentId: string) => {
+    setTrashBusyId(documentId)
+    setTrashError(null)
+    try {
+      await permanentlyDeleteDocument(documentId)
+      setTrashItems((current) => current.filter((item) => item.id !== documentId))
+      setStatus('Documento excluído definitivamente')
+    } catch (error) {
+      setTrashError(error instanceof Error ? error.message : 'Não foi possível excluir o documento definitivamente.')
+    } finally {
+      setTrashBusyId(null)
+    }
+  }, [])
+
+  const handleMoveBlock = useCallback(
+    (blockId: string, direction: -1 | 1) => {
+      if (!activeId) return
+      updateDocument(activeId, (document) => {
+        const index = document.blocks.findIndex((block) => block.id === blockId)
+        const nextIndex = index + direction
+        if (index < 0 || nextIndex < 0 || nextIndex >= document.blocks.length) return document
+
+        const blocks = [...document.blocks]
+        const [block] = blocks.splice(index, 1)
+        blocks.splice(nextIndex, 0, block)
+        return { ...document, blocks }
+      })
+    },
+    [activeId, updateDocument],
+  )
+
+  const handleMoveBlockToIndex = useCallback((blockId: string, targetIndex: number) => {
+    if (!activeId) return
+    updateDocument(activeId, (document) => {
+      const blocks = [...document.blocks]
+      const sourceIndex = blocks.findIndex((block) => block.id === blockId)
+      if (sourceIndex < 0 || sourceIndex === targetIndex) return document
+      const [block] = blocks.splice(sourceIndex, 1)
+      blocks.splice(Math.max(0, Math.min(targetIndex, blocks.length)), 0, block)
+      return { ...document, blocks }
+    })
+  }, [activeId, updateDocument])
+
+  const handleExportDocx = useCallback(async () => {
+    if (!activeDocument || isExporting) return
+    setIsExporting(true)
+    setStatus('Finalizando DOCX…')
+    try {
+      await persistDocumentsQueued([activeDocument])
+      const { createDocxBytes } = await import('./lib/exporters')
+      const bytes = await createDocxBytes(activeDocument, preferences.topicStyle)
+      const saved = await saveBinaryFile(bytes, safeExportName(activeDocument.title, 'docx'), ['docx'])
+      if (!saved) { setStatus('Exportação cancelada'); return }
+      setStatus('DOCX salvo com sucesso')
+      if (!donationShownRef.current.has(activeDocument.id)) {
+        donationShownRef.current.add(activeDocument.id)
+        setDonationDialog('afterExport')
+      }
+    } catch (error) {
+      setStatus(`Falha ao exportar DOCX: ${errorMessage(error, 'erro desconhecido')}`)
+    } finally {
+      setIsExporting(false)
+    }
+  }, [activeDocument, isExporting, persistDocumentsQueued, preferences.topicStyle])
+
+  const handleExportPdf = useCallback(async () => {
+    if (!activeDocument || isExporting) return
+    setIsExporting(true)
+    setStatus('Finalizando PDF…')
+    try {
+      await persistDocumentsQueued([activeDocument])
+      const { createPdfBytes } = await import('./lib/exporters')
+      const bytes = await createPdfBytes(activeDocument, preferences.topicStyle)
+      const saved = await saveBinaryFile(bytes, safeExportName(activeDocument.title, 'pdf'), ['pdf'])
+      if (!saved) { setStatus('Exportação cancelada'); return }
+      setStatus('PDF salvo com sucesso')
+      if (!donationShownRef.current.has(activeDocument.id)) {
+        donationShownRef.current.add(activeDocument.id)
+        setDonationDialog('afterExport')
+      }
+    } catch (error) {
+      setStatus(`Falha ao exportar PDF: ${errorMessage(error, 'erro desconhecido')}`)
+    } finally {
+      setIsExporting(false)
+    }
+  }, [activeDocument, isExporting, persistDocumentsQueued, preferences.topicStyle])
+
+  useEffect(() => {
+    const offText = onDesktopEvent('capture-text-request', handleCaptureText)
+    const offTextCaptured = onDesktopEvent<CapturedText>('text-captured', (text) => {
+      if (!activeId) return
+      appendTextBlock(text)
+    })
+    const offTextFailed = onDesktopEvent<string>('text-capture-failed', () => {
+      setStatus('Não foi possível capturar o texto')
+    })
+    const offImageCaptured = onDesktopEvent<CapturedImage>('image-captured', (image) => {
+      appendImageBlock(image)
+    })
+    const offImageCancelled = onDesktopEvent('image-capture-cancelled', () => {
+      setStatus('Captura de imagem cancelada')
+    })
+    const offImageFailed = onDesktopEvent<string>('image-capture-failed', (error) => {
+      setStatus(error || 'Não foi possível capturar a imagem')
+    })
+    const offTopicCaptured = onDesktopEvent<CapturedText>('topic-captured', (text) => {
+      if (!activeId) return
+      appendTopicBlock(text)
+    })
+    const offUndo = onDesktopEvent('undo-request', handleUndo)
+
+    return () => {
+      offText()
+      offTextCaptured()
+      offTextFailed()
+      offImageCaptured()
+      offImageCancelled()
+      offImageFailed()
+      offTopicCaptured()
+      offUndo()
+    }
+  }, [activeId, appendImageBlock, appendTextBlock, appendTopicBlock, handleCaptureText, handleUndo])
+
+  const toggleFullscreen = async () => {
+    if (!isTauri()) return
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    const window = getCurrentWindow()
+    await window.setFullscreen(!(await window.isFullscreen()))
+  }
+
+  const handleBackup = async () => {
+    setStatus('Preparando backup…')
+    try {
+      await flushPendingDocuments()
+      const saved = await exportDocumentsBackup()
+      setStatus(saved ? 'Backup salvo com sucesso' : 'Backup cancelado')
+    } catch (error) {
+      setStatus(error instanceof Error ? `Falha no backup: ${error.message}` : 'Não foi possível criar o backup')
+    }
+  }
+
+  const handleRestoreBackup = async () => {
+    setStatus('Lendo backup…')
+    try {
+      const restored = await importDocumentsBackup()
+      if (!restored) { setStatus('Restauração cancelada'); return }
+      const normalized = normalizeDocuments(restored)
+      setDocuments(normalized)
+      setActiveId(normalized[0]?.id ?? null)
+      setSelectedItem(null)
+      setDeletedSnapshot(null)
+      setHistory(null)
+      setIsHistoryOpen(false)
+      setHistoryDocumentId(null)
+      savedSignaturesRef.current = new Map(normalized.map((document) => [document.id, document.updatedAt]))
+      setStatus(`${normalized.length} documento(s) restaurado(s)`)
+    } catch (error) {
+      setStatus(error instanceof Error ? `Backup inválido: ${error.message}` : 'Não foi possível restaurar o backup')
+    }
+  }
+
+  const handleExportDiagnostic = async () => {
+    setStatus('Preparando diagnóstico…')
+    try {
+      const saved = await exportDiagnosticReport()
+      setStatus(saved ? 'Diagnóstico salvo sem conteúdo dos documentos' : 'Diagnóstico cancelado')
+    } catch {
+      setStatus('Não foi possível exportar o diagnóstico')
+    }
+  }
+
+  const handleOpenHistory = async () => {
+    if (!activeDocument) return
+    setStatus('Carregando histórico…')
+    try {
+      setHistory(await loadDocumentHistory(activeDocument.id))
+      setHistoryDocumentId(activeDocument.id)
+      setIsHistoryOpen(true)
+      setStatus('Histórico carregado')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Não foi possível carregar o histórico')
+    }
+  }
+
+  const handleRestoreHistory = async (snapshot: SummaryDocument) => {
+    if (!activeDocument || historyDocumentId !== activeDocument.id) return
+    try {
+      await restoreDocumentHistory(activeDocument.id, snapshot)
+      setDocuments((current) => current.map((document) => document.id === activeDocument.id ? snapshot : document))
+      activeDocumentRef.current = snapshot
+      savedSignaturesRef.current.set(snapshot.id, snapshot.updatedAt)
+      setSelectedItem(null)
+      setDeletedSnapshot(null)
+      setIsHistoryOpen(false)
+      setStatus('Versão restaurada')
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Não foi possível restaurar a versão')
+    }
+  }
+
+  const menuGroups = [
+    { label: 'Arquivo', actions: [
+      { label: 'Novo documento', onSelect: () => setIsNewDocumentOpen(true) },
+      { label: 'Renomear', onSelect: () => window.dispatchEvent(new CustomEvent('resumoselect:rename')), disabled: !activeDocument },
+      { label: 'Exportar DOCX', onSelect: () => { void handleExportDocx() }, disabled: !activeDocument || isExporting, divider: true },
+      { label: 'Exportar PDF', onSelect: () => { void handleExportPdf() }, disabled: !activeDocument || isExporting },
+      { label: 'Criar backup', onSelect: () => { void handleBackup() }, divider: true },
+      { label: 'Restaurar backup', onSelect: () => { void handleRestoreBackup() } },
+      { label: 'Lixeira de documentos', onSelect: () => { void handleOpenTrash() } },
+      { label: 'Histórico do documento', onSelect: () => { void handleOpenHistory() }, disabled: !activeDocument },
+      { label: 'Sair', onSelect: () => { if (isTauri()) void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().close()); else window.close() }, divider: true },
+    ]},
+    { label: 'Editar', actions: [
+      { label: 'Desfazer última captura', onSelect: handleUndo, disabled: !activeDocument },
+      { label: 'Restaurar item excluído', onSelect: handleRestoreDeleted, disabled: !deletedSnapshot },
+      { label: 'Mover item para cima', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, -1); else handleMoveBlock(selectedItem.blockId, -1) }, disabled: !selectedItem, divider: true },
+      { label: 'Mover item para baixo', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, 1); else handleMoveBlock(selectedItem.blockId, 1) }, disabled: !selectedItem },
+      { label: 'Excluir item selecionado', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleDeleteTopicItem(selectedItem.blockId, selectedItem.itemId); else handleDeleteBlock(selectedItem.blockId); setSelectedItem(null) }, disabled: !selectedItem },
+      { label: 'Localizar no documento', onSelect: () => document.querySelector<HTMLTextAreaElement>('.paper-scroll textarea')?.focus(), disabled: !activeDocument },
+    ]},
+    { label: 'Ferramentas', actions: [
+      { label: 'Capturar texto', onSelect: () => { void handleCaptureText() }, disabled: !activeDocument },
+      { label: 'Capturar imagem', onSelect: handleCaptureImage, disabled: !activeDocument },
+      { label: 'Criar tópico', onSelect: () => { void handleCreateTopic() }, disabled: !activeDocument },
+      { label: shortcutsEnabled ? 'Pausar atalhos' : 'Ativar atalhos', onSelect: () => { void handleToggleShortcuts() }, disabled: !activeDocument, divider: true },
+      { label: 'Preferências', onSelect: () => setIsPreferencesOpen(true) },
+      { label: 'Exportar diagnóstico', onSelect: () => { void handleExportDiagnostic() } },
+    ]},
+    { label: 'Exibir', actions: [
+      ...([80, 100, 125] as const).map((zoom) => ({ label: `Zoom ${zoom}%${preferences.zoom === zoom ? ' ✓' : ''}`, onSelect: () => setPreferences((current) => ({ ...current, zoom })) })),
+      { label: preferences.showSidebar ? 'Ocultar documentos' : 'Mostrar documentos', onSelect: () => setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })), divider: true },
+      { label: preferences.showInspector ? 'Ocultar inspetor' : 'Mostrar inspetor', onSelect: () => setPreferences((current) => ({ ...current, showInspector: !current.showInspector })) },
+      { label: 'Tela cheia', onSelect: () => { void toggleFullscreen() } },
+      { label: `Tema claro${preferences.theme === 'light' ? ' ✓' : ''}`, onSelect: () => setPreferences((current) => ({ ...current, theme: 'light' })), divider: true },
+      { label: `Tema escuro${preferences.theme === 'dark' ? ' ✓' : ''}`, onSelect: () => setPreferences((current) => ({ ...current, theme: 'dark' })) },
+      { label: `Usar tema do sistema${preferences.theme === 'system' ? ' ✓' : ''}`, onSelect: () => setPreferences((current) => ({ ...current, theme: 'system' })) },
+    ]},
+    { label: 'Ajuda', actions: [
+      { label: 'Como usar', onSelect: () => setInfoDialog('help') },
+      { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
+      { label: isCheckingUpdate ? 'Verificando…' : 'Verificar atualizações', onSelect: () => { void checkUpdates() }, disabled: isCheckingUpdate, divider: true },
+      { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal') },
+      { label: 'Apoiar o projeto', onSelect: () => setDonationDialog('manual') },
+      { label: 'Sobre', onSelect: () => setInfoDialog('about') },
+    ]},
+  ]
+
+  return (
+    <div className="app-frame">
+      <AppMenu groups={menuGroups} />
+      <div className={`app-shell ${!preferences.showSidebar ? 'sidebar-hidden' : ''} ${!preferences.showInspector ? 'inspector-hidden' : ''}`} style={{ '--editor-zoom': preferences.zoom / 100 } as React.CSSProperties}>
+      <Sidebar
+        activeId={activeId}
+        documents={documents}
+        onCreate={() => setIsNewDocumentOpen(true)}
+        onDelete={handleDeleteDocument}
+        onRename={handleRenameDocument}
+        onSelect={handleSelectDocument}
+      />
+
+      <div className="main-shell">
+        <Toolbar
+          activeDocument={activeDocument}
+          shortcuts={preferences.shortcuts}
+          shortcutsEnabled={shortcutsEnabled}
+          onCaptureImage={handleCaptureImage}
+          onCaptureText={handleCaptureText}
+          onCreateTopic={handleCreateTopic}
+          onExportDocx={handleExportDocx}
+          onExportPdf={handleExportPdf}
+          onFinish={() => setIsFinishOpen(true)}
+          onToggleShortcuts={handleToggleShortcuts}
+          onUndo={handleUndo}
+          readOnly={false}
+          isExporting={isExporting}
+          saveState={saveState}
+        />
+        <DocumentEditor
+          document={activeDocument}
+          onDeleteBlock={handleDeleteBlock}
+          onDeleteTopicItem={handleDeleteTopicItem}
+          onMoveTopicItem={handleMoveTopicItem}
+          onMoveBlockToIndex={handleMoveBlockToIndex}
+          onMoveTopicItemToIndex={handleMoveTopicItemToIndex}
+          onFormatTopicItem={handleFormatTopicItem}
+          onUpdateImage={handleUpdateImage}
+          onRecognizeImage={(blockId, itemId, src) => { void handleRecognizeImage(blockId, itemId, src) }}
+          onFormatBlock={handleFormatBlock}
+          onMergeBlock={handleMergeBlock}
+          onMoveBlock={handleMoveBlock}
+          onUpdateTopicItem={handleUpdateTopicItem}
+          onUpdateBlock={handleUpdateBlock}
+          readOnly={false}
+          onSelectItem={(blockId, itemId) => setSelectedItem({ blockId, itemId })}
+          onCreateDocument={() => setIsNewDocumentOpen(true)}
+          onCaptureText={() => { void handleCaptureText() }}
+          onCaptureImage={handleCaptureImage}
+          onCreateTopic={() => { void handleCreateTopic() }}
+        />
+      </div>
+
+      <Inspector
+        activeDocument={activeDocument}
+        shortcuts={preferences.shortcuts}
+        shortcutsEnabled={shortcutsEnabled}
+        onOpenPreferences={() => setIsPreferencesOpen(true)}
+        preferences={preferences}
+        status={status}
+        onOpenDonation={() => setDonationDialog('manual')}
+      />
+
+      {isPreferencesOpen && (
+        <PreferencesDialog
+          initial={preferences}
+          onClose={() => {
+            setPreviewTheme(null)
+            setIsPreferencesOpen(false)
+          }}
+          onPreviewTheme={setPreviewTheme}
+          onSave={async (next) => {
+            const saved = await handleSavePreferences(next)
+            if (saved) {
+              setPreviewTheme(null)
+              setIsPreferencesOpen(false)
+            }
+          }}
+        />
+      )}
+
+      {isSelectingImage && (
+        <CaptureOverlay
+          onCancel={() => {
+            setIsSelectingImage(false)
+            setStatus('Captura de imagem cancelada')
+          }}
+          onCapture={handleImageRegion}
+        />
+      )}
+      </div>
+
+      {infoDialog && <InfoDialog kind={infoDialog} onClose={() => setInfoDialog(null)} />}
+      {donationDialog && <DonationDialog afterExport={donationDialog === 'afterExport'} onClose={() => setDonationDialog(null)} />}
+      {deletedSnapshot && (
+        <div className="undo-toast" role="status" aria-live="polite">
+          <span>Conteúdo enviado para a lixeira.</span>
+          <button onClick={handleRestoreDeleted}>Desfazer</button>
+          <button className="toast-close" aria-label="Dispensar aviso" onClick={() => setDeletedSnapshot(null)}>×</button>
+        </div>
+      )}
+      {isHistoryOpen && (
+        <HistoryDialog
+          snapshots={history ?? []}
+          current={activeDocument}
+          onClose={() => setIsHistoryOpen(false)}
+          onRestore={(snapshot) => { void handleRestoreHistory(snapshot) }}
+        />
+      )}
+      {isTrashOpen && (
+        <TrashDialog
+          items={trashItems}
+          busyId={trashBusyId}
+          error={trashError}
+          onClose={() => setIsTrashOpen(false)}
+          onRestore={(id) => { void handleRestoreTrashedDocument(id) }}
+          onDeletePermanently={(id) => { void handlePermanentlyDeleteDocument(id) }}
+        />
+      )}
+      {isFinishOpen && (
+        <FinishDialog
+          document={activeDocument}
+          onClose={() => setIsFinishOpen(false)}
+          onExport={(format) => {
+            setIsFinishOpen(false)
+            if (format === 'docx') void handleExportDocx()
+            else void handleExportPdf()
+          }}
+        />
+      )}
+      {isNewDocumentOpen && <NewDocumentDialog onClose={() => setIsNewDocumentOpen(false)} onCreate={(template) => { void handleCreateDocument(template) }} />}
+      {availableUpdate && (
+        <UpdateDialog
+          update={availableUpdate}
+          progress={updateProgress}
+          installing={isInstallingUpdate}
+          onClose={() => { if (!isInstallingUpdate) setAvailableUpdate(null) }}
+          onInstall={async () => {
+            setIsInstallingUpdate(true)
+            setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
+            try {
+              const backup = await prepareForUpdate({
+                hasDocuments: documentsRef.current.length > 0,
+                flush: flushPendingDocuments,
+                backup: runAutomaticBackup,
+              })
+              if (backup) setStatus(`Backup de segurança criado antes da atualização: ${backup.fileName}`)
+              await availableUpdate.install(setUpdateProgress)
+            } catch (error) {
+              setStatus(`Atualização cancelada com segurança: ${errorMessage(error, 'não foi possível salvar ou criar o backup')}`)
+              setIsInstallingUpdate(false)
+              setUpdateProgress(null)
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+export default App
+
+function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
+  const content = {
+    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__} · open source\nDesenvolvido por @projetoddp\nLicença MIT\nContato: felipecabraw@gmail.com` },
+    help: { title: 'Como usar', body: 'Crie um documento, abra um tópico com Alt + Q e capture textos ou imagens. Todo conteúdo seguinte ficará dentro do tópico e na ordem em que foi capturado.\n\nO salvamento é automático. As cópias de segurança ficam em Documentos\\ResumoSelect Backups. Use Arquivo para criar ou restaurar um backup manual.' },
+    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect é gratuito, open source e não exige conta. Não há período de teste nem recursos pagos. Doações são inteiramente voluntárias e não alteram funcionalidades.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados para servidores do projeto. Backups podem conter conteúdo confidencial e não possuem criptografia própria. O aplicativo acessa a internet apenas para consultar atualizações oficiais no GitHub. O QR Code Pix é gerado localmente.\n\nO usuário é responsável pelo conteúdo capturado e por manter cópias de segurança. O software é fornecido sob a licença MIT, sem garantias, e não substitui revisão profissional. Consulte PRIVACY.md e TERMS.md no projeto para os textos completos.\n\nContato: felipecabraw@gmail.com' },
+  }[kind]
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+  return <div className="dialog-layer" onMouseDown={onClose}><div ref={dialogRef} className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="info-dialog-title" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-header"><div><span className="dialog-kicker">ResumoSelect</span><h2 id="info-dialog-title">{content.title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div><p className="dialog-copy preserve-lines">{content.body}</p><div className="dialog-actions"><button className="confirm-button" onClick={onClose}>Fechar</button></div></div></div>
+}
+
+function PreferencesDialog({
+  initial,
+  onClose,
+  onPreviewTheme,
+  onSave,
+}: {
+  initial: AppPreferences
+  onClose: () => void
+  onPreviewTheme: (theme: AppPreferences['theme']) => void
+  onSave: (preferences: AppPreferences) => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+
+  const updateShortcut = (key: keyof ShortcutSettings, value: string) => {
+    setDraft((current) => ({
+      ...current,
+      shortcuts: {
+        ...current.shortcuts,
+        [key]: value,
+      },
+    }))
+  }
+
+  return (
+    <div className="dialog-layer" role="presentation" onMouseDown={onClose}>
+      <div ref={dialogRef} className="app-dialog preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="preferences-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="dialog-header">
+          <div>
+            <span className="dialog-kicker">Preferências</span>
+            <h2 id="preferences-title">Captura e organização</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Fechar">
+            ×
+          </button>
+        </div>
+
+        <div className="segmented-field">
+          <span>Aparência</span>
+          <div className="segmented-control" aria-label="Tema do aplicativo">
+            {([['light', 'Claro'], ['dark', 'Escuro'], ['system', 'Sistema']] as const).map(([value, label]) => (
+              <button
+                type="button"
+                aria-pressed={draft.theme === value}
+                className={draft.theme === value ? 'selected' : ''}
+                key={value}
+                onClick={() => {
+                  setDraft((current) => ({ ...current, theme: value }))
+                  onPreviewTheme(value)
+                }}
+              >{label}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="backup-settings">
+          <label><input type="checkbox" checked={draft.autoBackupEnabled ?? false} onChange={(event) => setDraft((current) => ({ ...current, autoBackupEnabled: event.target.checked }))} /><span>Ativar backups automáticos</span></label>
+          <p className="preference-hint">As cópias são mantidas em Documentos\ResumoSelect Backups e sobrevivem a atualizações ou desinstalações.</p>
+          <label><span>Intervalo</span><select disabled={!draft.autoBackupEnabled} value={draft.autoBackupIntervalHours ?? 24} onChange={(event) => setDraft((current) => ({ ...current, autoBackupIntervalHours: Number(event.target.value) }))}><option value={6}>A cada 6 horas</option><option value={12}>A cada 12 horas</option><option value={24}>Diariamente</option><option value={168}>Semanalmente</option></select></label>
+          {draft.lastAutoBackupAt && <small>Último backup: {new Date(draft.lastAutoBackupAt).toLocaleString('pt-BR')}</small>}
+        </div>
+
+        <div className="settings-grid">
+          <label className="field-group">
+            <span>Capturar texto</span>
+            <input value={draft.shortcuts.text} onChange={(event) => updateShortcut('text', event.target.value)} />
+            <small>Exemplo: Alt + A, Ctrl + Shift + C, F8</small>
+          </label>
+          <label className="field-group">
+            <span>Capturar imagem</span>
+            <input value={draft.shortcuts.image} onChange={(event) => updateShortcut('image', event.target.value)} />
+          </label>
+          <label className="field-group">
+            <span>Novo tópico</span>
+            <input value={draft.shortcuts.topic} onChange={(event) => updateShortcut('topic', event.target.value)} />
+          </label>
+          <label className="field-group">
+            <span>Desfazer último bloco</span>
+            <input value={draft.shortcuts.undo} onChange={(event) => updateShortcut('undo', event.target.value)} />
+          </label>
+        </div>
+
+        <div className="segmented-field">
+          <span>Formato dos tópicos ao exportar</span>
+          <div className="segmented-control">
+            {[
+              ['numeric', '1) 2) 3)'],
+              ['bullet', '• • •'],
+              ['nominal', 'Tópico 1:'],
+            ].map(([value, label]) => (
+              <button
+                className={draft.topicStyle === value ? 'selected' : ''}
+                key={value}
+                onClick={() => setDraft((current) => ({ ...current, topicStyle: value as AppPreferences['topicStyle'] }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="dialog-actions">
+          <button className="secondary-button" onClick={onClose}>
+            Cancelar
+          </button>
+          <button className="confirm-button" onClick={() => onSave(draft)}>
+            Salvar preferências
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function HistoryDialog({ snapshots, current, onClose, onRestore }: { snapshots: SummaryDocument[]; current: SummaryDocument | null; onClose: () => void; onRestore: (snapshot: SummaryDocument) => void }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const [compare, setCompare] = useState<SummaryDocument | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+  return (
+    <div className="dialog-layer" onMouseDown={onClose}>
+      <div ref={dialogRef} className="app-dialog history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="dialog-header"><div><span className="dialog-kicker">Recuperação</span><h2 id="history-title">Histórico do documento</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div>
+        {snapshots.length === 0 ? <p className="dialog-copy">Ainda não há versões anteriores disponíveis.</p> : (
+          <ol className="history-list">{snapshots.map((snapshot, index) => <li key={`${snapshot.updatedAt}-${index}`}><div><strong>{new Date(snapshot.updatedAt).toLocaleString('pt-BR')}</strong><span>{snapshot.blocks.length} blocos · {documentWordCount(snapshot)} palavras</span></div><span className="history-actions"><button onClick={() => setCompare(snapshot)}>Comparar</button><button onClick={() => onRestore(snapshot)}>Restaurar</button></span></li>)}</ol>
+        )}
+        {compare && current && <div className="history-compare"><strong>Comparação simples</strong><div><span>Atual: {current.blocks.length} blocos · {documentWordCount(current)} palavras</span><span>Versão: {compare.blocks.length} blocos · {documentWordCount(compare)} palavras</span><span>Diferença: {compare.blocks.length - current.blocks.length >= 0 ? '+' : ''}{compare.blocks.length - current.blocks.length} blocos · {documentWordCount(compare) - documentWordCount(current) >= 0 ? '+' : ''}{documentWordCount(compare) - documentWordCount(current)} palavras</span></div></div>}
+        <div className="dialog-actions"><button className="secondary-button" onClick={onClose}>Fechar</button></div>
+      </div>
+    </div>
+  )
+}
+
+function FinishDialog({ document, onClose, onExport }: { document: SummaryDocument | null; onClose: () => void; onExport: (format: 'docx' | 'pdf') => void }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+  const documentTitle = document?.title ?? 'Resumo'
+  return (
+    <div className="dialog-layer" onMouseDown={onClose}>
+      <div ref={dialogRef} className="app-dialog finish-dialog" role="dialog" aria-modal="true" aria-labelledby="finish-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="dialog-header"><div><span className="dialog-kicker">Resumo concluído</span><h2 id="finish-title">Como deseja salvar?</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div>
+        <p className="dialog-copy">Escolha o formato final de <strong>{documentTitle}</strong>. O documento editável continuará disponível no aplicativo.</p>
+        <div className="format-options">
+          <button onClick={() => onExport('docx')}><strong>Salvar em Word</strong><span>.docx · editável, com tópicos e listas</span></button>
+          <button onClick={() => onExport('pdf')}><strong>Salvar em PDF</strong><span>.pdf · diagramado e pronto para leitura</span></button>
+        </div>
+        <div className="dialog-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button></div>
+      </div>
+    </div>
+  )
+}
+
+function NewDocumentDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (template: DocumentTemplate) => void }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+  const templates: Array<{ id: DocumentTemplate; title: string; description: string }> = [
+    { id: 'blank', title: 'Em branco', description: 'Comece livremente com suas capturas.' },
+    { id: 'study', title: 'Estudo', description: 'Conceitos, exemplos e pontos para revisar.' },
+    { id: 'meeting', title: 'Reunião', description: 'Objetivo, decisões e próximos passos.' },
+    { id: 'legal', title: 'Jurídico', description: 'Contexto, fundamentos e conclusão.' },
+  ]
+  return <div className="dialog-layer" onMouseDown={onClose}><div ref={dialogRef} className="app-dialog template-dialog" role="dialog" aria-modal="true" aria-labelledby="template-title" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-header"><div><span className="dialog-kicker">Novo resumo</span><h2 id="template-title">Escolha um modelo</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div><div className="template-grid">{templates.map((template) => <button key={template.id} onClick={() => onCreate(template.id)}><strong>{template.title}</strong><span>{template.description}</span></button>)}</div><div className="dialog-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button></div></div></div>
+}
+
+function UpdateDialog({ update, progress, installing, onClose, onInstall }: { update: AvailableUpdate; progress: UpdateProgress | null; installing: boolean; onClose: () => void; onInstall: () => void }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogKeyboard(dialogRef, onClose)
+  return (
+    <div className="dialog-layer">
+      <div ref={dialogRef} className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="update-title">
+        <div className="dialog-header"><div><span className="dialog-kicker">Atualização disponível</span><h2 id="update-title">ResumoSelect {update.version}</h2></div></div>
+        <p className="dialog-copy">{update.notes}</p>
+        {update.date && <p className="update-date">Publicada em {new Date(update.date).toLocaleDateString('pt-BR')}</p>}
+        {progress && <div className="update-progress" role="status" aria-live="polite"><progress max={100} value={progress.percent ?? undefined} /><span>{progress.percent === undefined ? 'Baixando atualização…' : `${progress.percent}% baixado`}</span></div>}
+        <div className="dialog-actions"><button className="secondary-button" onClick={onClose} disabled={installing}>Depois</button><button className="confirm-button" disabled={installing} onClick={onInstall}>{installing ? 'Instalando…' : 'Instalar e reiniciar'}</button></div>
+      </div>
+    </div>
+  )
+}
+
+function useDialogKeyboard(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')?.focus())
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCloseRef.current()
+      if (event.key !== 'Tab' || !ref.current) return
+      const items = [...ref.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')]
+      const first = items[0]
+      const last = items.at(-1)
+      if (!first || !last) return
+      if (event.shiftKey && document.activeElement === first) { last.focus(); event.preventDefault() }
+      if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault() }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => { window.removeEventListener('keydown', handleKeyDown); previousFocus?.focus() }
+  }, [ref])
+}

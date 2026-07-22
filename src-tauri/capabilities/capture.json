@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "capture",
+  "description": "Minimal permissions for the isolated screen capture overlay",
+  "windows": ["capture"],
+  "permissions": [
+    "core:default"
+  ]
+}

@@ -1,0 +1,89 @@
+# ResumoSelect
+
+Aplicativo open source para Windows que captura textos e imagens, organiza o material em tópicos e exporta resumos para DOCX e PDF.
+
+O ResumoSelect não exige conta, não possui período de teste e não bloqueia recursos. Os documentos permanecem armazenados localmente no computador do usuário.
+
+Backups automáticos vêm ativados por padrão e mantêm até dez cópias JSON completas em `Documentos\ResumoSelect Backups`. Essa pasta fica fora dos dados internos do aplicativo para sobreviver a atualizações e desinstalações. Como as cópias podem conter textos e imagens confidenciais, elas dependem da proteção da conta do Windows e não possuem criptografia adicional.
+
+Documentação para usuários e contribuidores: [privacidade](PRIVACY.md), [termos de uso](TERMS.md), [suporte](SUPPORT.md), [segurança](SECURITY.md) e [como contribuir](CONTRIBUTING.md).
+
+## Desenvolvimento
+
+```powershell
+npm install
+npm run tauri dev
+```
+
+Comandos de validação:
+
+```powershell
+npm run lint
+npm test
+npm run build
+npm run version:check
+npm audit --audit-level=low
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+cargo audit --file src-tauri/Cargo.lock
+```
+
+O audit bloqueia vulnerabilidades conhecidas. Avisos de manutenção sem correção disponível em dependências transitivas do Tauri são revisados separadamente e não devem mascarar vulnerabilidades reais.
+
+## Apoio voluntário
+
+A aplicação contém uma área discreta de doação e mostra um agradecimento depois de uma exportação concluída. A contribuição é sempre opcional e não altera nenhuma funcionalidade.
+
+Os dados usados para gerar o Pix copia-e-cola e o QR Code ficam em `src/config/donation.ts`.
+
+## OCR local
+
+O reconhecimento de texto em imagens usa Tesseract.js com o modelo em português. O worker, o core portátil e o modelo de idioma são incluídos no instalador e carregados dinamicamente somente no primeiro uso do OCR. Nenhuma imagem é enviada a servidores e o primeiro reconhecimento também funciona sem internet; ele pode demorar mais enquanto o mecanismo local é inicializado. O mesmo worker é reutilizado nas próximas capturas.
+
+## Release e atualizações
+
+O canal oficial usa as Releases do próprio repositório público `projetoddp/resumoselect`. O código e os binários podem ficar no mesmo repositório, permitindo que o workflow publique com o `GITHUB_TOKEN` temporário e com privilégio mínimo.
+
+O endpoint do updater já está configurado em `src-tauri/tauri.conf.json` como:
+
+```text
+https://github.com/projetoddp/resumoselect/releases/latest/download/latest.json
+```
+
+Confirme apenas que o repositório público definitivo continuará usando esse endereço antes da primeira publicação.
+
+Configure apenas estes secrets em **Settings → Secrets and variables → Actions**:
+
+- `TAURI_SIGNING_PRIVATE_KEY`: conteúdo integral da chave privada gerada pelo Tauri;
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: senha da chave.
+
+O `GITHUB_TOKEN` é fornecido automaticamente pelo GitHub Actions. Não crie um PAT e nunca envie a chave privada, senha, certificados ou arquivos `.env` ao repositório.
+
+### Gerar um setup local assinado
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY=(Get-Content -Raw 'C:\Users\Usuario\.tauri\resumoselect.key')
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD='sua-senha'
+npm run tauri build
+```
+
+### Publicar uma nova versão
+
+1. Atualize a versão de forma idêntica em `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json`.
+2. Mova as notas de **Não publicado** no `CHANGELOG.md` para a nova versão.
+3. Execute `npm run version:check` e toda a validação local.
+4. Para o canal público, use uma versão estável como `0.4.0`; versões `-beta` não são aceitas pelo workflow porque o endpoint `/releases/latest` deve apontar para uma release estável.
+5. Crie e envie a tag correspondente, por exemplo: `git tag v0.4.0` e `git push origin v0.4.0`.
+6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.
+7. Baixe e teste o setup do rascunho em uma instalação limpa. Depois, publique manualmente a release sem marcá-la como prerelease.
+
+Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, baixam o NSIS, validam a assinatura Tauri, instalam em modo passivo e reiniciam somente após a confirmação do usuário.
+
+> A assinatura Tauri protege as atualizações, mas não substitui Authenticode. Um certificado de assinatura de código Windows é recomendado para reduzir alertas do SmartScreen no primeiro download.
+
+Consulte também o [CHANGELOG.md](CHANGELOG.md), o [roteiro de testes](TESTING.md) e o [checklist de publicação](RELEASE_CHECKLIST.md).
+
+## Licença
+
+Distribuído sob a licença MIT. Desenvolvido por **@projetoddp**.

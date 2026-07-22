@@ -1,0 +1,116 @@
+# Changelog
+
+Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
+
+## [Não publicado]
+
+## [0.4.0-beta.1] - 2026-07-22
+
+### Adicionado
+
+- Atualizações agora exigem salvamento pendente concluído e criam um backup de segurança antes da instalação quando existem documentos.
+- Backups automáticos vêm ativados por padrão e são mantidos em `Documentos\ResumoSelect Backups`, fora dos dados internos do aplicativo.
+
+### Corrigido
+
+- O modal de Preferências passa a respeitar a altura disponível, permite rolagem e mantém as ações acessíveis em janelas menores.
+- A versão vulnerável transitiva do DOMPurify foi atualizada e a auditoria npm voltou a registrar zero vulnerabilidades.
+
+## [0.3.0-beta.7] - 2026-07-22
+
+### Adicionado
+
+- Textos capturados passam por normalização de fluxo para remover quebras artificiais introduzidas por PDFs, OCR e páginas web.
+- Parágrafos reais, listas explícitas e palavras hifenizadas na mudança de linha são tratados separadamente.
+
+### Corrigido
+
+- Instalações e desinstalações futuras passam a preservar sempre o banco local de documentos; a remoção do executável não pode mais apagar o histórico do usuário.
+- Textos comuns, tópicos e itens são exibidos justificados dentro do editor.
+- Exportações DOCX e PDF justificam os parágrafos e deixam o mecanismo de layout decidir as quebras de linha conforme a largura disponível.
+- Quebras simples presentes em documentos antigos também são normalizadas durante o carregamento e a exportação.
+
+## [0.3.0-beta.6] - 2026-07-21
+
+### Corrigido
+
+- O seletor de cor nativo do WebView2, que cobria a janela com uma tela branca e podia travar o aplicativo, foi substituído por uma paleta interna e acessível.
+- A alteração de cor agora preserva negrito e itálico já aplicados ao bloco.
+- A aparência da formatação passa a ser refletida diretamente no texto editável.
+- A paleta pode ser fechada com Escape ou clique fora e inclui a opção de restaurar a cor automática.
+
+## [0.3.0-beta.5] - 2026-07-21
+
+### Corrigido
+
+- Fechamento protegido volta a funcionar após o autosave com a permissão Tauri `core:window:allow-destroy`.
+- Exportação DOCX não usa mais `fetch` para decodificar imagens incorporadas e funciona mesmo quando URLs `data:` são bloqueadas pelo WebView2.
+- Empacotamento DOCX usa diretamente `Packer.toArrayBuffer` e nomes de arquivo inválidos são sanitizados.
+- A pré-visualização PDF incompatível com o WebView2 foi removida; Word e PDF são salvos diretamente.
+- PDFs agora apresentam cabeçalho editorial, tópicos destacados, numeração consistente, bullet points com recuo correto, imagens, legendas e rodapé paginado.
+- Fontes estáticas Noto Sans foram incorporadas para preservar acentuação e legibilidade em diferentes leitores PDF.
+
+## [0.3.0-beta.4] - 2026-07-21
+
+### Corrigido
+
+- A janela não cria mais uma área branca ao rolar: somente os painéis internos possuem rolagem.
+- A tecla Delete volta a editar normalmente o texto e não remove mais blocos ou itens.
+- Blocos e itens agora só podem ser excluídos pelos respectivos botões de lixeira, destacados em vermelho.
+- Gravações no SQLite são executadas sequencialmente para evitar concorrência entre autosave, troca de documento, exportação e fechamento.
+- Falhas de gravação passam a exibir a causa devolvida pelo aplicativo.
+
+## [0.3.0-beta.3] - 2026-07-21
+
+### Corrigido
+
+- Documentos criados em versões anteriores voltam a aparecer no histórico.
+- Itens de texto legados dentro de tópicos são migrados de forma compatível durante o carregamento.
+- A mesma compatibilidade foi aplicada à lixeira e ao histórico de versões.
+
+## [0.3.0-beta.2] - 2026-07-21
+
+### Corrigido
+
+- Contraste dos campos, botões de preferências, seletores e estados desabilitados no tema escuro.
+- Troca de aparência aplicada imediatamente ao clicar em Claro, Escuro ou Sistema.
+- Tema Sistema acompanha mudanças de aparência do Windows em tempo real.
+- Preferência de tema deixa de ser sobrescrita durante a inicialização e permanece após reiniciar.
+- Cancelar o diálogo restaura o tema anterior sem salvar a pré-visualização.
+
+## [0.3.0-beta.1] - 2026-07-21
+
+### Adicionado
+
+- Pipeline de CI para frontend e Rust, incluindo auditoria de dependências.
+- Pipeline de release Windows com setup NSIS, assinatura do updater e `latest.json`.
+- Relato de progresso e tamanho do download disponível para a interface do atualizador.
+- Conteúdo ordenado de textos e imagens dentro de cada tópico, com migração de documentos anteriores.
+- Busca global e localização dentro do documento.
+- Modelos de resumo, histórico local, backup automático e lixeira persistente de documentos.
+- Redimensionamento, rotação, legenda, recorte não destrutivo até a confirmação e OCR offline para imagens.
+- Pré-visualização do PDF, exportação DOCX/PDF revisada e lembrete opcional de doação via Pix.
+- Temas claro, escuro e do sistema, navegação por teclado e suporte a movimento reduzido.
+
+### Alterado
+
+- Editor reorganizado com áreas maiores, autosave serializado e fechamento protegido até concluir a gravação.
+- Janela inicia maximizada e menus Arquivo, Editar, Ferramentas, Exibir e Ajuda foram adicionados.
+- Bundle principal passou a carregar exportadores e OCR sob demanda.
+
+### Segurança
+
+- Arquivos locais, builds, bancos SQLite e material de assinatura excluídos do Git.
+- Banco local usa transações atômicas, histórico limitado e validação de tamanho/estrutura em backups e imagens.
+- Política CSP restritiva e diagnósticos sem conteúdo de documentos ou caminhos pessoais.
+
+## [0.2.0-beta.2] - 2026-07-19
+
+### Adicionado
+
+- Apoio voluntário via Pix e QR Code.
+- Atualizador Tauri e setup NSIS para Windows x64.
+
+### Alterado
+
+- Aplicação gratuita, open source e sem login ou bloqueio por assinatura.

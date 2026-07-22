@@ -1,0 +1,41 @@
+name: Relatar um problema
+description: Informe uma falha reproduzível sem anexar documentos privados.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Não envie resumos, bancos SQLite ou capturas com informações confidenciais."
+  - type: input
+    id: version
+    attributes:
+      label: Versão do ResumoSelect
+      placeholder: 0.4.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Versão do Windows
+      placeholder: Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como reproduzir
+      description: Use um documento de teste sem dados pessoais.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado observado
+    validations:
+      required: true
