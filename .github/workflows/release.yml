@@ -83,4 +83,4 @@ jobs:
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           uploadUpdaterSignatures: true
-          retryAttempts: 2
+          retryAttempts: 0
