@@ -4,7 +4,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ## [Não publicado]
 
-## [0.4.0-beta.1] - 2026-07-22
+## [0.4.0] - 2026-07-23
 
 ### Adicionado
 
