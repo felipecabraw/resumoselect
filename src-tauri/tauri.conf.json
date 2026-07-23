@@ -29,7 +29,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI5MDY1OEZGRTJENjNCMTUKUldRVk85YmkvMWdHS1R4bmpXU2VmMWQ2WC80UjA4YXNtcTNYRHNWVnJLUFhtWWVQc25PUWkwK1IK",
-      "endpoints": ["https://github.com/projetoddp/resumoselect/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/felipecabraw/resumoselect/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   },

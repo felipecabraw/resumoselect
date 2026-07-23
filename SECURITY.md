@@ -14,6 +14,6 @@ O projeto confirmará o recebimento e avaliará a correção antes da divulgaç�
 
 ## Atualizações
 
-Atualizações oficiais são distribuídas pelo repositório `projetoddp/resumoselect` e verificadas por uma assinatura Tauri. A chave privada de atualização não faz parte do código-fonte.
+Atualizações oficiais são distribuídas pelo repositório `felipecabraw/resumoselect` e verificadas por uma assinatura Tauri. A chave privada de atualização não faz parte do código-fonte.
 
 Antes de instalar manualmente, confira a origem HTTPS, a versão e o hash SHA-256 publicado com a release.

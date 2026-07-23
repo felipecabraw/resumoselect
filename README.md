@@ -43,12 +43,12 @@ O reconhecimento de texto em imagens usa Tesseract.js com o modelo em português
 
 ## Release e atualizações
 
-O canal oficial usa as Releases do próprio repositório público `projetoddp/resumoselect`. O código e os binários podem ficar no mesmo repositório, permitindo que o workflow publique com o `GITHUB_TOKEN` temporário e com privilégio mínimo.
+O canal oficial usa as Releases do próprio repositório público `felipecabraw/resumoselect`. O código e os binários podem ficar no mesmo repositório, permitindo que o workflow publique com o `GITHUB_TOKEN` temporário e com privilégio mínimo.
 
 O endpoint do updater já está configurado em `src-tauri/tauri.conf.json` como:
 
 ```text
-https://github.com/projetoddp/resumoselect/releases/latest/download/latest.json
+https://github.com/felipecabraw/resumoselect/releases/latest/download/latest.json
 ```
 
 Confirme apenas que o repositório público definitivo continuará usando esse endereço antes da primeira publicação.
