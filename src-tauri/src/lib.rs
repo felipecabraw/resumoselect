@@ -1,3 +1,6 @@
+pub mod license;
+mod secure_storage;
+
 use std::{
     ffi::c_void,
     fs,
@@ -2062,6 +2065,13 @@ pub fn run() {
             restore_document_history,
             restore_deleted_document,
             run_automatic_backup,
+            secure_storage::clear_auth_session,
+            secure_storage::clear_license_cache,
+            secure_storage::get_installation_identity,
+            secure_storage::load_auth_session,
+            secure_storage::load_license_cache,
+            secure_storage::store_auth_session,
+            secure_storage::store_license_cache,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao executar ResumoSelect");
