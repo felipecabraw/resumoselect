@@ -44,6 +44,14 @@ export type CommercialClient = {
       data: { user: AuthUser | null; session: AuthSession | null }
       error: ServiceError | null
     }>
+    verifyOtp: (credentials: { email: string; token: string; type: 'signup' }) => Promise<{
+      data: { user: AuthUser | null; session: AuthSession | null }
+      error: ServiceError | null
+    }>
+    resend: (credentials: { email: string; type: 'signup' }) => Promise<{
+      data: unknown
+      error: ServiceError | null
+    }>
     signOut: (options: { scope: 'local' }) => Promise<{ error: ServiceError | null }>
   }
   functions: {
@@ -80,6 +88,7 @@ export type CommercialAccessSnapshot = {
 export type CommercialAuthResult = {
   access: CommercialAccessSnapshot
   needsEmailConfirmation: boolean
+  confirmationEmail: string | null
 }
 
 export class CommercialAccessError extends Error {
@@ -161,7 +170,14 @@ function fromLicenseStatus(
 }
 
 function serviceError(error: ServiceError, fallbackCode: string): CommercialAccessError {
-  return new CommercialAccessError(error.code ?? fallbackCode, error.message)
+  const code = error.code ?? fallbackCode
+  const friendlyMessages: Record<string, string> = {
+    email_not_confirmed: 'Confirme seu e-mail com o código de 6 dígitos antes de entrar.',
+    otp_expired: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
+    over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
+    email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
+  }
+  return new CommercialAccessError(code, friendlyMessages[code] ?? error.message)
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -210,8 +226,9 @@ export class CommercialAccessService {
   }
 
   async signUp(email: string, password: string): Promise<CommercialAuthResult> {
+    const normalizedEmail = email.trim().toLowerCase()
     const { data, error } = await this.client.auth.signUp({
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password,
     })
     if (error) throw serviceError(error, 'sign_up_failed')
@@ -222,12 +239,46 @@ export class CommercialAccessService {
           errorCode: 'email_confirmation_required',
         }),
         needsEmailConfirmation: true,
+        confirmationEmail: normalizedEmail,
       }
     }
     return {
       access: await this.provision(data.session.user),
       needsEmailConfirmation: false,
+      confirmationEmail: null,
     }
+  }
+
+  async verifyEmail(email: string, token: string): Promise<CommercialAuthResult> {
+    const normalizedEmail = email.trim().toLowerCase()
+    const normalizedToken = token.replace(/\D/gu, '')
+    if (!/^\d{6}$/u.test(normalizedToken)) {
+      throw new CommercialAccessError('invalid_email_code', 'Digite o código de 6 dígitos recebido por e-mail.')
+    }
+
+    const { data, error } = await this.client.auth.verifyOtp({
+      email: normalizedEmail,
+      token: normalizedToken,
+      type: 'signup',
+    })
+    if (error) throw serviceError(error, 'email_confirmation_failed')
+    if (!data.session) {
+      throw new CommercialAccessError('invalid_auth_session', 'O e-mail foi confirmado, mas a sessão não pôde ser iniciada.')
+    }
+    return {
+      access: await this.provision(data.session.user),
+      needsEmailConfirmation: false,
+      confirmationEmail: null,
+    }
+  }
+
+  async resendConfirmation(email: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase()
+    const { error } = await this.client.auth.resend({
+      email: normalizedEmail,
+      type: 'signup',
+    })
+    if (error) throw serviceError(error, 'email_confirmation_resend_failed')
   }
 
   async signIn(email: string, password: string): Promise<CommercialAuthResult> {
@@ -242,6 +293,7 @@ export class CommercialAccessService {
     return {
       access: await this.provision(data.session.user),
       needsEmailConfirmation: false,
+      confirmationEmail: null,
     }
   }
 

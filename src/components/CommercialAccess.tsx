@@ -12,6 +12,10 @@ type Props = {
   onRefresh: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
   onSignUp: (email: string, password: string) => Promise<void>
+  confirmationEmail: string | null
+  onCancelConfirmation: () => void
+  onResendConfirmation: (email: string) => Promise<void>
+  onVerifyEmail: (email: string, token: string) => Promise<void>
   onSignOut: () => Promise<void>
 }
 
@@ -35,11 +39,16 @@ export function CommercialAccess({
   onRefresh,
   onSignIn,
   onSignUp,
+  confirmationEmail,
+  onCancelConfirmation,
+  onResendConfirmation,
+  onVerifyEmail,
   onSignOut,
 }: Props) {
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmationCode, setConfirmationCode] = useState('')
   const dialogRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -130,7 +139,50 @@ export function CommercialAccess({
 
             <p className="dialog-copy">{detail}</p>
 
-            {access.userId ? (
+            {confirmationEmail ? (
+              <form
+                className="access-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void onVerifyEmail(confirmationEmail, confirmationCode)
+                }}
+              >
+                <p className="access-confirmation-copy">
+                  Enviamos um código de 6 dígitos para <strong>{confirmationEmail}</strong>.
+                  Digite-o abaixo para confirmar sua conta.
+                </p>
+                <label className="field-group">
+                  <span>Código de confirmação</span>
+                  <input
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(event) => setConfirmationCode(event.target.value.replace(/\D/gu, ''))}
+                    pattern="\d{6}"
+                    placeholder="000000"
+                    required
+                    type="text"
+                    value={confirmationCode}
+                  />
+                </label>
+                <button className="confirm-button" disabled={busy || confirmationCode.length !== 6} type="submit">
+                  {busy ? 'Verificando…' : 'Confirmar e iniciar'}
+                </button>
+                <div className="access-account-actions">
+                  <button
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => { void onResendConfirmation(confirmationEmail) }}
+                    type="button"
+                  >
+                    Reenviar código
+                  </button>
+                  <button className="access-link" disabled={busy} onClick={onCancelConfirmation} type="button">
+                    Usar outro e-mail
+                  </button>
+                </div>
+              </form>
+            ) : access.userId ? (
               <div className="access-account-actions">
                 <button className="confirm-button" disabled={busy} onClick={() => { void onRefresh() }}>
                   Verificar novamente

@@ -4,6 +4,11 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ## [Não publicado]
 
+### Corrigido
+
+- A confirmação de novos cadastros passa a usar um código de seis dígitos dentro do aplicativo, sem redirecionamento para `localhost`.
+- Códigos expirados e limites de reenvio exibem mensagens claras em português.
+
 ## [0.5.0-beta.1] - 2026-07-26
 
 ### Adicionado

@@ -164,6 +164,7 @@ function App() {
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isAccessBusy, setIsAccessBusy] = useState(false)
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
   const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
@@ -255,6 +256,7 @@ function App() {
     task: () => Promise<{
       access: typeof commercialAccess
       needsEmailConfirmation?: boolean
+      confirmationEmail?: string | null
     } | typeof commercialAccess>,
   ) => {
     setIsAccessBusy(true)
@@ -264,8 +266,10 @@ function App() {
       const next = 'access' in result ? result.access : result
       setCommercialAccess(next)
       if ('needsEmailConfirmation' in result && result.needsEmailConfirmation) {
-        setAccessMessage('Confirme o e-mail recebido e depois entre na sua conta.')
+        setConfirmationEmail(result.confirmationEmail ?? null)
+        setAccessMessage('Digite o código de 6 dígitos enviado ao seu e-mail.')
       } else {
+        setConfirmationEmail(null)
         setAccessMessage('Acesso atualizado com segurança.')
         if (next.capabilities.edit) setIsAccessOpen(false)
       }
@@ -1363,6 +1367,24 @@ function App() {
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
         onSignUp={(email, password) => runAccessAction(() => commercialServiceRef.current.signUp(email, password))}
+        confirmationEmail={confirmationEmail}
+        onCancelConfirmation={() => {
+          setConfirmationEmail(null)
+          setAccessMessage(null)
+        }}
+        onResendConfirmation={async (email) => {
+          setIsAccessBusy(true)
+          setAccessMessage(null)
+          try {
+            await commercialServiceRef.current.resendConfirmation(email)
+            setAccessMessage('Um novo código foi enviado. Use somente o e-mail mais recente.')
+          } catch (error) {
+            setAccessMessage(errorMessage(error, 'Não foi possível reenviar o código.'))
+          } finally {
+            setIsAccessBusy(false)
+          }
+        }}
+        onVerifyEmail={(email, token) => runAccessAction(() => commercialServiceRef.current.verifyEmail(email, token))}
       />
       <div className={`app-shell ${!preferences.showSidebar ? 'sidebar-hidden' : ''} ${!preferences.showInspector ? 'inspector-hidden' : ''}`} style={{ '--editor-zoom': preferences.zoom / 100 } as React.CSSProperties}>
       <Sidebar

@@ -65,6 +65,14 @@ function client(session = true) {
         },
         error: null,
       })),
+      verifyOtp: vi.fn(async () => ({
+        data: {
+          user: { id: 'user-1', email: 'user@example.com' },
+          session: { access_token: 'token', user: { id: 'user-1', email: 'user@example.com' } },
+        },
+        error: null,
+      })),
+      resend: vi.fn(async () => ({ data: {}, error: null })),
       signOut: vi.fn(async () => ({ error: null })),
     },
     functions: { invoke },
@@ -143,12 +151,55 @@ describe('commercial access service', () => {
       .signUp(' USER@Example.COM ', 'safe-password')
 
     expect(result.needsEmailConfirmation).toBe(true)
+    expect(result.confirmationEmail).toBe('user@example.com')
     expect(result.access.errorCode).toBe('email_confirmation_required')
     expect(remote.implementation.auth.signUp).toHaveBeenCalledWith({
       email: 'user@example.com',
       password: 'safe-password',
     })
     expect(remote.invoke).not.toHaveBeenCalled()
+  })
+
+  it('verifies the six-digit email code and provisions access', async () => {
+    const remote = client()
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    const result = await service.verifyEmail(' USER@Example.COM ', '123 456')
+
+    expect(remote.implementation.auth.verifyOtp).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      token: '123456',
+      type: 'signup',
+    })
+    expect(result.access.state).toBe('trialing')
+    expect(result.confirmationEmail).toBeNull()
+  })
+
+  it('resends signup confirmation without exposing provider credentials', async () => {
+    const remote = client(false)
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    await service.resendConfirmation(' USER@Example.COM ')
+
+    expect(remote.implementation.auth.resend).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      type: 'signup',
+    })
+  })
+
+  it('shows a useful message when an email code has expired', async () => {
+    const remote = client()
+    remote.implementation.auth.verifyOtp = vi.fn(async () => ({
+      data: { user: null, session: null },
+      error: { code: 'otp_expired', message: 'Email link is invalid or has expired' },
+    }))
+
+    await expect(new CommercialAccessService(remote.implementation, bridge())
+      .verifyEmail('user@example.com', '123456'))
+      .rejects.toMatchObject({
+        code: 'otp_expired',
+        message: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
+      })
   })
 
   it('clears only this installation license during local sign-out', async () => {

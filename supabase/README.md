@@ -65,5 +65,29 @@ Nunca grave chaves privadas, chaves secretas ou `service_role` no repositório
 ou no executável Tauri. A chave publicável do projeto e a chave pública de
 verificação da licença podem ser distribuídas no aplicativo.
 
+## Confirmação de e-mail
+
+O aplicativo confirma novos cadastros com um código de seis dígitos, sem abrir
+links no navegador. O Supabase continua responsável por emitir e validar o
+código; a entrega deve usar o SMTP transacional da Brevo.
+
+Configuração recomendada em Authentication > Emails > SMTP Settings:
+
+- host: `smtp-relay.brevo.com`;
+- porta: `587`;
+- usuário e senha: credenciais SMTP criadas na conta Brevo;
+- remetente: endereço validado na Brevo;
+- nome do remetente: `ResumoSelect`;
+- limite inicial: até 300 mensagens por dia no plano gratuito.
+
+Depois de ativar o SMTP, copie o assunto e o HTML de
+`supabase/templates/confirmation.html` para o modelo **Confirm sign up** do
+projeto hospedado. Desative rastreamento de links no provedor, pois a
+confirmação utiliza somente `{{ .Token }}`.
+
+As credenciais SMTP são segredos de infraestrutura: configure-as apenas no
+painel do projeto `Resume Select Pro`. Nunca as coloque em `.env` do frontend,
+no GitHub público ou no executável.
+
 Mercado Pago, webhooks, domínio e site comercial pertencem a uma etapa
 posterior.
