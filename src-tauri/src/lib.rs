@@ -18,6 +18,8 @@ use windows::core::PCWSTR;
 #[cfg(windows)]
 use windows::Win32::Foundation::HWND;
 #[cfg(windows)]
+use windows::Win32::Graphics::Dwm::DwmFlush;
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
@@ -882,6 +884,13 @@ fn validate_capture_region(region: CaptureRegion) -> Result<(), String> {
     Ok(())
 }
 
+fn convert_gdi_bgrx_to_rgba(pixels: &mut [u8]) {
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
+}
+
 #[cfg(windows)]
 fn capture_region_pixels(region: CaptureRegion) -> Result<Vec<u8>, String> {
     let width =
@@ -964,11 +973,9 @@ fn capture_region_pixels(region: CaptureRegion) -> Result<Vec<u8>, String> {
             return Err("O Windows nao retornou toda a area selecionada".to_string());
         }
 
-        // GDI returns BGRX; PNG requires RGBA.
-        for pixel in pixels.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-            pixel[3] = 255;
-        }
+        // GDI returns BGRX; PNG requires RGBA. No color filter or selection
+        // overlay is applied to these source pixels.
+        convert_gdi_bgrx_to_rgba(&mut pixels);
         Ok(pixels)
     }
 }
@@ -1282,6 +1289,13 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
     let sample_rate = 44_100u32;
     let tones: &[(f32, f32, f32)] = match kind {
         "image" => &[(880.0, 0.055, 0.35), (1320.0, 0.06, 0.28)],
+        // A short descending "clunk" suggests discarding an item without
+        // resembling the positive capture confirmations.
+        "undo" => &[
+            (520.0, 0.04, 0.27),
+            (330.0, 0.05, 0.23),
+            (180.0, 0.075, 0.19),
+        ],
         _ => &[(620.0, 0.07, 0.30), (920.0, 0.06, 0.24)],
     };
     let gap_samples = (sample_rate as f32 * 0.015) as usize;
@@ -1485,11 +1499,19 @@ fn finish_image_capture(
         let _ = cancel_image_capture_internal(app);
         return Err(error);
     }
-    if let Some(window) = app.get_webview_window("capture") {
-        let _ = window.close();
+    // Hide first, then wait for DWM to present the screen without our
+    // translucent selector. Closing alone is asynchronous and could leave the
+    // green selection layer in the next GDI frame.
+    window
+        .hide()
+        .map_err(|error| format!("Nao foi possivel ocultar a selecao: {error}"))?;
+    #[cfg(windows)]
+    unsafe {
+        let _ = DwmFlush();
     }
+    thread::sleep(Duration::from_millis(50));
+    let _ = window.close();
 
-    thread::sleep(Duration::from_millis(220));
     let image = capture_region_with_timeout(region, Duration::from_millis(2200));
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok(mut background) = state.capture_background.lock() {
@@ -2374,6 +2396,27 @@ mod tests {
             height: 2_160,
         })
         .is_ok());
+    }
+
+    #[test]
+    fn converts_gdi_pixels_without_changing_the_original_rgb_values() {
+        let mut pixels = vec![
+            0x33, 0x22, 0x11, 0x00, // BGRX for RGB #112233
+            0xCC, 0xBB, 0xAA, 0x7F, // BGRX for RGB #AABBCC
+        ];
+
+        convert_gdi_bgrx_to_rgba(&mut pixels);
+
+        assert_eq!(pixels, vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0xFF]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn undo_sound_uses_a_distinct_descending_profile() {
+        let undo = build_capture_sound("undo");
+        assert!(undo.starts_with(b"RIFF"));
+        assert_ne!(undo, build_capture_sound("text"));
+        assert_ne!(undo, build_capture_sound("image"));
     }
 
     #[test]

@@ -130,6 +130,30 @@ function textLines(text: string) {
   return lines.length > 0 ? lines : ['']
 }
 
+export function justifiedWordLayout(
+  line: string,
+  maxWidth: number,
+  measureText: (value: string) => number,
+) {
+  const words = line.trim().split(/\s+/u).filter(Boolean)
+  if (words.length < 3 || !Number.isFinite(maxWidth) || maxWidth <= 0) return null
+
+  const widths = words.map(measureText)
+  const wordsWidth = widths.reduce((total, width) => total + width, 0)
+  const naturalWidth = wordsWidth + measureText(' ') * (words.length - 1)
+  if (naturalWidth < maxWidth * 0.55 || naturalWidth > maxWidth) return null
+
+  const gap = (maxWidth - wordsWidth) / (words.length - 1)
+  if (!Number.isFinite(gap) || gap < 0) return null
+
+  let offset = 0
+  return words.map((word, index) => {
+    const entry = { word, offset }
+    offset += widths[index] + gap
+    return entry
+  })
+}
+
 function sanitizedHtml(html: string) {
   return DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
@@ -236,6 +260,7 @@ function createTopicParagraphs(topicNumber: number, text: string, topicStyle: To
         children: [
           new TextRun({
             text: index === 0 ? `${label} ${line}` : line,
+            bold: index === 0,
             size: 23,
             color: '25302E',
             font: 'Aptos',
@@ -482,6 +507,23 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
     if (cursorY + height > pdfContentBottom) nextPage()
   }
 
+  const drawTextLine = (
+    line: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    justify: boolean,
+  ) => {
+    const layout = justify
+      ? justifiedWordLayout(line, maxWidth, (value) => pdf.getTextWidth(value))
+      : null
+    if (!layout) {
+      pdf.text(line, x, y)
+      return
+    }
+    layout.forEach(({ word, offset }) => pdf.text(word, x + offset, y))
+  }
+
   const addText = (
     value: string,
     options: {
@@ -509,7 +551,7 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
       for (const [lineIndex, line] of lines.entries()) {
         ensureSpace(lineHeight)
         const justify = options.justify && lineIndex < lines.length - 1 && line.trim().includes(' ')
-        pdf.text(line, pdfMargin + indent, cursorY, justify ? { align: 'justify', maxWidth: contentWidth - indent } : undefined)
+        drawTextLine(line, pdfMargin + indent, cursorY, contentWidth - indent, Boolean(justify))
         cursorY += lineHeight
       }
       if (paragraphIndex < paragraphs.length - 1) cursorY += lineHeight * 0.25
@@ -597,7 +639,7 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
           pdf.setTextColor(red, green, blue)
         }
         const justify = lineIndex < lines.length - 1 && line.trim().includes(' ')
-        pdf.text(line, textX, cursorY, justify ? { align: 'justify', maxWidth: textWidth } : undefined)
+        drawTextLine(line, textX, cursorY, textWidth, justify)
         cursorY += lineHeight
       })
       if (paragraphIndex < textLines(value).length - 1) cursorY += 3

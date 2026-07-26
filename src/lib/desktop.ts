@@ -139,7 +139,7 @@ export async function setShortcutsEnabled(enabled: boolean, shortcuts?: Shortcut
   await invoke('set_shortcuts_enabled', { enabled, shortcuts })
 }
 
-export async function playNativeCaptureSound(kind: 'text' | 'image') {
+export async function playNativeCaptureSound(kind: 'text' | 'image' | 'undo') {
   if (!isTauri()) return false
   await invoke('play_capture_sound', { kind })
   return true

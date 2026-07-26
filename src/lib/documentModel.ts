@@ -1,4 +1,5 @@
 import type { CaptureBlock, SummaryDocument, TopicContentItem } from '../types'
+import { buildFormattedHtml } from './textFormatting'
 import { normalizeTextFlow } from './textNormalization'
 
 type LegacyTopicItem = Omit<Extract<TopicContentItem, { kind: 'text' }>, 'kind'> & { kind?: 'text' }
@@ -88,4 +89,36 @@ export function undoLatestCapture(document: SummaryDocument): SummaryDocument {
         : block,
     ),
   }
+}
+
+export function mergeSelectedTextBlocks(
+  document: SummaryDocument,
+  selectedBlockIds: string[],
+): SummaryDocument | null {
+  const selected = new Set(selectedBlockIds)
+  if (selected.size < 2) return null
+
+  const indexes = document.blocks
+    .map((block, index) => (selected.has(block.id) ? index : -1))
+    .filter((index) => index >= 0)
+  if (indexes.length !== selected.size) return null
+  if (indexes.some((index, position) => index !== indexes[0] + position)) return null
+
+  const blocks = indexes.map((index) => document.blocks[index])
+  if (blocks.some((block) => block.kind !== 'text' || block.isTopic)) return null
+
+  const first = blocks[0] as Extract<CaptureBlock, { kind: 'text' }>
+  const content = blocks
+    .map((block) => (block as Extract<CaptureBlock, { kind: 'text' }>).content)
+    .join('\n\n')
+  const merged: CaptureBlock = {
+    ...first,
+    content,
+    html: blocks.some((block) => Boolean((block as Extract<CaptureBlock, { kind: 'text' }>).html))
+      ? buildFormattedHtml(content, first.html, {})
+      : undefined,
+  }
+  const nextBlocks = [...document.blocks]
+  nextBlocks.splice(indexes[0], indexes.length, merged)
+  return { ...document, blocks: nextBlocks }
 }

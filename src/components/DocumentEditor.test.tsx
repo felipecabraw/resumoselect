@@ -44,7 +44,7 @@ describe('DocumentEditor keyboard deletion', () => {
           onUpdateBlock={vi.fn()}
           onFormatBlock={vi.fn()}
           onDeleteBlock={onDeleteBlock}
-          onMergeBlock={vi.fn()}
+          onMergeBlocks={vi.fn(() => true)}
           onMoveBlock={vi.fn()}
           onUpdateTopicItem={vi.fn()}
           onDeleteTopicItem={vi.fn()}
@@ -90,7 +90,7 @@ describe('DocumentEditor keyboard deletion', () => {
           onUpdateBlock={vi.fn()}
           onFormatBlock={onFormatBlock}
           onDeleteBlock={vi.fn()}
-          onMergeBlock={vi.fn()}
+          onMergeBlocks={vi.fn(() => true)}
           onMoveBlock={vi.fn()}
           onUpdateTopicItem={vi.fn()}
           onDeleteTopicItem={vi.fn()}
@@ -119,6 +119,70 @@ describe('DocumentEditor keyboard deletion', () => {
     act(() => blue?.click())
     expect(onFormatBlock).toHaveBeenCalledWith('block-1', { color: '#2459B3' })
     expect(container.querySelector('[role="menu"][aria-label="Cores do texto"]')).toBeNull()
+
+    act(() => root.unmount())
+  })
+
+  it('lets the user select consecutive text blocks and merge them from the existing toolbar', () => {
+    const onMergeBlocks = vi.fn(() => true)
+    const documentWithTwoBlocks: SummaryDocument = {
+      ...document,
+      blocks: [
+        document.blocks[0],
+        {
+          id: 'block-2',
+          kind: 'text',
+          content: 'Segundo texto',
+          createdAt: '2026-07-21T00:01:00.000Z',
+        },
+      ],
+    }
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+
+    act(() => {
+      root.render(
+        <DocumentEditor
+          document={documentWithTwoBlocks}
+          onUpdateBlock={vi.fn()}
+          onFormatBlock={vi.fn()}
+          onDeleteBlock={vi.fn()}
+          onMergeBlocks={onMergeBlocks}
+          onMoveBlock={vi.fn()}
+          onUpdateTopicItem={vi.fn()}
+          onDeleteTopicItem={vi.fn()}
+          onMoveTopicItem={vi.fn()}
+          readOnly={false}
+          onSelectItem={vi.fn()}
+          onMoveBlockToIndex={vi.fn()}
+          onMoveTopicItemToIndex={vi.fn()}
+          onFormatTopicItem={vi.fn()}
+          onUpdateImage={vi.fn()}
+          onRecognizeImage={vi.fn()}
+          onCreateDocument={vi.fn()}
+          onCaptureText={vi.fn()}
+          onCaptureImage={vi.fn()}
+          onCreateTopic={vi.fn()}
+        />,
+      )
+    })
+
+    let mergeButtons = [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .filter((button) => button.textContent?.includes('Mesclar seleção'))
+    expect(mergeButtons).toHaveLength(2)
+    act(() => mergeButtons[0].click())
+    expect(container.querySelectorAll('.capture-block.merge-selected')).toHaveLength(1)
+
+    mergeButtons = [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .filter((button) => button.textContent?.includes('Mesclar seleção'))
+    act(() => mergeButtons[0].click())
+    expect(container.querySelectorAll('.capture-block.merge-selected')).toHaveLength(2)
+
+    mergeButtons = [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .filter((button) => button.textContent?.includes('Mesclar seleção'))
+    act(() => mergeButtons[0].click())
+    expect(onMergeBlocks).toHaveBeenCalledWith(['block-1', 'block-2'])
 
     act(() => root.unmount())
   })

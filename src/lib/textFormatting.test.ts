@@ -16,4 +16,18 @@ describe('text formatting', () => {
     expect(html).not.toContain('color:')
     expect(getTextAppearance(html)).toEqual({ fontWeight: 700 })
   })
+
+  it('forces a newly captured topic to bold while preserving its other appearance', () => {
+    const html = buildFormattedHtml(
+      'Princípios constitucionais',
+      '<p style="color: #2459B3; font-style: italic">Princípios constitucionais</p>',
+      { bold: true },
+    )
+
+    expect(getTextAppearance(html)).toEqual({
+      color: '#2459B3',
+      fontWeight: 700,
+      fontStyle: 'italic',
+    })
+  })
 })

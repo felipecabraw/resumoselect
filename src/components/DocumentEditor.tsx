@@ -27,7 +27,7 @@ type Props = {
   onUpdateBlock: (id: string, content: string) => void
   onFormatBlock: (id: string, format: TextFormat) => void
   onDeleteBlock: (id: string) => void
-  onMergeBlock: (id: string) => void
+  onMergeBlocks: (ids: string[]) => boolean
   onMoveBlock: (id: string, direction: -1 | 1) => void
   onUpdateTopicItem: (blockId: string, itemId: string, content: string) => void
   onDeleteTopicItem: (blockId: string, itemId: string) => void
@@ -50,7 +50,7 @@ export function DocumentEditor({
   onUpdateBlock,
   onFormatBlock,
   onDeleteBlock,
-  onMergeBlock,
+  onMergeBlocks,
   onMoveBlock,
   onUpdateTopicItem,
   onDeleteTopicItem,
@@ -72,6 +72,14 @@ export function DocumentEditor({
   const lastDocumentIdRef = useRef<string | null>(null)
   const [search, setSearch] = useState('')
   const [matchIndex, setMatchIndex] = useState(0)
+  const [mergeSelectionState, setMergeSelectionState] = useState<{ documentId: string | null; blockIds: string[] }>({
+    documentId: null,
+    blockIds: [],
+  })
+  const mergeSelection =
+    mergeSelectionState.documentId === (document?.id ?? null)
+      ? mergeSelectionState.blockIds
+      : []
 
   const navigateMatch = useCallback((direction: -1 | 1 = 1) => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
@@ -177,7 +185,25 @@ export function DocumentEditor({
                     onDeleteBlock={onDeleteBlock}
                     onFormatBlock={onFormatBlock}
                     onImageLoad={scrollToLatestBlock}
-                    onMergeBlock={onMergeBlock}
+                    mergeSelected={mergeSelection.includes(block.id)}
+                    mergeSelectionCount={mergeSelection.length}
+                    onMergeSelection={(blockId) => {
+                      if (mergeSelection.includes(blockId)) {
+                        if (mergeSelection.length >= 2 && onMergeBlocks(mergeSelection)) {
+                          setMergeSelectionState({ documentId: document.id, blockIds: [] })
+                        } else if (mergeSelection.length === 1) {
+                          setMergeSelectionState({ documentId: document.id, blockIds: [] })
+                        }
+                        return
+                      }
+                      setMergeSelectionState((current) => ({
+                        documentId: document.id,
+                        blockIds: [
+                          ...(current.documentId === document.id ? current.blockIds : []),
+                          blockId,
+                        ],
+                      }))
+                    }}
                     onMoveBlock={onMoveBlock}
                     onUpdateBlock={onUpdateBlock}
                     onUpdateTopicItem={onUpdateTopicItem}
@@ -209,7 +235,9 @@ type BlockProps = {
   onFormatBlock: (id: string, format: { bold?: boolean; italic?: boolean; color?: string }) => void
   onDeleteBlock: (id: string) => void
   onImageLoad: () => void
-  onMergeBlock: (id: string) => void
+  onMergeSelection: (id: string) => void
+  mergeSelected: boolean
+  mergeSelectionCount: number
   onMoveBlock: (id: string, direction: -1 | 1) => void
   onUpdateTopicItem: (blockId: string, itemId: string, content: string) => void
   onDeleteTopicItem: (blockId: string, itemId: string) => void
@@ -232,7 +260,9 @@ function CaptureBlockView({
   onFormatBlock,
   onDeleteBlock,
   onImageLoad,
-  onMergeBlock,
+  onMergeSelection,
+  mergeSelected,
+  mergeSelectionCount,
   onMoveBlock,
   onUpdateTopicItem,
   onDeleteTopicItem,
@@ -247,7 +277,7 @@ function CaptureBlockView({
 }: BlockProps) {
   return (
     <article
-      className="capture-block"
+      className={`capture-block${mergeSelected ? ' merge-selected' : ''}`}
       draggable
       tabIndex={0}
       aria-label={`Bloco ${index + 1}. Use Alt mais seta para reordenar.`}
@@ -281,6 +311,7 @@ function CaptureBlockView({
               className="text-block topic-title-text"
               value={block.content}
               onChange={(value) => onUpdateBlock(block.id, value)}
+              style={{ ...getTextAppearance(block.html), fontWeight: 700 }}
             />
           </div>
           {(block.items ?? []).length === 0 ? (
@@ -329,9 +360,19 @@ function CaptureBlockView({
               <Italic size={14} />
             </button>
             <TextColorMenu currentColor={getTextAppearance(block.html).color} onSelect={(color) => onFormatBlock(block.id, { color })} />
-            <button disabled={isFirst} onClick={() => onMergeBlock(block.id)} title="Mesclar com o bloco anterior">
+            <button
+              aria-pressed={mergeSelected}
+              onClick={() => onMergeSelection(block.id)}
+              title={
+                mergeSelected
+                  ? mergeSelectionCount >= 2
+                    ? `Mesclar os ${mergeSelectionCount} blocos selecionados`
+                    : 'Cancelar seleção'
+                  : 'Adicionar este bloco à seleção para mesclar'
+              }
+            >
               <Merge size={14} />
-              Mesclar
+              {mergeSelected && mergeSelectionCount === 1 ? 'Selecionado' : 'Mesclar seleção'}
             </button>
           </div>
           <AutoTextarea

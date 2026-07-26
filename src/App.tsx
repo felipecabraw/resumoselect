@@ -35,7 +35,7 @@ import {
   saveBinaryFile,
   setShortcutsEnabled,
 } from './lib/desktop'
-import { appendCapture, normalizeDocuments, undoLatestCapture } from './lib/documentModel'
+import { appendCapture, mergeSelectedTextBlocks, normalizeDocuments, undoLatestCapture } from './lib/documentModel'
 import {
   CommercialAccessError,
   CommercialAccessService,
@@ -44,14 +44,14 @@ import {
 import { capabilitiesFor } from './lib/entitlement'
 import { buildFormattedHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
-import { playImageCapturedSound, playTextCapturedSound } from './lib/sounds'
+import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
 import { loadLocalDocuments, loadLocalPreferences, saveLocalDocuments, saveLocalPreferences } from './lib/storage'
 import { checkForAppUpdate, type AvailableUpdate, type UpdateProgress } from './lib/updater'
 import { prepareForUpdate } from './lib/updateSafety'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
 
-async function playRequiredCaptureSound(kind: 'text' | 'image') {
+async function playRequiredCaptureSound(kind: 'text' | 'image' | 'undo') {
   if (isTauri()) {
     try {
       await playNativeCaptureSound(kind)
@@ -64,8 +64,10 @@ async function playRequiredCaptureSound(kind: 'text' | 'image') {
   try {
     if (kind === 'text') {
       await playTextCapturedSound()
-    } else {
+    } else if (kind === 'image') {
       await playImageCapturedSound()
+    } else {
+      await playUndoSound()
     }
   } catch {
     await playNativeCaptureSound(kind).catch(() => undefined)
@@ -560,7 +562,7 @@ function App() {
         id: uuid(),
         kind: 'text',
         content,
-        html,
+        html: buildFormattedHtml(content, html, { bold: true }),
         isTopic: true,
         items: [],
         createdAt: new Date().toISOString(),
@@ -720,7 +722,16 @@ function App() {
       return
     }
     if (!activeId) return
-    updateDocument(activeId, undoLatestCapture)
+    const current = activeDocumentRef.current
+    if (!current || current.id !== activeId) return
+    const undone = undoLatestCapture(current)
+    if (undone === current) {
+      setStatus('Não há capturas para desfazer')
+      return
+    }
+    activeDocumentRef.current = undone
+    updateDocument(activeId, () => undone)
+    void playRequiredCaptureSound('undo')
     setStatus('Último bloco removido')
   }, [activeId, updateDocument])
 
@@ -729,7 +740,17 @@ function App() {
       if (!activeId) return
       updateDocument(activeId, (document) => ({
         ...document,
-        blocks: document.blocks.map((block) => (block.id === blockId && block.kind === 'text' ? { ...block, content, html: undefined } : block)),
+        blocks: document.blocks.map((block) =>
+          block.id === blockId && block.kind === 'text'
+            ? {
+                ...block,
+                content,
+                html: block.isTopic
+                  ? buildFormattedHtml(content, block.html, { bold: true })
+                  : undefined,
+              }
+            : block,
+        ),
       }))
     },
     [activeId, updateDocument],
@@ -896,27 +917,23 @@ function App() {
     [activeId, updateDocument],
   )
 
-  const handleMergeBlock = useCallback(
-    (blockId: string) => {
-      if (!activeId) return
-      updateDocument(activeId, (document) => {
-        const index = document.blocks.findIndex((block) => block.id === blockId)
-        if (index <= 0) return document
+  const handleMergeBlocks = useCallback(
+    (blockIds: string[]) => {
+      if (!activeId) return false
+      const current = activeDocumentRef.current
+      if (!current || current.id !== activeId) return false
 
-        const previous = document.blocks[index - 1]
-        const current = document.blocks[index]
-        if (previous.kind !== 'text' || current.kind !== 'text') return document
+      const merged = mergeSelectedTextBlocks(current, blockIds)
+      if (!merged) {
+        setStatus('Selecione dois ou mais blocos de texto consecutivos para mesclar.')
+        return false
+      }
 
-        const merged: CaptureBlock = {
-          ...previous,
-          content: `${previous.content}\n\n${current.content}`,
-          html: previous.html || current.html ? `${previous.html ?? previous.content}<br><br>${current.html ?? current.content}` : undefined,
-        }
-        const blocks = [...document.blocks]
-        blocks.splice(index - 1, 2, merged)
-        return { ...document, blocks }
-      })
-      setStatus('Blocos mesclados')
+      activeDocumentRef.current = merged
+      updateDocument(activeId, () => merged)
+      setSelectedItem(null)
+      setStatus(`${blockIds.length} blocos mesclados na ordem do documento`)
+      return true
     },
     [activeId, updateDocument],
   )
@@ -1387,7 +1404,7 @@ function App() {
           onUpdateImage={handleUpdateImage}
           onRecognizeImage={(blockId, itemId, src) => { void handleRecognizeImage(blockId, itemId, src) }}
           onFormatBlock={handleFormatBlock}
-          onMergeBlock={handleMergeBlock}
+          onMergeBlocks={handleMergeBlocks}
           onMoveBlock={handleMoveBlock}
           onUpdateTopicItem={handleUpdateTopicItem}
           onUpdateBlock={handleUpdateBlock}

@@ -4,6 +4,24 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ## [Não publicado]
 
+## [0.5.0-beta.1] - 2026-07-26
+
+### Adicionado
+
+- Base segura do ResumoSelect Pro com conta, teste gratuito, licença assinada, limite de dispositivos e tolerância offline.
+- O comando **Mesclar seleção** permite selecionar dois ou mais blocos de texto consecutivos e reuni-los na ordem do documento.
+- O atalho Alt + Z possui confirmação sonora própria, inspirada no descarte de um item.
+
+### Alterado
+
+- Tópicos criados com Alt + Q aparecem e são exportados sempre em negrito.
+- Parágrafos de texto e bullet points usam distribuição manual de palavras para garantir alinhamento justificado consistente no PDF.
+
+### Corrigido
+
+- A camada visual da seleção de captura não altera mais as cores dos pixels escolhidos; a janela de seleção é removida do compositor antes da leitura da tela.
+- A mesclagem preserva a aparência do primeiro bloco formatado.
+
 ## [0.4.0] - 2026-07-23
 
 ### Adicionado
