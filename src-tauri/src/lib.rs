@@ -1,7 +1,9 @@
 pub mod license;
+mod license_runtime;
 mod secure_storage;
 
 use std::{
+    collections::HashSet,
     ffi::c_void,
     fs,
     io::Write,
@@ -61,6 +63,8 @@ const MAX_DOCUMENT_HISTORY: i64 = 50;
 const BACKUP_SCHEMA_VERSION: u32 = 1;
 const AUTOMATIC_BACKUP_RETENTION: usize = 10;
 const AUTOMATIC_BACKUP_PREFIX: &str = "resumoselect-backup-";
+const RECOVERY_BACKUP_PREFIX: &str = "resumoselect-recovery-";
+const MAX_RECOVERY_DOCUMENTS: usize = 10_000;
 
 impl Default for AppState {
     fn default() -> Self {
@@ -142,6 +146,28 @@ struct AutomaticBackupResult {
     created_at: String,
     #[serde(rename = "fileName")]
     file_name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecoverySnapshotStatus {
+    Created,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecoverySnapshotResult {
+    status: RecoverySnapshotStatus,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "fileName")]
+    file_name: String,
+    #[serde(rename = "filePath")]
+    file_path: String,
+    #[serde(rename = "documentCount")]
+    document_count: usize,
+    #[serde(rename = "sizeBytes")]
+    size_bytes: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -953,6 +979,7 @@ fn capture_region_pixels(_region: CaptureRegion) -> Result<Vec<u8>, String> {
 }
 
 fn capture_region(region: CaptureRegion) -> Result<CapturedImage, String> {
+    license_runtime::require_valid_license()?;
     validate_capture_region(region)?;
 
     let png = std::panic::catch_unwind(|| {
@@ -1106,6 +1133,10 @@ fn finish_text_capture(app: &AppHandle) {
     }
 }
 
+fn emit_license_access_denied(app: &AppHandle, error: String) {
+    let _ = app.emit("license-access-denied", error);
+}
+
 #[tauri::command]
 fn set_shortcuts_enabled(
     app: AppHandle,
@@ -1115,6 +1146,9 @@ fn set_shortcuts_enabled(
     shortcuts: Option<ShortcutConfig>,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    if enabled {
+        license_runtime::require_valid_license()?;
+    }
     let previous = state
         .shortcut_settings
         .lock()
@@ -1158,6 +1192,7 @@ fn capture_selected_text(window: WebviewWindow) -> Result<CapturedText, String> 
 }
 
 fn capture_selected_text_value(target_window: Option<isize>) -> Result<CapturedText, String> {
+    license_runtime::require_valid_license()?;
     let mut clipboard =
         Clipboard::new().map_err(|error| format!("Área de transferência indisponível: {error}"))?;
     let previous_text = clipboard.get_text().ok();
@@ -1306,6 +1341,7 @@ fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String>
 
 #[tauri::command]
 fn open_capture_overlay_internal(app: AppHandle) -> Result<(), String> {
+    license_runtime::require_valid_license()?;
     if let Some(existing) = app.get_webview_window("capture") {
         let _ = existing.close();
     }
@@ -1445,6 +1481,10 @@ fn finish_image_capture(
     region: CaptureRegion,
 ) -> Result<(), String> {
     ensure_window(&window, "capture")?;
+    if let Err(error) = license_runtime::require_valid_license() {
+        let _ = cancel_image_capture_internal(app);
+        return Err(error);
+    }
     if let Some(window) = app.get_webview_window("capture") {
         let _ = window.close();
     }
@@ -1499,6 +1539,7 @@ fn save_document_state(
     document: SummaryDocument,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     let mut connection = open_database(&app)?;
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1513,6 +1554,7 @@ fn save_document_state(
 #[tauri::command]
 fn delete_document(app: AppHandle, window: WebviewWindow, id: String) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     if id.trim().is_empty() || id.len() > 128 {
         return Err("O identificador do documento é inválido".to_string());
     }
@@ -1659,6 +1701,72 @@ fn build_automatic_backup(connection: &Connection) -> Result<EditableBackup, Str
     })
 }
 
+fn build_recovery_backup(
+    documents: Vec<SummaryDocument>,
+    generated_at: String,
+) -> Result<(EditableBackup, Vec<u8>), String> {
+    if documents.is_empty() {
+        return Err("recovery_snapshot_empty".to_string());
+    }
+    if documents.len() > MAX_RECOVERY_DOCUMENTS {
+        return Err("recovery_snapshot_document_limit".to_string());
+    }
+
+    let mut ids = HashSet::with_capacity(documents.len());
+    let mut estimated_bytes = 0_usize;
+    for document in &documents {
+        if !ids.insert(document.id.clone()) {
+            return Err("recovery_snapshot_duplicate_document".to_string());
+        }
+        estimated_bytes = estimated_bytes
+            .checked_add(serialize_document(document)?.len())
+            .ok_or_else(|| "recovery_snapshot_too_large".to_string())?;
+        if estimated_bytes > MAX_BINARY_FILE_BYTES {
+            return Err("recovery_snapshot_too_large".to_string());
+        }
+    }
+
+    let backup = EditableBackup {
+        schema_version: BACKUP_SCHEMA_VERSION,
+        exported_at: generated_at,
+        documents,
+    };
+    let bytes = serde_json::to_vec_pretty(&backup)
+        .map_err(|error| format!("recovery_snapshot_serialize_failed:{error}"))?;
+    if bytes.len() > MAX_BINARY_FILE_BYTES {
+        return Err("recovery_snapshot_too_large".to_string());
+    }
+    Ok((backup, bytes))
+}
+
+fn write_recovery_snapshot(
+    directory: &Path,
+    documents: Vec<SummaryDocument>,
+    generated_at: String,
+) -> Result<RecoverySnapshotResult, String> {
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("recovery_snapshot_directory_failed:{error}"))?;
+    let (backup, bytes) = build_recovery_backup(documents, generated_at)?;
+    let file_name = format!(
+        "{RECOVERY_BACKUP_PREFIX}{}.json",
+        safe_timestamp(&backup.exported_at)
+    );
+    let path = directory.join(&file_name);
+    write_file_atomically(&path, &bytes)
+        .map_err(|error| format!("recovery_snapshot_write_failed:{error}"))?;
+    for warning in cleanup_stale_backup_temps(directory) {
+        eprintln!("ResumoSelect recovery snapshot warning: {warning}");
+    }
+    Ok(RecoverySnapshotResult {
+        status: RecoverySnapshotStatus::Created,
+        created_at: backup.exported_at,
+        file_name,
+        file_path: path.to_string_lossy().into_owned(),
+        document_count: backup.documents.len(),
+        size_bytes: bytes.len(),
+    })
+}
+
 #[tauri::command]
 fn load_documents(app: AppHandle, window: WebviewWindow) -> Result<Vec<SummaryDocument>, String> {
     ensure_window(&window, "main")?;
@@ -1683,6 +1791,7 @@ fn restore_deleted_document(
     id: String,
 ) -> Result<SummaryDocument, String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     validate_document_id(&id)?;
     let mut connection = open_database(&app)?;
     let transaction = connection
@@ -1702,6 +1811,7 @@ fn permanently_delete_document(
     id: String,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     validate_document_id(&id)?;
     let mut connection = open_database(&app)?;
     let transaction = connection
@@ -1780,6 +1890,17 @@ fn run_automatic_backup(
 }
 
 #[tauri::command]
+fn create_recovery_snapshot(
+    app: AppHandle,
+    window: WebviewWindow,
+    documents: Vec<SummaryDocument>,
+) -> Result<RecoverySnapshotResult, String> {
+    ensure_window(&window, "main")?;
+    let directory = backup_directory(&app)?;
+    write_recovery_snapshot(&directory, documents, current_timestamp())
+}
+
+#[tauri::command]
 fn export_diagnostic_report(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
     ensure_window(&window, "main")?;
     let database = database_path(&app)?;
@@ -1814,6 +1935,7 @@ fn import_documents_backup(
     window: WebviewWindow,
 ) -> Result<Option<Vec<SummaryDocument>>, String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     let Some(path) = app
         .dialog()
         .file()
@@ -1894,6 +2016,7 @@ fn restore_document_history(
     snapshot: SummaryDocument,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     if snapshot.id != document_id {
         return Err("A versão selecionada pertence a outro documento".to_string());
     }
@@ -1928,6 +2051,10 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
+                    if let Err(error) = license_runtime::require_valid_license() {
+                        emit_license_access_denied(app, error);
+                        return;
+                    }
                     let shortcuts = app
                         .try_state::<AppState>()
                         .and_then(|state| {
@@ -1973,7 +2100,14 @@ pub fn run() {
                                     finish_text_capture(&app);
                                     match result {
                                         Ok(text) => {
-                                            let _ = app.emit("text-captured", text);
+                                            match license_runtime::require_valid_license() {
+                                                Ok(()) => {
+                                                    let _ = app.emit("text-captured", text);
+                                                }
+                                                Err(error) => {
+                                                    emit_license_access_denied(&app, error);
+                                                }
+                                            }
                                         }
                                         Err(error) => {
                                             let _ = app.emit("text-capture-failed", error);
@@ -2016,7 +2150,14 @@ pub fn run() {
                                     finish_text_capture(&app);
                                     match result {
                                         Ok(text) => {
-                                            let _ = app.emit("topic-captured", text);
+                                            match license_runtime::require_valid_license() {
+                                                Ok(()) => {
+                                                    let _ = app.emit("topic-captured", text);
+                                                }
+                                                Err(error) => {
+                                                    emit_license_access_denied(&app, error);
+                                                }
+                                            }
                                         }
                                         Err(error) => {
                                             let _ = app.emit("text-capture-failed", error);
@@ -2047,6 +2188,7 @@ pub fn run() {
             cancel_image_capture,
             capture_selected_text,
             capture_screenshot_region,
+            create_recovery_snapshot,
             delete_document,
             export_diagnostic_report,
             export_documents_backup,
@@ -2066,12 +2208,13 @@ pub fn run() {
             restore_deleted_document,
             run_automatic_backup,
             secure_storage::clear_auth_session,
-            secure_storage::clear_license_cache,
             secure_storage::get_installation_identity,
             secure_storage::load_auth_session,
-            secure_storage::load_license_cache,
             secure_storage::store_auth_session,
-            secure_storage::store_license_cache,
+            license_runtime::clear_license,
+            license_runtime::get_license_status,
+            license_runtime::install_signed_license,
+            license_runtime::verify_license,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao executar ResumoSelect");
@@ -2383,6 +2526,88 @@ mod tests {
             json["fileName"],
             "resumoselect-backup-20260721T123456789Z.json"
         );
+    }
+
+    #[test]
+    fn recovery_snapshot_writes_an_importable_atomic_backup() {
+        let directory = std::env::temp_dir().join(format!(
+            "resumoselect-recovery-test-{}-{}",
+            std::process::id(),
+            current_timestamp()
+        ));
+        let document = test_document("Recuperacao", "update-01");
+        let result = write_recovery_snapshot(
+            &directory,
+            vec![document.clone()],
+            "2026-07-26T12:34:56.789Z".to_string(),
+        )
+        .unwrap();
+
+        assert_eq!(result.status, RecoverySnapshotStatus::Created);
+        assert_eq!(result.document_count, 1);
+        assert!(result.size_bytes > 0);
+        assert_eq!(
+            result.file_name,
+            "resumoselect-recovery-20260726T123456789Z.json"
+        );
+        assert_eq!(
+            Path::new(&result.file_path),
+            directory.join(&result.file_name)
+        );
+
+        let bytes = fs::read(&result.file_path).unwrap();
+        let backup: EditableBackup = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(backup.schema_version, BACKUP_SCHEMA_VERSION);
+        assert_eq!(backup.exported_at, "2026-07-26T12:34:56.789Z");
+        assert_eq!(backup.documents.len(), 1);
+        assert_eq!(backup.documents[0].id, document.id);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn recovery_snapshot_rejects_empty_duplicate_or_invalid_documents() {
+        assert_eq!(
+            build_recovery_backup(Vec::new(), "timestamp".to_string()).unwrap_err(),
+            "recovery_snapshot_empty"
+        );
+
+        let document = test_document("Duplicado", "update-01");
+        assert_eq!(
+            build_recovery_backup(vec![document.clone(), document], "timestamp".to_string())
+                .unwrap_err(),
+            "recovery_snapshot_duplicate_document"
+        );
+
+        let mut invalid = test_document("Invalido", "update-01");
+        invalid.blocks = serde_json::json!([{
+            "id": "image-01",
+            "kind": "image",
+            "src": "file:///nao-permitido.png",
+            "width": 10,
+            "height": 10,
+            "createdAt": "2026-07-26T12:00:00Z"
+        }]);
+        let error = build_recovery_backup(vec![invalid], "timestamp".to_string()).unwrap_err();
+        assert!(error.contains("PNG"));
+    }
+
+    #[test]
+    fn recovery_snapshot_result_uses_the_frontend_contract() {
+        let result = RecoverySnapshotResult {
+            status: RecoverySnapshotStatus::Created,
+            created_at: "2026-07-26T12:34:56.789Z".to_string(),
+            file_name: "snapshot.json".to_string(),
+            file_path: "C:/Backups/snapshot.json".to_string(),
+            document_count: 2,
+            size_bytes: 123,
+        };
+        let json = serde_json::to_value(result).unwrap();
+        assert_eq!(json["status"], "created");
+        assert_eq!(json["createdAt"], "2026-07-26T12:34:56.789Z");
+        assert_eq!(json["fileName"], "snapshot.json");
+        assert_eq!(json["filePath"], "C:/Backups/snapshot.json");
+        assert_eq!(json["documentCount"], 2);
+        assert_eq!(json["sizeBytes"], 123);
     }
 
     #[test]

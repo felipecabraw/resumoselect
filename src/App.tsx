@@ -3,6 +3,7 @@ import { v7 as uuid } from 'uuid'
 
 import { CaptureOverlay } from './components/CaptureOverlay'
 import { AppMenu } from './components/AppMenu'
+import { CommercialAccess } from './components/CommercialAccess'
 import { DocumentEditor } from './components/DocumentEditor'
 import { DonationDialog } from './components/Donation'
 import { Inspector } from './components/Inspector'
@@ -21,13 +22,13 @@ import {
   openImageCaptureOverlay,
   playNativeCaptureSound,
   deleteStoredDocument,
-  exportDocumentsBackup,
   importDocumentsBackup,
   loadDocumentHistory,
   listDeletedDocuments,
   permanentlyDeleteDocument,
-  runAutomaticBackup,
+  runRecoverySnapshotBackup,
   exportDiagnosticReport,
+  isLicenseAccessDenied,
   persistDocument,
   restoreDocumentHistory,
   restoreDeletedDocument,
@@ -35,6 +36,12 @@ import {
   setShortcutsEnabled,
 } from './lib/desktop'
 import { appendCapture, normalizeDocuments, undoLatestCapture } from './lib/documentModel'
+import {
+  CommercialAccessError,
+  CommercialAccessService,
+  INITIAL_COMMERCIAL_ACCESS,
+} from './lib/commercialAccess'
+import { capabilitiesFor } from './lib/entitlement'
 import { buildFormattedHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { playImageCapturedSound, playTextCapturedSound } from './lib/sounds'
@@ -151,6 +158,10 @@ function App() {
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
   const [isTrashOpen, setIsTrashOpen] = useState(false)
+  const [commercialAccess, setCommercialAccess] = useState(INITIAL_COMMERCIAL_ACCESS)
+  const [isAccessOpen, setIsAccessOpen] = useState(false)
+  const [isAccessBusy, setIsAccessBusy] = useState(false)
+  const [accessMessage, setAccessMessage] = useState<string | null>(null)
   const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
@@ -160,6 +171,9 @@ function App() {
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const closingRef = useRef(false)
   const selectionRequestRef = useRef(0)
+  const commercialServiceRef = useRef(new CommercialAccessService())
+  const commercialInitializationRef = useRef<ReturnType<CommercialAccessService['initialize']> | null>(null)
+  const capabilitiesRef = useRef(commercialAccess.capabilities)
 
   const enqueueSave = useCallback((task: () => Promise<void>) => {
     const queued = saveQueueRef.current.catch(() => undefined).then(task)
@@ -200,6 +214,70 @@ function App() {
   }, [documents])
 
   useEffect(() => {
+    capabilitiesRef.current = commercialAccess.capabilities
+    if (commercialAccess.capabilities.capture || !shortcutsEnabled) return
+    void setShortcutsEnabled(false, preferences.shortcuts)
+      .catch(() => undefined)
+      .finally(() => setShortcutsEnabledState(false))
+  }, [commercialAccess.capabilities, preferences.shortcuts, shortcutsEnabled])
+
+  useEffect(() => {
+    let cancelled = false
+    commercialInitializationRef.current ??= commercialServiceRef.current.initialize()
+
+    void commercialInitializationRef.current
+      .then((access) => {
+        if (cancelled) return
+        setCommercialAccess(access)
+        if (!access.capabilities.edit && access.errorCode === 'authentication_required') {
+          setIsAccessOpen(true)
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setCommercialAccess({
+          ...INITIAL_COMMERCIAL_ACCESS,
+          state: 'offline_unverified',
+          capabilities: capabilitiesRef.current,
+          offline: true,
+          errorCode: errorMessage(error, 'commercial_access_unavailable'),
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const runAccessAction = useCallback(async (
+    task: () => Promise<{
+      access: typeof commercialAccess
+      needsEmailConfirmation?: boolean
+    } | typeof commercialAccess>,
+  ) => {
+    setIsAccessBusy(true)
+    setAccessMessage(null)
+    try {
+      const result = await task()
+      const next = 'access' in result ? result.access : result
+      setCommercialAccess(next)
+      if ('needsEmailConfirmation' in result && result.needsEmailConfirmation) {
+        setAccessMessage('Confirme o e-mail recebido e depois entre na sua conta.')
+      } else {
+        setAccessMessage('Acesso atualizado com segurança.')
+        if (next.capabilities.edit) setIsAccessOpen(false)
+      }
+    } catch (error) {
+      const code = error instanceof CommercialAccessError ? error.code : null
+      setAccessMessage(code === 'device_limit_reached'
+        ? 'O limite de dois computadores ativos foi atingido.'
+        : errorMessage(error, 'Não foi possível verificar o acesso.'))
+    } finally {
+      setIsAccessBusy(false)
+    }
+  }, [])
+
+  useEffect(() => {
     let cancelled = false
 
     async function hydrate() {
@@ -220,7 +298,7 @@ function App() {
       setActiveId(stored[0]?.id ?? null)
       setSaveState('saved')
       setIsHydrated(true)
-      if (stored[0]) {
+      if (stored[0] && capabilitiesRef.current.capture) {
         setShortcutsEnabledState(true)
         await setShortcutsEnabled(true, storedPreferences.shortcuts).catch(() => undefined)
       }
@@ -289,13 +367,25 @@ function App() {
       event.preventDefault()
       closingRef.current = true
       setStatus('Salvando antes de fechar…')
+      const appWindow = getCurrentWindow()
       try {
         await flushPendingDocuments()
-        await getCurrentWindow().destroy()
+        await appWindow.destroy()
       } catch (error) {
-        closingRef.current = false
         setSaveState('error')
-        setStatus(`Não foi possível salvar antes de fechar: ${errorMessage(error, 'erro desconhecido')}. Tente novamente ou faça um backup.`)
+        const deniedByLicense = isLicenseAccessDenied(error)
+        setStatus(deniedByLicense
+          ? 'A licença não permite salvar. Criando snapshot de recuperação antes de fechar…'
+          : 'O salvamento falhou. Criando snapshot de recuperação antes de fechar…')
+        try {
+          const recovery = await runRecoverySnapshotBackup(documentsRef.current)
+          setStatus(`Snapshot de recuperação criado: ${recovery.fileName}. Fechando…`)
+        } catch (snapshotError) {
+          setStatus(`Não foi possível criar o snapshot de recuperação: ${errorMessage(snapshotError, 'erro desconhecido')}. O aplicativo será fechado mesmo assim.`)
+        }
+        await appWindow.destroy().catch(async () => {
+          await appWindow.close()
+        })
       }
     })).then((dispose) => { unlisten = dispose })
     return () => unlisten?.()
@@ -313,13 +403,13 @@ function App() {
     const last = Number.isFinite(parsedLast) ? parsedLast : 0
     const delay = Math.max(5_000, hours * 3_600_000 - (Date.now() - last))
     const timer = window.setTimeout(() => {
-      void flushPendingDocuments().then(() => runAutomaticBackup()).then((result) => {
+      void runRecoverySnapshotBackup(documentsRef.current).then((result) => {
         setPreferences((current) => ({ ...current, lastAutoBackupAt: result.createdAt }))
         setStatus(`Backup automático concluído: ${result.fileName}`)
       }).catch(() => setStatus('Falha no backup automático'))
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [flushPendingDocuments, preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
+  }, [preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -335,6 +425,11 @@ function App() {
   }, [preferences.theme, previewTheme])
 
   const updateDocument = useCallback((id: string, updater: (document: SummaryDocument) => SummaryDocument) => {
+    if (!capabilitiesRef.current.edit) {
+      setIsAccessOpen(true)
+      setStatus('Entre em uma conta com acesso ativo para editar.')
+      return
+    }
     setSaveState('saving')
     setDocuments((current) =>
       current.map((document) =>
@@ -478,6 +573,11 @@ function App() {
   )
 
   const handleCreateTopic = useCallback(async () => {
+    if (!capabilitiesRef.current.capture) {
+      setIsAccessOpen(true)
+      setStatus('Ative seu acesso para criar tópicos.')
+      return
+    }
     if (!activeId) return
     setStatus('Capturando texto do novo tópico')
 
@@ -489,6 +589,11 @@ function App() {
   }, [activeId, appendTopicBlock])
 
   const handleCreateDocument = useCallback(async (template: DocumentTemplate = 'blank') => {
+    if (!capabilitiesRef.current.create) {
+      setIsAccessOpen(true)
+      setStatus('Entre em uma conta com acesso ativo para criar documentos.')
+      return
+    }
     if (activeDocumentRef.current) await persistDocumentsQueued([activeDocumentRef.current]).catch(() => undefined)
     const document = createDocument(template)
     setDocuments((current) => [document, ...current])
@@ -510,13 +615,20 @@ function App() {
       setSelectedItem(null)
       setDeletedSnapshot(null)
       setIsHistoryOpen(false)
-      setShortcutsEnabledState(true)
-      setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
+      if (capabilitiesRef.current.capture) {
+        setShortcutsEnabledState(true)
+        setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
+      }
     },
     [persistDocumentsQueued, preferences.shortcuts],
   )
 
   const handleToggleShortcuts = useCallback(async () => {
+    if (!capabilitiesRef.current.capture) {
+      setIsAccessOpen(true)
+      setStatus('Ative seu acesso para usar os atalhos de captura.')
+      return
+    }
     const next = !shortcutsEnabled
     setShortcutsEnabledState(next)
     await setShortcutsEnabled(next, preferences.shortcuts).catch(() => {
@@ -527,7 +639,7 @@ function App() {
   const handleSavePreferences = useCallback(
     async (next: AppPreferences) => {
       try {
-        if (shortcutsEnabled) {
+        if (shortcutsEnabled && capabilitiesRef.current.capture) {
           await setShortcutsEnabled(true, next.shortcuts)
         } else if (isTauri()) {
           await setShortcutsEnabled(false, next.shortcuts)
@@ -544,6 +656,11 @@ function App() {
   )
 
   const handleCaptureText = useCallback(async () => {
+    if (!capabilitiesRef.current.capture) {
+      setIsAccessOpen(true)
+      setStatus('Ative seu acesso para capturar textos.')
+      return
+    }
     if (!activeId) return
     setStatus('Capturando texto selecionado')
 
@@ -555,6 +672,11 @@ function App() {
   }, [activeId, appendTextBlock])
 
   const handleCaptureImage = useCallback(() => {
+    if (!capabilitiesRef.current.capture) {
+      setIsAccessOpen(true)
+      setStatus('Ative seu acesso para capturar imagens.')
+      return
+    }
     if (!activeId) return
 
     if (isTauri()) {
@@ -574,6 +696,11 @@ function App() {
 
   const handleImageRegion = useCallback(
     async (region: { x: number; y: number; width: number; height: number }) => {
+      if (!capabilitiesRef.current.capture) {
+        setIsSelectingImage(false)
+        setIsAccessOpen(true)
+        return
+      }
       setIsSelectingImage(false)
       setStatus('Capturando imagem')
 
@@ -588,6 +715,10 @@ function App() {
   )
 
   const handleUndo = useCallback(() => {
+    if (!capabilitiesRef.current.delete) {
+      setIsAccessOpen(true)
+      return
+    }
     if (!activeId) return
     updateDocument(activeId, undoLatestCapture)
     setStatus('Último bloco removido')
@@ -626,6 +757,10 @@ function App() {
 
   const handleDeleteTopicItem = useCallback(
     (blockId: string, itemId: string) => {
+      if (!capabilitiesRef.current.delete) {
+        setIsAccessOpen(true)
+        return
+      }
       if (!activeId) return
       if (activeDocumentRef.current?.id === activeId) {
         const parent = activeDocumentRef.current.blocks.find((block) => block.id === blockId)
@@ -788,6 +923,10 @@ function App() {
 
   const handleDeleteBlock = useCallback(
     (blockId: string) => {
+      if (!capabilitiesRef.current.delete) {
+        setIsAccessOpen(true)
+        return
+      }
       if (!activeId) return
       if (activeDocumentRef.current?.id === activeId) {
         const index = activeDocumentRef.current.blocks.findIndex((block) => block.id === blockId)
@@ -805,6 +944,10 @@ function App() {
   )
 
   const handleRestoreDeleted = useCallback(() => {
+    if (!capabilitiesRef.current.restore) {
+      setIsAccessOpen(true)
+      return
+    }
     if (!deletedSnapshot) return
     if (activeId !== deletedSnapshot.documentId) {
       setStatus('Abra o documento original para restaurar este conteúdo')
@@ -834,6 +977,10 @@ function App() {
 
   const handleRenameDocument = useCallback(
     async (documentId: string, title: string) => {
+      if (!capabilitiesRef.current.edit) {
+        setIsAccessOpen(true)
+        return
+      }
       updateDocument(documentId, (document) => ({ ...document, title }))
       setStatus('Documento renomeado')
     },
@@ -842,6 +989,10 @@ function App() {
 
   const handleDeleteDocument = useCallback(
     async (documentId: string) => {
+      if (!capabilitiesRef.current.delete) {
+        setIsAccessOpen(true)
+        return
+      }
       try {
         await flushPendingDocuments()
         await deleteStoredDocument(documentId)
@@ -872,6 +1023,10 @@ function App() {
   }, [])
 
   const handleRestoreTrashedDocument = useCallback(async (documentId: string) => {
+    if (!capabilitiesRef.current.restore) {
+      setIsAccessOpen(true)
+      return
+    }
     setTrashBusyId(documentId)
     setTrashError(null)
     try {
@@ -891,6 +1046,10 @@ function App() {
   }, [])
 
   const handlePermanentlyDeleteDocument = useCallback(async (documentId: string) => {
+    if (!capabilitiesRef.current.delete) {
+      setIsAccessOpen(true)
+      return
+    }
     setTrashBusyId(documentId)
     setTrashError(null)
     try {
@@ -938,12 +1097,20 @@ function App() {
     setIsExporting(true)
     setStatus('Finalizando DOCX…')
     try {
-      await persistDocumentsQueued([activeDocument])
+      let exportedFromMemory = false
+      try {
+        await persistDocumentsQueued([activeDocument])
+      } catch (error) {
+        if (!isLicenseAccessDenied(error)) throw error
+        exportedFromMemory = true
+      }
       const { createDocxBytes } = await import('./lib/exporters')
       const bytes = await createDocxBytes(activeDocument, preferences.topicStyle)
       const saved = await saveBinaryFile(bytes, safeExportName(activeDocument.title, 'docx'), ['docx'])
       if (!saved) { setStatus('Exportação cancelada'); return }
-      setStatus('DOCX salvo com sucesso')
+      setStatus(exportedFromMemory
+        ? 'DOCX salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
+        : 'DOCX salvo com sucesso')
       if (!donationShownRef.current.has(activeDocument.id)) {
         donationShownRef.current.add(activeDocument.id)
         setDonationDialog('afterExport')
@@ -960,12 +1127,20 @@ function App() {
     setIsExporting(true)
     setStatus('Finalizando PDF…')
     try {
-      await persistDocumentsQueued([activeDocument])
+      let exportedFromMemory = false
+      try {
+        await persistDocumentsQueued([activeDocument])
+      } catch (error) {
+        if (!isLicenseAccessDenied(error)) throw error
+        exportedFromMemory = true
+      }
       const { createPdfBytes } = await import('./lib/exporters')
       const bytes = await createPdfBytes(activeDocument, preferences.topicStyle)
       const saved = await saveBinaryFile(bytes, safeExportName(activeDocument.title, 'pdf'), ['pdf'])
       if (!saved) { setStatus('Exportação cancelada'); return }
-      setStatus('PDF salvo com sucesso')
+      setStatus(exportedFromMemory
+        ? 'PDF salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
+        : 'PDF salvo com sucesso')
       if (!donationShownRef.current.has(activeDocument.id)) {
         donationShownRef.current.add(activeDocument.id)
         setDonationDialog('afterExport')
@@ -980,13 +1155,14 @@ function App() {
   useEffect(() => {
     const offText = onDesktopEvent('capture-text-request', handleCaptureText)
     const offTextCaptured = onDesktopEvent<CapturedText>('text-captured', (text) => {
-      if (!activeId) return
+      if (!activeId || !capabilitiesRef.current.capture) return
       appendTextBlock(text)
     })
     const offTextFailed = onDesktopEvent<string>('text-capture-failed', () => {
       setStatus('Não foi possível capturar o texto')
     })
     const offImageCaptured = onDesktopEvent<CapturedImage>('image-captured', (image) => {
+      if (!capabilitiesRef.current.capture) return
       appendImageBlock(image)
     })
     const offImageCancelled = onDesktopEvent('image-capture-cancelled', () => {
@@ -996,10 +1172,20 @@ function App() {
       setStatus(error || 'Não foi possível capturar a imagem')
     })
     const offTopicCaptured = onDesktopEvent<CapturedText>('topic-captured', (text) => {
-      if (!activeId) return
+      if (!activeId || !capabilitiesRef.current.capture) return
       appendTopicBlock(text)
     })
     const offUndo = onDesktopEvent('undo-request', handleUndo)
+    const offLicenseDenied = onDesktopEvent<string>('license-access-denied', () => {
+      setCommercialAccess((current) => ({
+        ...current,
+        state: 'expired',
+        capabilities: capabilitiesFor('expired'),
+        errorCode: 'license_access_denied',
+      }))
+      setIsAccessOpen(true)
+      setStatus('O acesso de edição expirou. Leitura, backup e exportação continuam disponíveis.')
+    })
 
     return () => {
       offText()
@@ -1010,6 +1196,7 @@ function App() {
       offImageFailed()
       offTopicCaptured()
       offUndo()
+      offLicenseDenied()
     }
   }, [activeId, appendImageBlock, appendTextBlock, appendTopicBlock, handleCaptureText, handleUndo])
 
@@ -1021,17 +1208,21 @@ function App() {
   }
 
   const handleBackup = async () => {
-    setStatus('Preparando backup…')
+    setStatus('Criando snapshot de recuperação…')
     try {
-      await flushPendingDocuments()
-      const saved = await exportDocumentsBackup()
-      setStatus(saved ? 'Backup salvo com sucesso' : 'Backup cancelado')
+      const recovery = await runRecoverySnapshotBackup(documentsRef.current)
+      setStatus(`Snapshot de recuperação criado: ${recovery.fileName}`)
     } catch (error) {
       setStatus(error instanceof Error ? `Falha no backup: ${error.message}` : 'Não foi possível criar o backup')
     }
   }
 
   const handleRestoreBackup = async () => {
+    if (!capabilitiesRef.current.import) {
+      setIsAccessOpen(true)
+      setStatus('Ative seu acesso para restaurar backups.')
+      return
+    }
     setStatus('Lendo backup…')
     try {
       const restored = await importDocumentsBackup()
@@ -1075,6 +1266,10 @@ function App() {
   }
 
   const handleRestoreHistory = async (snapshot: SummaryDocument) => {
+    if (!capabilitiesRef.current.restore) {
+      setIsAccessOpen(true)
+      return
+    }
     if (!activeDocument || historyDocumentId !== activeDocument.id) return
     try {
       await restoreDocumentHistory(activeDocument.id, snapshot)
@@ -1092,29 +1287,29 @@ function App() {
 
   const menuGroups = [
     { label: 'Arquivo', actions: [
-      { label: 'Novo documento', onSelect: () => setIsNewDocumentOpen(true) },
-      { label: 'Renomear', onSelect: () => window.dispatchEvent(new CustomEvent('resumoselect:rename')), disabled: !activeDocument },
+      { label: 'Novo documento', onSelect: () => setIsNewDocumentOpen(true), disabled: !commercialAccess.capabilities.create },
+      { label: 'Renomear', onSelect: () => window.dispatchEvent(new CustomEvent('resumoselect:rename')), disabled: !activeDocument || !commercialAccess.capabilities.edit },
       { label: 'Exportar DOCX', onSelect: () => { void handleExportDocx() }, disabled: !activeDocument || isExporting, divider: true },
       { label: 'Exportar PDF', onSelect: () => { void handleExportPdf() }, disabled: !activeDocument || isExporting },
       { label: 'Criar backup', onSelect: () => { void handleBackup() }, divider: true },
-      { label: 'Restaurar backup', onSelect: () => { void handleRestoreBackup() } },
+      { label: 'Restaurar backup', onSelect: () => { void handleRestoreBackup() }, disabled: !commercialAccess.capabilities.import },
       { label: 'Lixeira de documentos', onSelect: () => { void handleOpenTrash() } },
       { label: 'Histórico do documento', onSelect: () => { void handleOpenHistory() }, disabled: !activeDocument },
       { label: 'Sair', onSelect: () => { if (isTauri()) void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().close()); else window.close() }, divider: true },
     ]},
     { label: 'Editar', actions: [
-      { label: 'Desfazer última captura', onSelect: handleUndo, disabled: !activeDocument },
-      { label: 'Restaurar item excluído', onSelect: handleRestoreDeleted, disabled: !deletedSnapshot },
-      { label: 'Mover item para cima', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, -1); else handleMoveBlock(selectedItem.blockId, -1) }, disabled: !selectedItem, divider: true },
-      { label: 'Mover item para baixo', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, 1); else handleMoveBlock(selectedItem.blockId, 1) }, disabled: !selectedItem },
-      { label: 'Excluir item selecionado', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleDeleteTopicItem(selectedItem.blockId, selectedItem.itemId); else handleDeleteBlock(selectedItem.blockId); setSelectedItem(null) }, disabled: !selectedItem },
+      { label: 'Desfazer última captura', onSelect: handleUndo, disabled: !activeDocument || !commercialAccess.capabilities.delete },
+      { label: 'Restaurar item excluído', onSelect: handleRestoreDeleted, disabled: !deletedSnapshot || !commercialAccess.capabilities.restore },
+      { label: 'Mover item para cima', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, -1); else handleMoveBlock(selectedItem.blockId, -1) }, disabled: !selectedItem || !commercialAccess.capabilities.edit, divider: true },
+      { label: 'Mover item para baixo', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, 1); else handleMoveBlock(selectedItem.blockId, 1) }, disabled: !selectedItem || !commercialAccess.capabilities.edit },
+      { label: 'Excluir item selecionado', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleDeleteTopicItem(selectedItem.blockId, selectedItem.itemId); else handleDeleteBlock(selectedItem.blockId); setSelectedItem(null) }, disabled: !selectedItem || !commercialAccess.capabilities.delete },
       { label: 'Localizar no documento', onSelect: () => document.querySelector<HTMLTextAreaElement>('.paper-scroll textarea')?.focus(), disabled: !activeDocument },
     ]},
     { label: 'Ferramentas', actions: [
-      { label: 'Capturar texto', onSelect: () => { void handleCaptureText() }, disabled: !activeDocument },
-      { label: 'Capturar imagem', onSelect: handleCaptureImage, disabled: !activeDocument },
-      { label: 'Criar tópico', onSelect: () => { void handleCreateTopic() }, disabled: !activeDocument },
-      { label: shortcutsEnabled ? 'Pausar atalhos' : 'Ativar atalhos', onSelect: () => { void handleToggleShortcuts() }, disabled: !activeDocument, divider: true },
+      { label: 'Capturar texto', onSelect: () => { void handleCaptureText() }, disabled: !activeDocument || !commercialAccess.capabilities.capture },
+      { label: 'Capturar imagem', onSelect: handleCaptureImage, disabled: !activeDocument || !commercialAccess.capabilities.capture },
+      { label: 'Criar tópico', onSelect: () => { void handleCreateTopic() }, disabled: !activeDocument || !commercialAccess.capabilities.capture },
+      { label: shortcutsEnabled ? 'Pausar atalhos' : 'Ativar atalhos', onSelect: () => { void handleToggleShortcuts() }, disabled: !activeDocument || !commercialAccess.capabilities.capture, divider: true },
       { label: 'Preferências', onSelect: () => setIsPreferencesOpen(true) },
       { label: 'Exportar diagnóstico', onSelect: () => { void handleExportDiagnostic() } },
     ]},
@@ -1140,6 +1335,18 @@ function App() {
   return (
     <div className="app-frame">
       <AppMenu groups={menuGroups} />
+      <CommercialAccess
+        access={commercialAccess}
+        busy={isAccessBusy}
+        message={accessMessage}
+        open={isAccessOpen}
+        onClose={() => setIsAccessOpen(false)}
+        onOpen={() => setIsAccessOpen(true)}
+        onRefresh={() => runAccessAction(() => commercialServiceRef.current.refresh())}
+        onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
+        onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
+        onSignUp={(email, password) => runAccessAction(() => commercialServiceRef.current.signUp(email, password))}
+      />
       <div className={`app-shell ${!preferences.showSidebar ? 'sidebar-hidden' : ''} ${!preferences.showInspector ? 'inspector-hidden' : ''}`} style={{ '--editor-zoom': preferences.zoom / 100 } as React.CSSProperties}>
       <Sidebar
         activeId={activeId}
@@ -1148,6 +1355,7 @@ function App() {
         onDelete={handleDeleteDocument}
         onRename={handleRenameDocument}
         onSelect={handleSelectDocument}
+        readOnly={!commercialAccess.capabilities.edit}
       />
 
       <div className="main-shell">
@@ -1163,7 +1371,8 @@ function App() {
           onFinish={() => setIsFinishOpen(true)}
           onToggleShortcuts={handleToggleShortcuts}
           onUndo={handleUndo}
-          readOnly={false}
+          readOnly={!commercialAccess.capabilities.capture}
+          canExport={commercialAccess.capabilities.export}
           isExporting={isExporting}
           saveState={saveState}
         />
@@ -1182,9 +1391,9 @@ function App() {
           onMoveBlock={handleMoveBlock}
           onUpdateTopicItem={handleUpdateTopicItem}
           onUpdateBlock={handleUpdateBlock}
-          readOnly={false}
+          readOnly={!commercialAccess.capabilities.edit}
           onSelectItem={(blockId, itemId) => setSelectedItem({ blockId, itemId })}
-          onCreateDocument={() => setIsNewDocumentOpen(true)}
+          onCreateDocument={() => commercialAccess.capabilities.create ? setIsNewDocumentOpen(true) : setIsAccessOpen(true)}
           onCaptureText={() => { void handleCaptureText() }}
           onCaptureImage={handleCaptureImage}
           onCreateTopic={() => { void handleCreateTopic() }}
@@ -1282,7 +1491,7 @@ function App() {
               const backup = await prepareForUpdate({
                 hasDocuments: documentsRef.current.length > 0,
                 flush: flushPendingDocuments,
-                backup: runAutomaticBackup,
+                backup: () => runRecoverySnapshotBackup(documentsRef.current),
               })
               if (backup) setStatus(`Backup de segurança criado antes da atualização: ${backup.fileName}`)
               await availableUpdate.install(setUpdateProgress)
@@ -1302,9 +1511,9 @@ export default App
 
 function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
   const content = {
-    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__} · open source\nDesenvolvido por @projetoddp\nLicença MIT\nContato: felipecabraw@gmail.com` },
+    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\n7 dias gratuitos por conta\nContato: felipecabraw@gmail.com` },
     help: { title: 'Como usar', body: 'Crie um documento, abra um tópico com Alt + Q e capture textos ou imagens. Todo conteúdo seguinte ficará dentro do tópico e na ordem em que foi capturado.\n\nO salvamento é automático. As cópias de segurança ficam em Documentos\\ResumoSelect Backups. Use Arquivo para criar ou restaurar um backup manual.' },
-    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect é gratuito, open source e não exige conta. Não há período de teste nem recursos pagos. Doações são inteiramente voluntárias e não alteram funcionalidades.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados para servidores do projeto. Backups podem conter conteúdo confidencial e não possuem criptografia própria. O aplicativo acessa a internet apenas para consultar atualizações oficiais no GitHub. O QR Code Pix é gerado localmente.\n\nO usuário é responsável pelo conteúdo capturado e por manter cópias de segurança. O software é fornecido sob a licença MIT, sem garantias, e não substitui revisão profissional. Consulte PRIVACY.md e TERMS.md no projeto para os textos completos.\n\nContato: felipecabraw@gmail.com' },
+    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta e oferece um único período gratuito de 7 dias. Depois do trial, os documentos permanecem disponíveis para leitura, backup e exportação, enquanto criação, captura e edição ficam bloqueadas até a ativação de uma assinatura.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nA cobrança ainda não está habilitada nesta versão de preparação. Os termos comerciais e a política de privacidade devem passar por revisão jurídica antes da publicação final.\n\nContato: felipecabraw@gmail.com' },
   }[kind]
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)

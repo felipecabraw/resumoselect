@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(25);
+SELECT plan(31);
 
 SELECT has_schema('commercial', 'commercial schema exists');
 SELECT has_table('commercial', 'profiles', 'profiles table exists');
@@ -44,19 +44,19 @@ VALUES (
   'commercial-test@example.invalid'
 );
 
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '10000000-0000-0000-0000-000000000001',
+  true
+);
+
 SELECT is(
-  commercial.start_trial(
-    '10000000-0000-0000-0000-000000000001',
-    '2026-01-01T12:00:00Z'
-  )->>'created',
+  commercial.start_trial()->>'created',
   'true',
   'first request starts trial'
 );
 SELECT is(
-  commercial.start_trial(
-    '10000000-0000-0000-0000-000000000001',
-    '2026-01-03T12:00:00Z'
-  )->>'created',
+  commercial.start_trial()->>'created',
   'false',
   'later request cannot restart trial'
 );
@@ -76,10 +76,8 @@ SELECT is(
 SELECT is(
   (
     commercial.activate_device(
-      '10000000-0000-0000-0000-000000000001',
       repeat('a', 64),
-      'Notebook',
-      '2026-01-01T12:01:00Z'
+      'Notebook'
     )->>'active_devices'
   )::integer,
   1,
@@ -88,10 +86,8 @@ SELECT is(
 SELECT is(
   (
     commercial.activate_device(
-      '10000000-0000-0000-0000-000000000001',
       repeat('a', 64),
-      'Notebook renomeado',
-      '2026-01-01T12:02:00Z'
+      'Notebook renomeado'
     )->>'active_devices'
   )::integer,
   1,
@@ -100,10 +96,8 @@ SELECT is(
 SELECT is(
   (
     commercial.activate_device(
-      '10000000-0000-0000-0000-000000000001',
       repeat('b', 64),
-      'Desktop',
-      '2026-01-01T12:03:00Z'
+      'Desktop'
     )->>'active_devices'
   )::integer,
   2,
@@ -112,10 +106,8 @@ SELECT is(
 SELECT throws_ok(
   $$
     SELECT commercial.activate_device(
-      '10000000-0000-0000-0000-000000000001',
       repeat('c', 64),
-      'Terceiro dispositivo',
-      '2026-01-01T12:04:00Z'
+      'Terceiro dispositivo'
     )
   $$,
   'P0001',
@@ -127,21 +119,72 @@ SELECT is(
   commercial.prepare_license(
     '10000000-0000-0000-0000-000000000001',
     repeat('a', 64),
-    '2026-01-07T12:00:00Z'
+    '20000000-0000-4000-8000-000000000001'
   )->>'state',
   'trialing',
   'active trial can prepare a license'
 );
-SELECT is(
+SELECT ok(
   (
     commercial.prepare_license(
       '10000000-0000-0000-0000-000000000001',
       repeat('a', 64),
-      '2026-01-07T12:00:00Z'
+      '20000000-0000-4000-8000-000000000001'
     )->>'expires_at'
-  )::timestamptz,
-  '2026-01-08T12:00:00Z'::timestamptz,
+  )::timestamptz
+  <= (SELECT ends_at FROM commercial.trials
+      WHERE user_id = '10000000-0000-0000-0000-000000000001'),
   'offline license never outlives the trial'
+);
+SELECT is(
+  (SELECT count(*)::integer FROM commercial.license_issuances
+   WHERE id = '20000000-0000-4000-8000-000000000001'),
+  1,
+  'repeating a license request stores only one issuance'
+);
+
+INSERT INTO auth.users (id, email, email_confirmed_at)
+VALUES (
+  '10000000-0000-0000-0000-000000000002',
+  'felipecabraw@gmail.com',
+  clock_timestamp()
+);
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '10000000-0000-0000-0000-000000000002',
+  true
+);
+SELECT is(
+  commercial.start_trial()->>'state',
+  'owner',
+  'confirmed creator email receives owner access'
+);
+SELECT is(
+  (SELECT count(*)::integer FROM commercial.trials
+   WHERE user_id = '10000000-0000-0000-0000-000000000002'),
+  0,
+  'owner account does not consume a trial'
+);
+SELECT ok(
+  (SELECT relforcerowsecurity FROM pg_class
+   WHERE oid = 'commercial.entitlements'::regclass),
+  'entitlements forces RLS'
+);
+SELECT ok(
+  NOT has_function_privilege(
+    'anon',
+    'commercial.start_trial()',
+    'EXECUTE'
+  ),
+  'anonymous role cannot start trials'
+);
+SELECT ok(
+  has_function_privilege(
+    'authenticated',
+    'commercial.start_trial()',
+    'EXECUTE'
+  ),
+  'authenticated role may start its own trial'
 );
 
 SELECT ok(

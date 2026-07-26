@@ -37,6 +37,7 @@ type Props = {
   onExportPdf: () => void
   onFinish: () => void
   readOnly: boolean
+  canExport: boolean
   isExporting: boolean
   saveState: SaveState
 }
@@ -54,10 +55,12 @@ export function Toolbar({
   onExportPdf,
   onFinish,
   readOnly,
+  canExport,
   isExporting,
   saveState,
 }: Props) {
-  const disabled = !activeDocument || readOnly || isExporting
+  const captureDisabled = !activeDocument || readOnly || isExporting
+  const exportDisabled = !activeDocument || !canExport || isExporting
   const saveLabel = saveState === 'saving' ? 'Salvando…' : saveState === 'error' ? 'Falha ao salvar' : saveState === 'saved' ? 'Salvo' : 'Pronto'
 
   return (
@@ -73,34 +76,34 @@ export function Toolbar({
       </div>
 
       <div className="toolbar-actions">
-        <button disabled={disabled} onClick={onToggleShortcuts} title="Ativar ou desativar atalhos">
+        <button disabled={captureDisabled} onClick={onToggleShortcuts} title="Ativar ou desativar atalhos">
           {shortcutsEnabled ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
           Atalhos
         </button>
-        <button disabled={disabled} onClick={onCaptureText} title={`Capturar texto (${shortcuts.text})`}>
+        <button disabled={captureDisabled} onClick={onCaptureText} title={`Capturar texto (${shortcuts.text})`}>
           <Keyboard size={18} />
           Texto
         </button>
-        <button disabled={disabled} onClick={onCaptureImage} title={`Capturar imagem (${shortcuts.image})`}>
+        <button disabled={captureDisabled} onClick={onCaptureImage} title={`Capturar imagem (${shortcuts.image})`}>
           <MonitorDown size={18} />
           Imagem
         </button>
-        <button disabled={disabled} onClick={onCreateTopic} title={`Novo ${topicShortcutLabel.toLowerCase()} (${shortcuts.topic})`}>
+        <button disabled={captureDisabled} onClick={onCreateTopic} title={`Novo ${topicShortcutLabel.toLowerCase()} (${shortcuts.topic})`}>
           <ListOrdered size={18} />
           {topicShortcutLabel}
         </button>
-        <button disabled={disabled} onClick={onUndo} title={`Desfazer (${shortcuts.undo})`}>
+        <button disabled={captureDisabled} onClick={onUndo} title={`Desfazer (${shortcuts.undo})`}>
           <RotateCcw size={18} />
         </button>
-        <button disabled={disabled} onClick={onExportDocx} title="Exportar DOCX">
+        <button disabled={exportDisabled} onClick={onExportDocx} title="Exportar DOCX">
           <FileText size={18} />
           DOCX
         </button>
-        <button disabled={disabled} onClick={onExportPdf} title="Exportar PDF">
+        <button disabled={exportDisabled} onClick={onExportPdf} title="Exportar PDF">
           <FileArchive size={18} />
           PDF
         </button>
-        <button disabled={disabled} className="primary-action" onClick={onFinish}>
+        <button disabled={exportDisabled} className="primary-action" onClick={onFinish}>
           <Download size={18} />
           {isExporting ? 'Finalizando…' : 'Finalizar'}
         </button>

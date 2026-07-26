@@ -27,8 +27,34 @@ Deno.test("rejects malformed hashes and blank device names", () => {
     "invalid_display_name",
   );
   assertThrows(
-    () => parseLicenseInput({ deviceHash: "../device" }),
+    () =>
+      parseLicenseInput({
+        deviceHash: "../device",
+        requestId: "10000000-0000-4000-8000-000000000001",
+      }),
     Error,
     "invalid_device_hash",
+  );
+  assertThrows(
+    () =>
+      parseLicenseInput({
+        deviceHash: "a".repeat(64),
+        requestId: "not-a-uuid",
+      }),
+    Error,
+    "invalid_request_id",
+  );
+});
+
+Deno.test("accepts an idempotent license request identifier", () => {
+  assertEquals(
+    parseLicenseInput({
+      deviceHash: "A".repeat(64),
+      requestId: "10000000-0000-4000-8000-000000000001",
+    }),
+    {
+      deviceHash: "a".repeat(64),
+      requestId: "10000000-0000-4000-8000-000000000001",
+    },
   );
 });

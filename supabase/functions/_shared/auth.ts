@@ -3,7 +3,29 @@ import {
   type SupabaseClient,
   type User,
 } from "@supabase/supabase-js";
-import { requiredEnv, supabaseSecretKey } from "./env.ts";
+import {
+  requiredEnv,
+  supabasePublishableKey,
+  supabaseSecretKey,
+} from "./env.ts";
+
+export function createRequestClient(request: Request): SupabaseClient {
+  const token = bearerToken(request);
+  return createClient(
+    requiredEnv("SUPABASE_URL"),
+    supabasePublishableKey(),
+    {
+      auth: {
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        persistSession: false,
+      },
+      global: {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    },
+  );
+}
 
 export function createAdminClient(): SupabaseClient {
   return createClient(requiredEnv("SUPABASE_URL"), supabaseSecretKey(), {
@@ -24,10 +46,10 @@ function bearerToken(request: Request): string {
 
 export async function requireUser(
   request: Request,
-  admin: SupabaseClient,
+  client: SupabaseClient,
 ): Promise<User> {
   const token = bearerToken(request);
-  const { data, error } = await admin.auth.getUser(token);
+  const { data, error } = await client.auth.getUser(token);
 
   if (error || !data.user || data.user.is_anonymous) {
     throw new Error("invalid_user_token");

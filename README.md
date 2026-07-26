@@ -1,8 +1,10 @@
 # ResumoSelect
 
-Aplicativo open source para Windows que captura textos e imagens, organiza o material em tópicos e exporta resumos para DOCX e PDF.
+Aplicativo para Windows que captura textos e imagens, organiza o material em tópicos e exporta resumos para DOCX e PDF.
 
-O ResumoSelect não exige conta, não possui período de teste e não bloqueia recursos. Os documentos permanecem armazenados localmente no computador do usuário.
+O ResumoSelect Pro exige conta e oferece um único período gratuito de sete dias. Depois do trial, leitura, backup e exportação permanecem disponíveis; criação, captura e edição exigirão assinatura. A cobrança ainda não está habilitada nesta branch de preparação.
+
+Os documentos permanecem armazenados localmente no computador do usuário. O Supabase recebe somente os dados necessários de conta, acesso, dispositivos e licenças.
 
 Backups automáticos vêm ativados por padrão e mantêm até dez cópias JSON completas em `Documentos\ResumoSelect Backups`. Essa pasta fica fora dos dados internos do aplicativo para sobreviver a atualizações e desinstalações. Como as cópias podem conter textos e imagens confidenciais, elas dependem da proteção da conta do Windows e não possuem criptografia adicional.
 
@@ -86,4 +88,4 @@ Consulte também o [CHANGELOG.md](CHANGELOG.md), o [roteiro de testes](TESTING.m
 
 ## Licença
 
-Distribuído sob a licença MIT. Desenvolvido por **@projetoddp**.
+Todos os direitos reservados. Consulte [LICENSE](LICENSE). Desenvolvido por **@projetoddp**.

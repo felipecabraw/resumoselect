@@ -58,7 +58,7 @@ body,
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid rgba(15, 138, 123, 0.24); outline-offset: 2px; }
 .app-frame {
   display: grid;
-  grid-template-rows: 34px minmax(0, 1fr);
+  grid-template-rows: 34px auto minmax(0, 1fr);
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -95,11 +95,20 @@ button {
   border: 0;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
+.new-button:disabled {
+  filter: grayscale(0.65);
+  opacity: 0.5;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 304px;
   min-height: 0;
-  height: 100%;
+  height: auto;
   overflow: hidden;
   background:
     linear-gradient(90deg, rgba(16, 27, 34, 0.12), transparent 320px),
@@ -1440,4 +1449,121 @@ kbd {
   .crop-layout { grid-template-columns: 1fr; }
   .trash-list li { align-items: stretch; flex-direction: column; }
   .trash-actions { justify-content: flex-end; }
+}
+.access-strip {
+  align-items: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 52px;
+  padding: 8px 20px;
+}
+
+.access-status-dot {
+  background: #d97706;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+
+.access-strip.is-active .access-status-dot {
+  background: var(--accent);
+}
+
+.access-strip > div:not(.access-strip-actions) {
+  display: grid;
+  gap: 2px;
+}
+
+.access-strip strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.access-strip span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.access-strip-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.access-button,
+.access-link {
+  min-height: 32px;
+}
+
+.access-button {
+  background: var(--accent);
+  border-color: transparent;
+  color: #f7fffd;
+  font-weight: 700;
+}
+
+.access-link {
+  background: transparent;
+  color: var(--muted);
+}
+
+.access-dialog {
+  max-width: 480px;
+}
+
+.access-mode {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0;
+  padding: 4px;
+}
+
+.access-mode button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.access-mode button.active {
+  background: var(--accent);
+  color: #f7fffd;
+}
+
+.access-form,
+.access-account-actions {
+  display: grid;
+  gap: 14px;
+}
+
+.access-message {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+  margin: 16px 0 0;
+  padding: 10px 12px;
+}
+
+.access-privacy {
+  color: var(--muted);
+  display: block;
+  line-height: 1.5;
+  margin-top: 16px;
+}
+
+@media (max-width: 760px) {
+  .access-strip {
+    grid-template-columns: auto 1fr;
+  }
+
+  .access-strip-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }

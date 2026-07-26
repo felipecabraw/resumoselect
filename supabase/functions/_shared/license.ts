@@ -84,7 +84,9 @@ export function buildLicenseClaims(
     kid: keyId,
     jti: prepared.license_id,
     sub: prepared.user_id,
-    device_id: prepared.device_id,
+    // The desktop verifier knows only the installation hash. The internal
+    // database UUID never leaves the server-side preparation record.
+    device_id: prepared.device_hash,
     product: "resumoselect-pro",
     source: licenseSource(prepared),
     features: ["pro"],

@@ -20,4 +20,25 @@ describe('prepareForUpdate', () => {
     await prepareForUpdate({ hasDocuments: false, flush: vi.fn(async () => undefined), backup })
     expect(backup).not.toHaveBeenCalled()
   })
+
+  it('uses the in-memory recovery snapshot when persistence is unavailable', async () => {
+    const backup = vi.fn(async () => ({ createdAt: '2026-07-26', fileName: 'recovery.json' }))
+    const result = await prepareForUpdate({
+      hasDocuments: true,
+      flush: vi.fn(async () => { throw new Error('license_access_denied:expired') }),
+      backup,
+    })
+
+    expect(backup).toHaveBeenCalledOnce()
+    expect(result?.fileName).toBe('recovery.json')
+  })
+
+  it('preserves a flush failure when there is nothing to back up', async () => {
+    const failure = new Error('database_unavailable')
+    await expect(prepareForUpdate({
+      hasDocuments: false,
+      flush: vi.fn(async () => { throw failure }),
+      backup: vi.fn(),
+    })).rejects.toBe(failure)
+  })
 })

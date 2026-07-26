@@ -1,48 +1,69 @@
 # Fundação comercial do ResumoSelect
 
-Este diretório contém somente o scaffold local da futura edição comercial.
-Nenhum projeto Supabase remoto está vinculado e a integração com pagamentos
-ainda não foi implementada.
+Este diretório contém a fundação de acesso do ResumoSelect Pro. Os documentos
+do usuário continuam armazenados exclusivamente no SQLite local; o Supabase
+guarda apenas conta, trial, licença e dispositivos.
 
-## Responsabilidades atuais
+## Projeto remoto
 
-- trial único de sete dias, iniciado no servidor;
+- nome: `Resume Select Pro`
+- região: São Paulo (`sa-east-1`)
+- referência: `dpqafpvhsdhxauybmmfg`
+
+Este projeto é independente. Nunca use nestes comandos a referência do projeto
+Uiag/controle de contratos.
+
+## Regras implementadas
+
+- trial único de sete dias, iniciado pelo relógio do servidor;
 - até dois dispositivos ativos por conta;
-- emissão de licença offline por no máximo sete dias;
-- assinatura Ed25519 da licença na Edge Function;
-- RLS em todas as tabelas e escrita restrita ao `service_role`;
-- documentos do usuário continuam exclusivamente locais.
+- licença offline assinada por no máximo sete dias;
+- emissão idempotente por `requestId`;
+- proprietário vitalício somente para o e-mail confirmado
+  `felipecabraw@gmail.com`;
+- RLS forçada em todas as tabelas e escrita somente por funções protegidas;
+- Edge Functions autenticadas com JWT e operações vinculadas a `auth.uid()`;
+- chave Ed25519 privada armazenada somente nos Secrets do Supabase.
 
-As Edge Functions validam o token do usuário com `auth.getUser()`. A chave
-administrativa e a chave privada de licenças são usadas somente no servidor.
+## Funções publicadas
 
-## Validação local
+- `start-trial`
+- `activate-device`
+- `issue-license`
 
-Pré-requisitos: Deno 2 e, para os testes SQL, Docker.
+O schema `commercial` é exposto ao PostgREST de forma explícita, mas usuários
+anônimos não possuem `USAGE` nem `EXECUTE`. Usuários autenticados conseguem
+consultar somente os próprios registros e executar as três rotinas vinculadas
+à própria identidade.
+
+## Validação
+
+Pré-requisitos locais: Node.js 22+ e, para pgTAP local, Docker e Deno 2.
 
 ```sh
+npm test
+npx supabase db push --dry-run --linked
+npx supabase test db --linked
 deno task --config supabase/functions/deno.json check
 deno task --config supabase/functions/deno.json test
-supabase start
-supabase db reset
-supabase test db
 ```
 
-O arquivo `.env.example` lista apenas nomes e valores fictícios. Nunca grave
-uma chave real no repositório ou no executável Tauri.
+Sem Docker, os cenários SQL podem ser executados no projeto de homologação
+dentro de uma transação com `ROLLBACK`. Depois de qualquer alteração DDL,
+execute novamente os consultores de segurança e desempenho do Supabase.
 
-## Implantação futura
+Para publicar as funções usando o bundler remoto:
 
-Antes de qualquer implantação:
+```sh
+npx supabase functions deploy start-trial activate-device issue-license \
+  --project-ref dpqafpvhsdhxauybmmfg \
+  --use-api \
+  --import-map supabase/functions/deno.json
+```
 
-1. revisar a migration e executar os testes pgTAP localmente;
-2. criar uma chave Ed25519 exclusiva para licenças, separada da chave do
-   atualizador Tauri;
-3. cadastrar os segredos pelas ferramentas seguras do Supabase;
-4. configurar a lista exata de origens permitidas;
-5. implantar migration e funções primeiro em um projeto de homologação;
-6. executar os cenários de trial, limite de dispositivos, expiração e licença
-   offline antes de promover para produção.
+Nunca grave chaves privadas, chaves secretas ou `service_role` no repositório
+ou no executável Tauri. A chave publicável do projeto e a chave pública de
+verificação da licença podem ser distribuídas no aplicativo.
 
-Mercado Pago, webhooks e concessão de assinaturas pagas pertencem a uma etapa
+Mercado Pago, webhooks, domínio e site comercial pertencem a uma etapa
 posterior.

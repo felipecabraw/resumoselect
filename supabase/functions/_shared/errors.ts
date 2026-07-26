@@ -8,6 +8,18 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
   ["invalid_user_token", [401, "Sessão inválida ou expirada."]],
   ["access_inactive", [403, "O acesso não está ativo."]],
   ["device_limit_reached", [409, "O limite de dispositivos foi atingido."]],
+  ["license_request_rate_limit_reached", [
+    429,
+    "Muitas solicitações de licença. Aguarde e tente novamente.",
+  ]],
+  ["license_rate_limit_reached", [
+    429,
+    "Muitas emissões de licença. Aguarde e tente novamente.",
+  ]],
+  ["idempotency_key_conflict", [
+    409,
+    "A solicitação de licença já foi usada em outro contexto.",
+  ]],
 ]);
 
 export function handledError(request: Request, error: unknown): Response {

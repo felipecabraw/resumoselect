@@ -7,6 +7,13 @@ create schema if not exists commercial;
 revoke all on schema commercial from public, anon;
 grant usage on schema commercial to authenticated, service_role;
 
+-- PostgREST only exposes explicitly listed schemas on new projects. This
+-- manual override is intentional and must be kept in sync if another schema
+-- is later added through the Dashboard.
+alter role authenticator
+  set pgrst.db_schemas = 'public, storage, graphql_public, commercial';
+notify pgrst, 'reload config';
+
 alter default privileges for role postgres in schema commercial
   revoke all on tables from public, anon, authenticated;
 alter default privileges for role postgres in schema commercial
@@ -98,6 +105,11 @@ create table if not exists commercial.license_issuances (
 
 create index if not exists license_issuances_user_created_idx
   on commercial.license_issuances (user_id, created_at desc);
+create index if not exists license_issuances_device_id_idx
+  on commercial.license_issuances (device_id);
+create unique index if not exists entitlements_single_owner_idx
+  on commercial.entitlements (state)
+  where state = 'owner';
 
 alter table commercial.profiles enable row level security;
 alter table commercial.trials enable row level security;
@@ -143,13 +155,6 @@ grant select on commercial.profiles,
   commercial.license_issuances
 to authenticated;
 
-grant all on commercial.profiles,
-  commercial.trials,
-  commercial.entitlements,
-  commercial.devices,
-  commercial.license_issuances
-to service_role;
-
 create or replace function commercial.effective_access_state(
   p_entitlement commercial.entitlements,
   p_now timestamptz
@@ -162,7 +167,7 @@ as $$
   select case
     when p_entitlement.state = 'owner' then 'owner'::commercial.access_state
     when p_entitlement.state = 'canceled' then 'canceled'::commercial.access_state
-    when p_entitlement.state = 'past_due'
+    when p_entitlement.state in ('past_due', 'grace_period')
       and p_entitlement.grace_until is not null
       and p_now < p_entitlement.grace_until
       then 'grace_period'::commercial.access_state
@@ -173,36 +178,67 @@ as $$
   end
 $$;
 
-create or replace function commercial.start_trial(
-  p_user_id uuid,
-  p_now timestamptz default clock_timestamp()
-)
+create or replace function commercial.start_trial()
 returns jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, commercial
 as $$
 declare
+  v_user_id uuid := (select auth.uid());
+  v_now timestamptz := clock_timestamp();
+  v_is_owner boolean := false;
   v_trial commercial.trials%rowtype;
   v_entitlement commercial.entitlements%rowtype;
   v_created boolean := false;
 begin
-  if p_user_id is null then
-    raise exception 'user_id_required' using errcode = '22023';
+  if v_user_id is null then
+    raise exception 'authentication_required' using errcode = '28000';
   end if;
 
   -- Serializes concurrent first-use requests for the same account.
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_user_id::text, 721)
+    pg_catalog.hashtextextended(v_user_id::text, 721)
   );
 
   insert into commercial.profiles (user_id)
-  values (p_user_id)
+  values (v_user_id)
   on conflict (user_id) do update
     set updated_at = excluded.updated_at;
 
+  select exists (
+    select 1
+    from auth.users
+    where id = v_user_id
+      and email_confirmed_at is not null
+      and lower(btrim(email)) = 'felipecabraw@gmail.com'
+  ) into v_is_owner;
+
+  if v_is_owner then
+    insert into commercial.entitlements (
+      user_id, state, source, valid_from, valid_until, grace_until
+    )
+    values (
+      v_user_id, 'owner', 'creator', v_now, null, null
+    )
+    on conflict (user_id) do update
+      set state = 'owner',
+          source = 'creator',
+          valid_from = least(commercial.entitlements.valid_from, excluded.valid_from),
+          valid_until = null,
+          grace_until = null,
+          updated_at = clock_timestamp();
+
+    return jsonb_build_object(
+      'created', false,
+      'state', 'owner',
+      'started_at', null,
+      'ends_at', null
+    );
+  end if;
+
   insert into commercial.trials (user_id, started_at, ends_at)
-  values (p_user_id, p_now, p_now + interval '7 days')
+  values (v_user_id, v_now, v_now + interval '7 days')
   on conflict (user_id) do nothing
   returning * into v_trial;
 
@@ -211,7 +247,7 @@ begin
   else
     select * into strict v_trial
     from commercial.trials
-    where user_id = p_user_id;
+    where user_id = v_user_id;
   end if;
 
   -- Rebuilds only a missing derived entitlement from the immutable original
@@ -220,17 +256,17 @@ begin
     user_id, state, source, valid_from, valid_until
   )
   values (
-    p_user_id, 'trialing', 'trial', v_trial.started_at, v_trial.ends_at
+    v_user_id, 'trialing', 'trial', v_trial.started_at, v_trial.ends_at
   )
   on conflict (user_id) do nothing;
 
   select * into strict v_entitlement
   from commercial.entitlements
-  where user_id = p_user_id;
+  where user_id = v_user_id;
 
   return jsonb_build_object(
     'created', v_created,
-    'state', commercial.effective_access_state(v_entitlement, p_now),
+    'state', commercial.effective_access_state(v_entitlement, v_now),
     'started_at', v_trial.started_at,
     'ends_at', v_trial.ends_at
   );
@@ -238,11 +274,8 @@ end
 $$;
 
 create or replace function commercial.activate_device(
-  p_user_id uuid,
   p_device_hash text,
-  p_display_name text,
-  p_now timestamptz default clock_timestamp(),
-  p_max_devices integer default 2
+  p_display_name text
 )
 returns jsonb
 language plpgsql
@@ -250,13 +283,15 @@ security definer
 set search_path = pg_catalog, commercial
 as $$
 declare
+  v_user_id uuid := (select auth.uid());
+  v_now timestamptz := clock_timestamp();
   v_device commercial.devices%rowtype;
   v_entitlement commercial.entitlements%rowtype;
   v_state commercial.access_state;
   v_active_count integer;
 begin
-  if p_user_id is null then
-    raise exception 'user_id_required' using errcode = '22023';
+  if v_user_id is null then
+    raise exception 'authentication_required' using errcode = '28000';
   end if;
   if p_device_hash is null or p_device_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_device_hash' using errcode = '22023';
@@ -264,51 +299,47 @@ begin
   if p_display_name is null or length(btrim(p_display_name)) not between 1 and 100 then
     raise exception 'invalid_display_name' using errcode = '22023';
   end if;
-  if p_max_devices not between 1 and 10 then
-    raise exception 'invalid_device_limit' using errcode = '22023';
-  end if;
-
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_user_id::text, 722)
+    pg_catalog.hashtextextended(v_user_id::text, 722)
   );
 
   select * into strict v_entitlement
   from commercial.entitlements
-  where user_id = p_user_id;
+  where user_id = v_user_id;
 
-  v_state := commercial.effective_access_state(v_entitlement, p_now);
+  v_state := commercial.effective_access_state(v_entitlement, v_now);
   if v_state not in ('trialing', 'active', 'grace_period', 'owner') then
     raise exception 'access_inactive' using errcode = 'P0001';
   end if;
 
   select * into v_device
   from commercial.devices
-  where user_id = p_user_id and device_hash = p_device_hash
+  where user_id = v_user_id and device_hash = p_device_hash
   for update;
 
   if found then
     if v_device.revoked_at is not null then
       select count(*) into v_active_count
       from commercial.devices
-      where user_id = p_user_id and revoked_at is null;
+      where user_id = v_user_id and revoked_at is null;
 
-      if v_active_count >= p_max_devices then
+      if v_active_count >= 2 then
         raise exception 'device_limit_reached' using errcode = 'P0001';
       end if;
     end if;
 
     update commercial.devices
     set display_name = btrim(p_display_name),
-        last_seen_at = p_now,
+        last_seen_at = v_now,
         revoked_at = null
     where id = v_device.id
     returning * into v_device;
   else
     select count(*) into v_active_count
     from commercial.devices
-    where user_id = p_user_id and revoked_at is null;
+    where user_id = v_user_id and revoked_at is null;
 
-    if v_active_count >= p_max_devices then
+    if v_active_count >= 2 then
       raise exception 'device_limit_reached' using errcode = 'P0001';
     end if;
 
@@ -316,7 +347,7 @@ begin
       user_id, device_hash, display_name, activated_at, last_seen_at
     )
     values (
-      p_user_id, p_device_hash, btrim(p_display_name), p_now, p_now
+      v_user_id, p_device_hash, btrim(p_display_name), v_now, v_now
     )
     returning * into v_device;
   end if;
@@ -326,18 +357,16 @@ begin
     'state', v_state,
     'active_devices', (
       select count(*) from commercial.devices
-      where user_id = p_user_id and revoked_at is null
+      where user_id = v_user_id and revoked_at is null
     ),
-    'max_devices', p_max_devices
+    'max_devices', 2
   );
 end
 $$;
 
 create or replace function commercial.prepare_license(
-  p_user_id uuid,
   p_device_hash text,
-  p_now timestamptz default clock_timestamp(),
-  p_offline_days integer default 7
+  p_request_id uuid
 )
 returns jsonb
 language plpgsql
@@ -345,43 +374,66 @@ security definer
 set search_path = pg_catalog, commercial
 as $$
 declare
+  v_user_id uuid := (select auth.uid());
+  v_now timestamptz := clock_timestamp();
   v_device commercial.devices%rowtype;
   v_entitlement commercial.entitlements%rowtype;
   v_state commercial.access_state;
   v_expires_at timestamptz;
-  v_license_id uuid := gen_random_uuid();
+  v_existing commercial.license_issuances%rowtype;
 begin
-  if p_user_id is null then
-    raise exception 'user_id_required' using errcode = '22023';
+  if v_user_id is null then
+    raise exception 'authentication_required' using errcode = '28000';
   end if;
   if p_device_hash is null or p_device_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_device_hash' using errcode = '22023';
   end if;
-  if p_offline_days not between 1 and 7 then
-    raise exception 'invalid_offline_period' using errcode = '22023';
+  if p_request_id is null then
+    raise exception 'request_id_required' using errcode = '22023';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_user_id::text, 723)
+    pg_catalog.hashtextextended(v_user_id::text, 723)
   );
 
   select * into strict v_device
   from commercial.devices
-  where user_id = p_user_id
+  where user_id = v_user_id
     and device_hash = p_device_hash
     and revoked_at is null
   for update;
 
+  select * into v_existing
+  from commercial.license_issuances
+  where id = p_request_id;
+
+  if found then
+    if v_existing.user_id <> v_user_id
+      or v_existing.device_id <> v_device.id then
+      raise exception 'idempotency_key_conflict' using errcode = '23505';
+    end if;
+
+    return jsonb_build_object(
+      'license_id', v_existing.id,
+      'user_id', v_existing.user_id,
+      'device_id', v_existing.device_id,
+      'device_hash', p_device_hash,
+      'state', v_existing.state,
+      'issued_at', v_existing.issued_at,
+      'expires_at', v_existing.expires_at
+    );
+  end if;
+
   select * into strict v_entitlement
   from commercial.entitlements
-  where user_id = p_user_id;
+  where user_id = v_user_id;
 
-  v_state := commercial.effective_access_state(v_entitlement, p_now);
+  v_state := commercial.effective_access_state(v_entitlement, v_now);
   if v_state not in ('trialing', 'active', 'grace_period', 'owner') then
     raise exception 'access_inactive' using errcode = 'P0001';
   end if;
 
-  v_expires_at := p_now + make_interval(days => p_offline_days);
+  v_expires_at := v_now + interval '7 days';
   if v_state <> 'owner' then
     if v_state = 'grace_period' then
       v_expires_at := least(v_expires_at, v_entitlement.grace_until);
@@ -390,28 +442,28 @@ begin
     end if;
   end if;
 
-  if v_expires_at <= p_now then
+  if v_expires_at <= v_now then
     raise exception 'access_inactive' using errcode = 'P0001';
   end if;
 
   update commercial.devices
-  set last_seen_at = p_now
+  set last_seen_at = v_now
   where id = v_device.id;
 
   insert into commercial.license_issuances (
     id, user_id, device_id, state, issued_at, expires_at
   )
   values (
-    v_license_id, p_user_id, v_device.id, v_state, p_now, v_expires_at
+    p_request_id, v_user_id, v_device.id, v_state, v_now, v_expires_at
   );
 
   return jsonb_build_object(
-    'license_id', v_license_id,
-    'user_id', p_user_id,
+    'license_id', p_request_id,
+    'user_id', v_user_id,
     'device_id', v_device.id,
     'device_hash', p_device_hash,
     'state', v_state,
-    'issued_at', p_now,
+    'issued_at', v_now,
     'expires_at', v_expires_at
   );
 end
@@ -420,20 +472,20 @@ $$;
 revoke all on function commercial.effective_access_state(
   commercial.entitlements, timestamptz
 ) from public, anon, authenticated;
-revoke all on function commercial.start_trial(uuid, timestamptz)
-  from public, anon, authenticated;
+revoke all on function commercial.start_trial()
+  from public, anon;
 revoke all on function commercial.activate_device(
-  uuid, text, text, timestamptz, integer
-) from public, anon, authenticated;
+  text, text
+) from public, anon;
 revoke all on function commercial.prepare_license(
-  uuid, text, timestamptz, integer
-) from public, anon, authenticated;
+  text, uuid
+) from public, anon;
 
-grant execute on function commercial.start_trial(uuid, timestamptz)
-  to service_role;
+grant execute on function commercial.start_trial()
+  to authenticated, service_role;
 grant execute on function commercial.activate_device(
-  uuid, text, text, timestamptz, integer
-) to service_role;
+  text, text
+) to authenticated, service_role;
 grant execute on function commercial.prepare_license(
-  uuid, text, timestamptz, integer
-) to service_role;
+  text, uuid
+) to authenticated, service_role;

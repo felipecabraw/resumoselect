@@ -1,27 +1,30 @@
-# Política de privacidade do ResumoSelect
+# Política de Privacidade provisória
 
-Última atualização: 22 de julho de 2026.
+Última atualização: 26 de julho de 2026.
 
-O ResumoSelect é um aplicativo gratuito e open source. Ele não exige cadastro, não possui telemetria e não envia o conteúdo dos resumos para servidores do projeto.
+O ResumoSelect Pro exige uma conta. O serviço remoto processa e armazena e-mail,
+identificador da conta, início e término do trial, estado de acesso,
+identificadores não reversíveis das instalações, dispositivos ativados e
+registros de emissão de licença.
 
-## Dados tratados no computador
+Textos, imagens, títulos, histórico e preferências dos resumos permanecem no
+computador do usuário e não são enviados ao Supabase. Os documentos não são
+sincronizados entre dispositivos.
 
-O aplicativo pode acessar o texto selecionado, a área de transferência e regiões da tela somente quando o usuário aciona uma captura ou um atalho configurado. Textos, imagens, preferências e histórico são armazenados localmente na pasta de dados do aplicativo no Windows.
+As sessões e licenças são armazenadas no Windows Credential Manager. O
+identificador enviado ao servidor é um hash SHA-256 derivado de um segredo
+local da instalação, não o conteúdo dos documentos.
 
-Os documentos podem conter informações confidenciais. O usuário é responsável por controlar o acesso à sua conta do Windows, aos backups e aos arquivos exportados. O banco local não é sincronizado nem criptografado pelo ResumoSelect.
+Backups automáticos podem conter textos e imagens confidenciais. Eles ficam em
+`Documentos\ResumoSelect Backups`, não possuem criptografia própria e dependem
+da proteção da conta e das permissões do Windows.
 
-O backup automático vem ativado por padrão e mantém até dez cópias completas em JSON em `Documentos\ResumoSelect Backups`. A pasta é separada dos dados internos do aplicativo para sobreviver a atualizações e desinstalações. Esses arquivos incluem textos e imagens e não possuem criptografia própria; a proteção depende da conta e das permissões do Windows. O recurso pode ser desativado nas Preferências.
+O aplicativo acessa a internet para autenticação, validação de acesso, emissão
+de licença e consulta de atualizações. Pagamentos ainda não são processados
+nesta versão de preparação.
 
-## Comunicação de rede
+Solicitações relacionadas à conta e à privacidade podem ser enviadas para
+felipecabraw@gmail.com.
 
-O aplicativo acessa a internet apenas para consultar atualizações publicadas no repositório oficial do GitHub. O GitHub pode registrar informações técnicas da requisição conforme a política própria do serviço.
-
-O QR Code Pix é gerado localmente. O ResumoSelect não recebe confirmação de doações nem coleta dados financeiros.
-
-## Exclusão e portabilidade
-
-Documentos podem ser excluídos pelo aplicativo. Backups e arquivos DOCX/PDF permanecem nos locais escolhidos pelo usuário até serem apagados manualmente. A função de backup permite transportar os documentos em formato editável.
-
-## Contato
-
-Dúvidas de privacidade podem ser enviadas para `felipecabraw@gmail.com`.
+Este texto é provisório e deverá passar por revisão jurídica antes do
+lançamento comercial.

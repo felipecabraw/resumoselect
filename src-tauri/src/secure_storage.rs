@@ -8,6 +8,7 @@ use uuid::Uuid;
 const SERVICE: &str = "com.resumoselect.desktop";
 const AUTH_SESSION_ENTRY: &str = "supabase-auth-session";
 const LICENSE_CACHE_ENTRY: &str = "commercial-license-cache";
+const LICENSE_TRUST_ENTRY: &str = "commercial-license-trust";
 const INSTALLATION_SECRET_ENTRY: &str = "installation-secret";
 const MAX_AUTH_SESSION_BYTES: usize = 16 * 1024;
 const MAX_LICENSE_BYTES: usize = 16 * 1024;
@@ -61,23 +62,34 @@ pub fn clear_auth_session() -> Result<(), String> {
     clear(AUTH_SESSION_ENTRY)
 }
 
-#[tauri::command]
-pub fn store_license_cache(license_json: String) -> Result<(), String> {
-    store(LICENSE_CACHE_ENTRY, &license_json, MAX_LICENSE_BYTES)
+pub(crate) fn store_license_cache(license_json: &str) -> Result<(), String> {
+    store(LICENSE_CACHE_ENTRY, license_json, MAX_LICENSE_BYTES)
 }
 
-#[tauri::command]
-pub fn load_license_cache() -> Result<Option<String>, String> {
+pub(crate) fn load_license_cache() -> Result<Option<String>, String> {
     load(LICENSE_CACHE_ENTRY)
 }
 
-#[tauri::command]
-pub fn clear_license_cache() -> Result<(), String> {
+pub(crate) fn clear_license_cache() -> Result<(), String> {
     clear(LICENSE_CACHE_ENTRY)
+}
+
+pub(crate) fn store_license_trust(trust_json: &str) -> Result<(), String> {
+    store(LICENSE_TRUST_ENTRY, trust_json, MAX_LICENSE_BYTES)
+}
+
+pub(crate) fn load_license_trust() -> Result<Option<String>, String> {
+    load(LICENSE_TRUST_ENTRY)
 }
 
 #[tauri::command]
 pub fn get_installation_identity() -> Result<InstallationIdentity, String> {
+    Ok(InstallationIdentity {
+        device_hash: installation_device_hash()?,
+    })
+}
+
+pub(crate) fn installation_device_hash() -> Result<String, String> {
     let secret = match load(INSTALLATION_SECRET_ENTRY)? {
         Some(secret) => secret,
         None => {
@@ -87,8 +99,7 @@ pub fn get_installation_identity() -> Result<InstallationIdentity, String> {
         }
     };
 
-    let device_hash = sha256_hex(secret.as_bytes());
-    Ok(InstallationIdentity { device_hash })
+    Ok(sha256_hex(secret.as_bytes()))
 }
 
 fn sha256_hex(value: &[u8]) -> String {

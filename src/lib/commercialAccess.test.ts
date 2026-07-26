@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type {
+  InstalledLicenseClaims,
+  InstalledLicenseStatus,
+} from './desktop'
+import {
+  CommercialAccessService,
+  type CommercialClient,
+  type CommercialDesktopBridge,
+} from './commercialAccess'
+
+const deviceHash = 'a'.repeat(64)
+
+function claims(
+  source: InstalledLicenseClaims['source'] = 'trial',
+  state: InstalledLicenseClaims['state'] = 'trialing',
+): InstalledLicenseClaims {
+  return {
+    version: 1,
+    keyId: 'key-1',
+    licenseId: 'license-1',
+    userId: 'user-1',
+    deviceId: 'device-1',
+    product: 'resumoselect-pro',
+    source,
+    state,
+    features: ['pro'],
+    issuedAt: 1_800_000_000,
+    notBefore: 1_800_000_000,
+    expiresAt: 1_800_604_800,
+    serverTime: 1_800_000_000,
+  }
+}
+
+function client(session = true) {
+  const invoke = vi.fn<CommercialClient['functions']['invoke']>(async (name) => {
+    if (name === 'start-trial') return { data: { state: 'trialing' }, error: null }
+    if (name === 'activate-device') return { data: { state: 'trialing' }, error: null }
+    return { data: { payload: 'payload', signature: 'signature' }, error: null }
+  })
+  const implementation: CommercialClient = {
+    auth: {
+      getSession: vi.fn(async () => ({
+        data: {
+          session: session
+            ? { access_token: 'token', user: { id: 'user-1', email: 'user@example.com' } }
+            : null,
+        },
+        error: null,
+      })),
+      signUp: vi.fn(async () => ({
+        data: {
+          user: { id: 'user-1', email: 'user@example.com' },
+          session: session
+            ? { access_token: 'token', user: { id: 'user-1', email: 'user@example.com' } }
+            : null,
+        },
+        error: null,
+      })),
+      signInWithPassword: vi.fn(async () => ({
+        data: {
+          user: { id: 'user-1', email: 'user@example.com' },
+          session: { access_token: 'token', user: { id: 'user-1', email: 'user@example.com' } },
+        },
+        error: null,
+      })),
+      signOut: vi.fn(async () => ({ error: null })),
+    },
+    functions: { invoke },
+  }
+  return { implementation, invoke }
+}
+
+function bridge(status: InstalledLicenseStatus = { status: 'missing' }) {
+  const implementation: CommercialDesktopBridge = {
+    getInstallationIdentity: vi.fn(async () => ({ deviceHash })),
+    getLicenseStatus: vi.fn(async () => status),
+    installSignedLicense: vi.fn(async (): Promise<InstalledLicenseStatus> => ({
+      status: 'valid',
+      claims: claims(),
+    })),
+    clearLicense: vi.fn(async () => undefined),
+  }
+  return implementation
+}
+
+describe('commercial access service', () => {
+  it('provisions trial, device and signed license with one correlation UUID', async () => {
+    const remote = client()
+    const native = bridge()
+    const service = new CommercialAccessService(remote.implementation, native)
+
+    const access = await service.initialize()
+
+    expect(access.state).toBe('trialing')
+    expect(access.capabilities.edit).toBe(true)
+    expect(remote.invoke).toHaveBeenCalledTimes(3)
+    const bodies = remote.invoke.mock.calls.map((call) => call[1].body)
+    expect(bodies.map((body) => body.requestId)).toEqual([
+      bodies[0].requestId,
+      bodies[0].requestId,
+      bodies[0].requestId,
+    ])
+    expect(bodies[1]).toMatchObject({ deviceHash, displayName: 'ResumoSelect no Windows' })
+    expect(bodies[2]).toMatchObject({ deviceHash })
+    expect(native.installSignedLicense).toHaveBeenCalledWith(JSON.stringify({
+      payload: 'payload',
+      signature: 'signature',
+    }))
+  })
+
+  it('uses a valid signed cached license when offline', async () => {
+    const remote = client()
+    remote.implementation.auth.getSession = vi.fn(async () => ({
+      data: { session: null },
+      error: { message: 'offline', code: 'network_error' },
+    }))
+    const native = bridge({ status: 'valid', claims: claims('subscription', 'grace_period') })
+
+    const access = await new CommercialAccessService(remote.implementation, native).initialize()
+
+    expect(access.state).toBe('grace')
+    expect(access.offline).toBe(true)
+    expect(access.capabilities.export).toBe(true)
+    expect(access.capabilities.edit).toBe(true)
+  })
+
+  it('keeps an unauthenticated installation read-only without local trial decisions', async () => {
+    const remote = client(false)
+    const access = await new CommercialAccessService(remote.implementation, bridge()).initialize()
+
+    expect(access.state).toBe('offline_unverified')
+    expect(access.capabilities.read).toBe(true)
+    expect(access.capabilities.export).toBe(true)
+    expect(access.capabilities.edit).toBe(false)
+    expect(remote.invoke).not.toHaveBeenCalled()
+  })
+
+  it('reports email confirmation without starting a trial prematurely', async () => {
+    const remote = client(false)
+    const result = await new CommercialAccessService(remote.implementation, bridge())
+      .signUp(' USER@Example.COM ', 'safe-password')
+
+    expect(result.needsEmailConfirmation).toBe(true)
+    expect(result.access.errorCode).toBe('email_confirmation_required')
+    expect(remote.implementation.auth.signUp).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      password: 'safe-password',
+    })
+    expect(remote.invoke).not.toHaveBeenCalled()
+  })
+
+  it('clears only this installation license during local sign-out', async () => {
+    const remote = client()
+    const native = bridge({ status: 'valid', claims: claims() })
+
+    const access = await new CommercialAccessService(remote.implementation, native).signOut()
+
+    expect(remote.implementation.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(native.clearLicense).toHaveBeenCalledOnce()
+    expect(access.state).toBe('offline_unverified')
+  })
+})

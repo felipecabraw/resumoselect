@@ -11,9 +11,10 @@ type Props = {
   onDelete: (id: string) => Promise<void> | void
   onRename: (id: string, title: string) => Promise<void> | void
   onSelect: (id: string) => void
+  readOnly: boolean
 }
 
-export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onSelect }: Props) {
+export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onSelect, readOnly }: Props) {
   const [renameId, setRenameId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [draftTitle, setDraftTitle] = useState('')
@@ -55,12 +56,13 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
 
   useEffect(() => {
     const openActiveRename = () => {
+      if (readOnly) return
       const active = documents.find((document) => document.id === activeId)
       if (active) openRenameDialog(active)
     }
     window.addEventListener('resumoselect:rename', openActiveRename)
     return () => window.removeEventListener('resumoselect:rename', openActiveRename)
-  }, [activeId, documents])
+  }, [activeId, documents, readOnly])
 
   useEffect(() => {
     if (!renameDocument && !deleteDocument) return
@@ -212,7 +214,7 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
         </div>
       </div>
 
-      <button className="new-button" onClick={onCreate}>
+      <button className="new-button" disabled={readOnly} onClick={onCreate}>
         <Plus size={18} />
         Novo Documento
       </button>
@@ -250,10 +252,10 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
                 </span>
               </button>
               <div className="document-actions">
-                <button onClick={() => openRenameDialog(document)} title="Renomear documento" aria-label={`Renomear ${document.title}`}>
+                <button disabled={readOnly} onClick={() => openRenameDialog(document)} title="Renomear documento" aria-label={`Renomear ${document.title}`}>
                   <Pencil size={14} />
                 </button>
-                <button className="danger-action" onClick={() => setDeleteId(document.id)} title="Apagar documento" aria-label={`Apagar ${document.title}`}>
+                <button disabled={readOnly} className="danger-action" onClick={() => setDeleteId(document.id)} title="Apagar documento" aria-label={`Apagar ${document.title}`}>
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -261,7 +263,7 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
           ))
         )}
       </nav>
-      <footer className="creator-credit">Desenvolvido por <strong>@projetoddp</strong><small>v{__APP_VERSION__} · open source</small></footer>
+      <footer className="creator-credit">Desenvolvido por <strong>@projetoddp</strong><small>v{__APP_VERSION__} · ResumoSelect Pro</small></footer>
       </aside>
       {createPortal(renameDialog, document.body)}
       {createPortal(deleteDialog, document.body)}

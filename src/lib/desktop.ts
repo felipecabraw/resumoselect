@@ -21,7 +21,74 @@ export type CapturedText = {
   html?: string | null
 }
 
+export type InstallationIdentity = {
+  deviceHash: string
+}
+
+export type LicenseAccessState = 'trialing' | 'active' | 'grace_period' | 'owner'
+export type LicenseSource = 'trial' | 'subscription' | 'owner' | 'support'
+
+export type InstalledLicenseClaims = {
+  version: number
+  keyId: string
+  licenseId: string
+  userId: string
+  deviceId: string
+  product: string
+  source: LicenseSource
+  state?: LicenseAccessState
+  features: string[]
+  issuedAt: number
+  notBefore: number
+  expiresAt: number
+  serverTime: number
+}
+
+export type InstalledLicenseStatus = {
+  status: 'valid' | 'missing' | 'expired' | 'invalid' | 'clock_rollback'
+  claims?: InstalledLicenseClaims
+}
+
 export const isTauri = () => '__TAURI_INTERNALS__' in window
+
+export async function storeSecureAuthSession(sessionJson: string): Promise<void> {
+  if (!isTauri()) return
+  await invoke('store_auth_session', { sessionJson })
+}
+
+export async function loadSecureAuthSession(): Promise<string | null> {
+  if (!isTauri()) return null
+  return invoke<string | null>('load_auth_session')
+}
+
+export async function clearSecureAuthSession(): Promise<void> {
+  if (!isTauri()) return
+  await invoke('clear_auth_session')
+}
+
+export async function getInstallationIdentity(): Promise<InstallationIdentity> {
+  if (!isTauri()) {
+    throw new Error('A identidade segura da instalação exige o aplicativo desktop.')
+  }
+  return invoke<InstallationIdentity>('get_installation_identity')
+}
+
+export async function installSignedLicense(envelopeJson: string): Promise<InstalledLicenseStatus> {
+  if (!isTauri()) {
+    throw new Error('A instalação de licença exige o aplicativo desktop.')
+  }
+  return invoke<InstalledLicenseStatus>('install_signed_license', { envelopeJson })
+}
+
+export async function getInstalledLicenseStatus(): Promise<InstalledLicenseStatus> {
+  if (!isTauri()) return { status: 'missing' }
+  return invoke<InstalledLicenseStatus>('get_license_status')
+}
+
+export async function clearInstalledLicense(): Promise<void> {
+  if (!isTauri()) return
+  await invoke('clear_license')
+}
 
 export async function captureSelectedText() {
   if (!isTauri()) {
@@ -136,11 +203,34 @@ export type AutomaticBackupResult = {
   fileName: string
 }
 
+/**
+ * Writes the exact in-memory state to the recovery backup directory. Unlike a
+ * normal database backup, this remains usable when persistence is denied by an
+ * expired license.
+ */
+export async function runRecoverySnapshotBackup(
+  documents: SummaryDocument[],
+): Promise<AutomaticBackupResult> {
+  if (!isTauri()) {
+    throw new Error('O snapshot de recuperação exige o aplicativo desktop.')
+  }
+  return invoke<AutomaticBackupResult>('create_recovery_snapshot', { documents })
+}
+
 export async function runAutomaticBackup(): Promise<AutomaticBackupResult> {
   if (!isTauri()) {
     throw new Error('O backup automático exige o aplicativo desktop.')
   }
   return invoke<AutomaticBackupResult>('run_automatic_backup')
+}
+
+export function isLicenseAccessDenied(error: unknown): boolean {
+  const message = typeof error === 'string'
+    ? error
+    : error instanceof Error
+      ? error.message
+      : ''
+  return /(?:^|[^\p{L}\p{N}_])license_access_denied(?::|$)/u.test(message)
 }
 
 /** Opens a save dialog for a technical report that never includes document content or personal paths. */

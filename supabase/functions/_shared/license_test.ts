@@ -28,7 +28,7 @@ Deno.test("buildLicenseClaims matches the Rust license contract", () => {
     kid: "test-key",
     jti: "10000000-0000-0000-0000-000000000001",
     sub: "20000000-0000-0000-0000-000000000002",
-    device_id: "30000000-0000-0000-0000-000000000003",
+    device_id: "a".repeat(64),
     product: "resumoselect-pro",
     source: "trial",
     features: ["pro"],

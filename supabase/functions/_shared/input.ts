@@ -26,15 +26,24 @@ export function parseDeviceInput(value: unknown): DeviceInput {
 
 export function parseLicenseInput(
   value: unknown,
-): Pick<DeviceInput, "deviceHash"> {
+): Pick<DeviceInput, "deviceHash"> & { requestId: string } {
   if (!value || typeof value !== "object") throw new Error("invalid_body");
   const body = value as Record<string, unknown>;
   const deviceHash = typeof body.deviceHash === "string"
     ? body.deviceHash.toLowerCase()
     : "";
+  const requestId = typeof body.requestId === "string"
+    ? body.requestId.toLowerCase()
+    : "";
 
   if (!/^[0-9a-f]{64}$/.test(deviceHash)) {
     throw new Error("invalid_device_hash");
   }
-  return { deviceHash };
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+      .test(requestId)
+  ) {
+    throw new Error("invalid_request_id");
+  }
+  return { deviceHash, requestId };
 }

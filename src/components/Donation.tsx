@@ -15,7 +15,7 @@ export function DonationCard({ onOpen }: { onOpen: () => void }) {
   return (
     <section className="donation-card">
       <span className="donation-icon"><Heart size={17} /></span>
-      <div><h2>Apoie o projeto</h2><p>O ResumoSelect é gratuito e aberto. Doações ajudam a manter as atualizações.</p></div>
+      <div><h2>Apoie o projeto</h2><p>Contribuições voluntárias ajudam nos testes e nas próximas atualizações.</p></div>
       <button onClick={onOpen}><QrCode size={15} /> Ver Pix</button>
     </section>
   )
@@ -74,7 +74,7 @@ export function DonationDialog({ onClose, afterExport = false }: { onClose: () =
     <div className="dialog-layer" role="presentation" onMouseDown={onClose}>
       <div ref={dialogRef} className="app-dialog donation-dialog" role="dialog" aria-modal="true" aria-labelledby="donation-title" aria-describedby="donation-description" onMouseDown={(event) => event.stopPropagation()}>
         <button className="donation-close" onClick={onClose} aria-label="Fechar"><X size={17} /></button>
-        <div className="donation-heading"><span><Heart size={22} /></span><div><small>{afterExport ? 'Resumo finalizado' : 'Projeto open source'}</small><h2 id="donation-title">{title}</h2></div></div>
+        <div className="donation-heading"><span><Heart size={22} /></span><div><small>{afterExport ? 'Resumo finalizado' : 'Apoio voluntário'}</small><h2 id="donation-title">{title}</h2></div></div>
         <p id="donation-description">{afterExport ? 'Seu arquivo foi salvo. Se o aplicativo ajudou no seu trabalho, considere fazer uma contribuição voluntária para manter o projeto ativo.' : 'Toda contribuição é voluntária e ajuda no desenvolvimento, correções e novas versões do aplicativo.'}</p>
         {configured ? (
           <div className="donation-content">
@@ -85,7 +85,7 @@ export function DonationDialog({ onClose, afterExport = false }: { onClose: () =
           <p className="donation-unconfigured">Os dados do Pix ainda precisam ser configurados pelo criador.</p>
         )}
         {feedback && <p className="dialog-feedback" role="status" aria-live="polite">{feedback}</p>}
-        <footer><span>Obrigado por apoiar software aberto.</span><button className="secondary-button" onClick={onClose}>Continuar</button></footer>
+        <footer><span>Obrigado por apoiar o desenvolvimento.</span><button className="secondary-button" onClick={onClose}>Continuar</button></footer>
       </div>
     </div>
   )

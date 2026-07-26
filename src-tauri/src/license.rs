@@ -8,6 +8,15 @@ use thiserror::Error;
 pub const LICENSE_VERSION: u8 = 1;
 pub const LICENSE_PRODUCT: &str = "resumoselect-pro";
 pub const PRO_FEATURE: &str = "pro";
+pub const LICENSE_PUBLIC_KEY_ID: &str = "rs-license-2026-01";
+pub const LICENSE_PUBLIC_KEY: [u8; 32] = [
+    228, 200, 10, 196, 205, 126, 198, 139, 224, 32, 75, 166, 17, 30, 195, 40, 124, 248, 47, 218,
+    235, 180, 52, 62, 33, 14, 81, 5, 119, 76, 239, 159,
+];
+
+pub fn embedded_public_keys() -> HashMap<String, [u8; 32]> {
+    HashMap::from([(LICENSE_PUBLIC_KEY_ID.to_string(), LICENSE_PUBLIC_KEY)])
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,6 +57,7 @@ pub struct LicenseValidationContext<'a> {
     pub expected_device_id: &'a str,
     pub now: i64,
     pub last_trusted_server_time: Option<i64>,
+    pub last_seen_local_time: Option<i64>,
     pub allowed_clock_skew_seconds: i64,
 }
 
@@ -84,6 +94,15 @@ pub fn verify_signed_license(
     public_keys: &HashMap<String, [u8; 32]>,
     context: LicenseValidationContext<'_>,
 ) -> Result<LicenseClaims, LicenseError> {
+    let claims = verify_license_authenticity(envelope_json, public_keys)?;
+    validate_claims(&claims, context)?;
+    Ok(claims)
+}
+
+pub(crate) fn verify_license_authenticity(
+    envelope_json: &str,
+    public_keys: &HashMap<String, [u8; 32]>,
+) -> Result<LicenseClaims, LicenseError> {
     let envelope: SignedLicense =
         serde_json::from_str(envelope_json).map_err(|_| LicenseError::InvalidEnvelope)?;
     let payload = URL_SAFE_NO_PAD
@@ -105,12 +124,10 @@ pub fn verify_signed_license(
     verifying_key
         .verify_strict(&payload, &signature)
         .map_err(|_| LicenseError::InvalidSignature)?;
-
-    validate_claims(&claims, context)?;
     Ok(claims)
 }
 
-fn validate_claims(
+pub(crate) fn validate_claims(
     claims: &LicenseClaims,
     context: LicenseValidationContext<'_>,
 ) -> Result<(), LicenseError> {
@@ -143,10 +160,12 @@ fn validate_claims(
         return Err(LicenseError::Expired);
     }
 
-    if let Some(last_trusted) = context.last_trusted_server_time {
-        if context.now.saturating_add(skew) < last_trusted {
+    if let Some(last_seen) = context.last_seen_local_time {
+        if context.now.saturating_add(skew) < last_seen {
             return Err(LicenseError::ClockRollback);
         }
+    }
+    if let Some(last_trusted) = context.last_trusted_server_time {
         if claims.server_time.saturating_add(skew) < last_trusted {
             return Err(LicenseError::StaleLicense);
         }
@@ -204,6 +223,7 @@ mod tests {
             expected_device_id: DEVICE_ID,
             now,
             last_trusted_server_time: None,
+            last_seen_local_time: None,
             allowed_clock_skew_seconds: 30,
         }
     }
@@ -288,7 +308,7 @@ mod tests {
         );
 
         let mut rollback_context = context(1_500);
-        rollback_context.last_trusted_server_time = Some(1_600);
+        rollback_context.last_seen_local_time = Some(1_600);
         assert_eq!(
             verify_signed_license(&signed, &public_keys, rollback_context),
             Err(LicenseError::ClockRollback)
@@ -310,5 +330,31 @@ mod tests {
             verify_signed_license(&signed, &keys(&signing_key), stale_context),
             Err(LicenseError::StaleLicense)
         );
+    }
+
+    #[test]
+    fn separates_server_freshness_from_the_local_clock_floor() {
+        let signing_key = signing_key();
+        let signed = envelope(&claims(), &signing_key);
+
+        let mut valid_offline_context = context(1_700);
+        valid_offline_context.last_trusted_server_time = Some(1_000);
+        valid_offline_context.last_seen_local_time = Some(1_650);
+        assert!(verify_signed_license(&signed, &keys(&signing_key), valid_offline_context).is_ok());
+
+        let mut rollback_context = context(1_600);
+        rollback_context.last_trusted_server_time = Some(1_000);
+        rollback_context.last_seen_local_time = Some(1_700);
+        assert_eq!(
+            verify_signed_license(&signed, &keys(&signing_key), rollback_context),
+            Err(LicenseError::ClockRollback)
+        );
+    }
+
+    #[test]
+    fn exposes_the_expected_embedded_public_key() {
+        let keys = embedded_public_keys();
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys.get(LICENSE_PUBLIC_KEY_ID), Some(&LICENSE_PUBLIC_KEY));
     }
 }

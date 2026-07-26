@@ -1,4 +1,4 @@
-import { createAdminClient, requireUser } from "../_shared/auth.ts";
+import { createRequestClient, requireUser } from "../_shared/auth.ts";
 import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 
@@ -7,11 +7,11 @@ Deno.serve(async (request) => {
   if (guarded) return guarded;
 
   try {
-    const admin = createAdminClient();
-    const user = await requireUser(request, admin);
-    const { data, error } = await admin
+    const client = createRequestClient(request);
+    await requireUser(request, client);
+    const { data, error } = await client
       .schema("commercial")
-      .rpc("start_trial", { p_user_id: user.id });
+      .rpc("start_trial");
 
     if (error) throw error;
     return jsonResponse(request, data);

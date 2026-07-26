@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+
+import type { CommercialAccessSnapshot } from '../lib/commercialAccess'
+
+type Props = {
+  access: CommercialAccessSnapshot
+  open: boolean
+  busy: boolean
+  message: string | null
+  onClose: () => void
+  onOpen: () => void
+  onRefresh: () => Promise<void>
+  onSignIn: (email: string, password: string) => Promise<void>
+  onSignUp: (email: string, password: string) => Promise<void>
+  onSignOut: () => Promise<void>
+}
+
+const labels = {
+  loading: 'Verificando acesso',
+  trialing: 'Período gratuito ativo',
+  active: 'Assinatura ativa',
+  grace: 'Pagamento em regularização',
+  expired: 'Somente leitura',
+  offline_unverified: 'Entre para editar',
+  owner: 'Licença do criador',
+} as const
+
+export function CommercialAccess({
+  access,
+  open,
+  busy,
+  message,
+  onClose,
+  onOpen,
+  onRefresh,
+  onSignIn,
+  onSignUp,
+  onSignOut,
+}: Props) {
+  const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const previousFocus = document.activeElement as HTMLElement | null
+    requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus())
+    const handleKeyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) {
+        onClose()
+        return
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled)',
+      )]
+      const first = items[0]
+      const last = items.at(-1)
+      if (!first || !last) return
+      if (event.shiftKey && document.activeElement === first) {
+        last.focus()
+        event.preventDefault()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        first.focus()
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('keydown', handleKeyboard)
+    return () => {
+      window.removeEventListener('keydown', handleKeyboard)
+      previousFocus?.focus()
+    }
+  }, [busy, onClose, open])
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (mode === 'signIn') await onSignIn(email, password)
+    else await onSignUp(email, password)
+  }
+
+  const fullAccess = access.capabilities.edit
+  const detail = access.state === 'trialing' && access.expiresAt
+    ? `Gratuito até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
+    : access.state === 'expired'
+      ? 'Seus documentos continuam disponíveis para leitura, backup e exportação.'
+      : access.offline && fullAccess
+        ? 'Licença offline verificada neste computador.'
+        : fullAccess
+          ? 'Criação, captura e edição liberadas.'
+          : 'Entre ou crie uma conta para iniciar os 7 dias gratuitos.'
+
+  return (
+    <>
+      <section className={`access-strip ${fullAccess ? 'is-active' : 'is-limited'}`} aria-live="polite">
+        <span className="access-status-dot" aria-hidden="true" />
+        <div>
+          <strong>{labels[access.state]}</strong>
+          <span>{detail}</span>
+        </div>
+        <div className="access-strip-actions">
+          {access.userId && (
+            <button className="access-link" disabled={busy} onClick={() => { void onRefresh() }}>
+              Atualizar status
+            </button>
+          )}
+          <button className="access-button" onClick={onOpen}>
+            {access.userId ? 'Minha conta' : 'Entrar'}
+          </button>
+        </div>
+      </section>
+
+      {open && (
+        <div className="dialog-layer" role="presentation" onMouseDown={onClose}>
+          <div
+            ref={dialogRef}
+            className="app-dialog access-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="access-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="dialog-header">
+              <div>
+                <span className="dialog-kicker">ResumoSelect Pro</span>
+                <h2 id="access-title">{labels[access.state]}</h2>
+              </div>
+              <button className="icon-button" onClick={onClose} aria-label="Fechar">×</button>
+            </div>
+
+            <p className="dialog-copy">{detail}</p>
+
+            {access.userId ? (
+              <div className="access-account-actions">
+                <button className="confirm-button" disabled={busy} onClick={() => { void onRefresh() }}>
+                  Verificar novamente
+                </button>
+                <button className="secondary-button" disabled={busy} onClick={() => { void onSignOut() }}>
+                  Sair desta conta
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="access-mode" role="tablist" aria-label="Acesso à conta">
+                  <button
+                    aria-selected={mode === 'signIn'}
+                    className={mode === 'signIn' ? 'active' : ''}
+                    onClick={() => setMode('signIn')}
+                    role="tab"
+                    type="button"
+                  >
+                    Entrar
+                  </button>
+                  <button
+                    aria-selected={mode === 'signUp'}
+                    className={mode === 'signUp' ? 'active' : ''}
+                    onClick={() => setMode('signUp')}
+                    role="tab"
+                    type="button"
+                  >
+                    Criar conta
+                  </button>
+                </div>
+
+                <form className="access-form" onSubmit={(event) => { void submit(event) }}>
+                  <label className="field-group">
+                    <span>E-mail</span>
+                    <input
+                      autoComplete="email"
+                      onChange={(event) => setEmail(event.target.value)}
+                      required
+                      type="email"
+                      value={email}
+                    />
+                  </label>
+                  <label className="field-group">
+                    <span>Senha</span>
+                    <input
+                      autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+                      minLength={8}
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                      type="password"
+                      value={password}
+                    />
+                    {mode === 'signUp' && <small>Use pelo menos 8 caracteres.</small>}
+                  </label>
+                  <button className="confirm-button" disabled={busy} type="submit">
+                    {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta e iniciar trial'}
+                  </button>
+                </form>
+              </>
+            )}
+
+            {message && <p className="access-message" role="status">{message}</p>}
+            <small className="access-privacy">
+              Seus resumos continuam apenas neste computador. A conta armazena somente acesso e dispositivos.
+            </small>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
