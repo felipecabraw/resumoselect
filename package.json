@@ -7,6 +7,7 @@
     "dev": "vite",
     "tauri": "tauri",
     "tauri:build:release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "tauri:build:preview": "tauri build --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.preview.conf.json",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "lint": "eslint .",

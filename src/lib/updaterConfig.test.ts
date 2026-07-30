@@ -45,4 +45,24 @@ describe('signed updater configuration', () => {
     expect(workflow).toContain('repo: resumoselect-releases')
     expect(workflow).toContain('releaseCommitish: main')
   })
+
+  it('keeps private preview installers out of the updater channel', async () => {
+    const raw = await readFile(
+      resolve(process.cwd(), 'src-tauri/tauri.preview.conf.json'),
+      'utf8',
+    )
+    const config = JSON.parse(raw) as {
+      bundle?: { createUpdaterArtifacts?: boolean }
+    }
+    expect(config.bundle?.createUpdaterArtifacts).toBe(false)
+
+    const workflow = await readFile(
+      resolve(process.cwd(), '.github/workflows/beta-installer.yml'),
+      'utf8',
+    )
+    expect(workflow).toContain('npm run tauri:build:preview')
+    expect(workflow).toContain('actions/upload-artifact@')
+    expect(workflow).not.toContain('releaseDraft:')
+    expect(workflow).not.toContain('TAURI_SIGNING_PRIVATE_KEY')
+  })
 })
