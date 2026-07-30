@@ -1,6 +1,14 @@
 BEGIN;
 SELECT plan(13);
 
+-- This suite exercises trial issuance rather than the separate founder path.
+-- Explicitly model a post-founder launch account inside the rolled-back test
+-- transaction so the first-50 rule remains deterministic.
+UPDATE commercial.launch_settings
+SET billing_enabled = true,
+    free_access_enabled = false,
+    founder_limit = 0;
+
 INSERT INTO auth.users (id, email, email_confirmed_at)
 VALUES (
   '31000000-0000-4000-8000-000000000001',
