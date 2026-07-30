@@ -133,6 +133,7 @@ limpa.
 - Build Tauri release otimizado, com configuração sem DevTools: passou.
 - Deno check: passou.
 - Deno tests do licenciamento/pagamento: 15 passaram.
+- pgTAP/Supabase em banco efêmero limpo no GitHub Actions: 99 passaram.
 - Parser PostgreSQL em todas as migrações: passou.
 - `npm audit`: zero vulnerabilidades após atualização das dependências.
 - `cargo audit`: nenhuma vulnerabilidade bloqueante; permanecem avisos
@@ -142,8 +143,9 @@ limpa.
 
 Validação ainda pendente:
 
-- pgTAP/Supabase local. O Docker Desktop não inicia o engine porque o WSL não
-  está instalado nesta máquina. Não foi usado o projeto remoto como atalho.
+- O pgTAP foi concluído no CI. O Docker Desktop desta máquina continua sem
+  engine porque o WSL não está instalado, mas isso não bloqueia mais a
+  validação reproduzível e nenhum projeto Supabase remoto foi usado como atalho.
 - setup NSIS novo e atualização real entre versões. O build sem bundle passou,
   mas o artefato assinado novo deve nascer no GitHub Actions depois da decisão
   sobre o canal público.
@@ -151,7 +153,7 @@ Validação ainda pendente:
 
 ## Sequência segura para desbloquear
 
-1. habilitar WSL/Docker ou executar pgTAP em uma máquina de CI isolada;
+1. manter o pgTAP obrigatório no CI isolado;
 2. configurar o secret fine-grained `RELEASES_TOKEN`;
 3. confirmar o endpoint público e o workflow entre repositórios;
 4. fazer commit e push somente após pgTAP;
