@@ -25,8 +25,20 @@ export type InstallationIdentity = {
   deviceHash: string
 }
 
-export type LicenseAccessState = 'trialing' | 'active' | 'grace_period' | 'owner'
-export type LicenseSource = 'trial' | 'subscription' | 'owner' | 'support'
+export type LicenseAccessState =
+  | 'trialing'
+  | 'active'
+  | 'grace_period'
+  | 'founder'
+  | 'launch_free'
+  | 'owner'
+export type LicenseSource =
+  | 'trial'
+  | 'subscription'
+  | 'founder'
+  | 'launch'
+  | 'owner'
+  | 'support'
 
 export type InstalledLicenseClaims = {
   version: number

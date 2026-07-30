@@ -4,8 +4,10 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
   ["invalid_body", [400, "Corpo da solicitação inválido."]],
   ["invalid_device_hash", [400, "Identificador do dispositivo inválido."]],
   ["invalid_display_name", [400, "Nome do dispositivo inválido."]],
+  ["invalid_request_id", [400, "Identificador da solicitação inválido."]],
   ["missing_bearer_token", [401, "Autenticação necessária."]],
   ["invalid_user_token", [401, "Sessão inválida ou expirada."]],
+  ["email_confirmation_required", [403, "Confirme o e-mail para continuar."]],
   ["access_inactive", [403, "O acesso não está ativo."]],
   ["device_limit_reached", [409, "O limite de dispositivos foi atingido."]],
   ["license_request_rate_limit_reached", [
@@ -18,8 +20,19 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
   ]],
   ["idempotency_key_conflict", [
     409,
-    "A solicitação de licença já foi usada em outro contexto.",
+    "A solicitação já foi usada em outro contexto.",
   ]],
+  ["payments_disabled", [
+    503,
+    "Os pagamentos ainda não estão disponíveis.",
+  ]],
+  ["lifetime_access_already_granted", [
+    409,
+    "Esta conta já possui acesso vitalício.",
+  ]],
+  ["checkout_order_not_found", [404, "Pedido de pagamento não encontrado."]],
+  ["invalid_webhook_signature", [401, "Assinatura do webhook inválida."]],
+  ["invalid_payment_notification", [400, "Notificação inválida."]],
 ]);
 
 export function handledError(request: Request, error: unknown): Response {

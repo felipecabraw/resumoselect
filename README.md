@@ -2,7 +2,12 @@
 
 Aplicativo para Windows que captura textos e imagens, organiza o material em tópicos e exporta resumos para DOCX e PDF.
 
-O ResumoSelect Pro exige conta e oferece um único período gratuito de sete dias. Depois do trial, leitura, backup e exportação permanecem disponíveis; criação, captura e edição exigirão assinatura. A cobrança ainda não está habilitada nesta branch de preparação.
+O ResumoSelect Pro exige conta. Os primeiros 50 cadastros elegíveis recebem
+licença gratuita vitalícia de fundador. Enquanto a cobrança estiver
+desativada, os demais usuários também possuem acesso gratuito de lançamento.
+Quando a fase paga for ativada, contas posteriores ao limite terão um único
+período gratuito de sete dias e depois precisarão renovar o acesso Pro. A
+cobrança ainda não está habilitada nesta branch de preparação.
 
 Os documentos permanecem armazenados localmente no computador do usuário. O Supabase recebe somente os dados necessários de conta, acesso, dispositivos e licenças.
 
@@ -45,29 +50,34 @@ O reconhecimento de texto em imagens usa Tesseract.js com o modelo em português
 
 ## Release e atualizações
 
-O canal oficial usa as Releases do próprio repositório público `felipecabraw/resumoselect`. O código e os binários podem ficar no mesmo repositório, permitindo que o workflow publique com o `GITHUB_TOKEN` temporário e com privilégio mínimo.
+O código permanece no repositório privado `felipecabraw/resumoselect`. Os
+instaladores assinados e o `latest.json` são publicados separadamente no
+repositório público `felipecabraw/resumoselect-releases`, que não recebe o
+código-fonte nem credenciais.
 
 O endpoint do updater já está configurado em `src-tauri/tauri.conf.json` como:
 
 ```text
-https://github.com/felipecabraw/resumoselect/releases/latest/download/latest.json
+https://github.com/felipecabraw/resumoselect-releases/releases/latest/download/latest.json
 ```
-
-Confirme apenas que o repositório público definitivo continuará usando esse endereço antes da primeira publicação.
 
 Configure apenas estes secrets em **Settings → Secrets and variables → Actions**:
 
 - `TAURI_SIGNING_PRIVATE_KEY`: conteúdo integral da chave privada gerada pelo Tauri;
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: senha da chave.
+- `RELEASES_TOKEN`: token fine-grained restrito somente ao repositório
+  `felipecabraw/resumoselect-releases`, com permissão `Contents: Read and write`.
 
-O `GITHUB_TOKEN` é fornecido automaticamente pelo GitHub Actions. Não crie um PAT e nunca envie a chave privada, senha, certificados ou arquivos `.env` ao repositório.
+O `GITHUB_TOKEN` automático não pode publicar em outro repositório. Não reutilize
+um token amplo com acesso aos demais projetos e nunca envie a chave privada,
+senha, tokens, certificados ou arquivos `.env` ao repositório.
 
 ### Gerar um setup local assinado
 
 ```powershell
 $env:TAURI_SIGNING_PRIVATE_KEY=(Get-Content -Raw 'C:\Users\Usuario\.tauri\resumoselect.key')
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD='sua-senha'
-npm run tauri build
+npm run tauri:build:release
 ```
 
 ### Publicar uma nova versão
@@ -75,12 +85,21 @@ npm run tauri build
 1. Atualize a versão de forma idêntica em `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json`.
 2. Mova as notas de **Não publicado** no `CHANGELOG.md` para a nova versão.
 3. Execute `npm run version:check` e toda a validação local.
-4. Para o canal público, use uma versão estável como `0.4.0`; versões `-beta` não são aceitas pelo workflow porque o endpoint `/releases/latest` deve apontar para uma release estável.
+4. Para um beta, use uma versão como `0.5.0-beta.1`. O workflow exige uma tag
+   correspondente e cria somente um rascunho. Para que `/releases/latest`
+   encontre esse beta após os testes, publique-o sem marcar como prerelease.
 5. Crie e envie a tag correspondente, por exemplo: `git tag v0.4.0` e `git push origin v0.4.0`.
 6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.
 7. Baixe e teste o setup do rascunho em uma instalação limpa. Depois, publique manualmente a release sem marcá-la como prerelease.
 
 Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, baixam o NSIS, validam a assinatura Tauri, instalam em modo passivo e reiniciam somente após a confirmação do usuário.
+
+Builds oficiais usam `src-tauri/tauri.release.conf.json`, que desabilita
+explicitamente DevTools. O recurso Cargo `devtools` também não é compilado no
+release. Atalhos e menu de contexto são bloqueados no frontend de produção, mas
+isso é apenas endurecimento contra inspeção casual: código entregue ao
+computador do usuário nunca pode ser considerado inacessível a engenharia
+reversa. O desenvolvimento com `npm run tauri dev` permanece depurável.
 
 > A assinatura Tauri protege as atualizações, mas não substitui Authenticode. Um certificado de assinatura de código Windows é recomendado para reduzir alertas do SmartScreen no primeiro download.
 

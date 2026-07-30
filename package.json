@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "tauri": "tauri",
+    "tauri:build:release": "tauri build --config src-tauri/tauri.release.conf.json",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "lint": "eslint .",

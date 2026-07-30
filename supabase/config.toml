@@ -398,6 +398,18 @@ verify_jwt = true
 [functions.issue-license]
 verify_jwt = true
 
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.checkout-status]
+verify_jwt = true
+
+# Mercado Pago signs this public endpoint itself. JWT verification must stay
+# disabled here; the function validates x-signature before fetching the
+# canonical payment and applying any license change.
+[functions.mercado-pago-webhook]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

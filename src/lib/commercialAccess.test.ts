@@ -134,6 +134,24 @@ describe('commercial access service', () => {
     expect(access.capabilities.edit).toBe(true)
   })
 
+  it.each([
+    ['founder', 'founder'],
+    ['launch', 'launch_free'],
+  ] as const)('maps a signed %s license to %s access', async (source, expectedState) => {
+    const remote = client()
+    remote.implementation.auth.getSession = vi.fn(async () => ({
+      data: { session: null },
+      error: { message: 'offline', code: 'network_error' },
+    }))
+    const native = bridge({ status: 'valid', claims: claims(source, expectedState) })
+
+    const access = await new CommercialAccessService(remote.implementation, native).initialize()
+
+    expect(access.state).toBe(expectedState)
+    expect(access.capabilities.edit).toBe(true)
+    expect(access.offline).toBe(true)
+  })
+
   it('keeps an unauthenticated installation read-only without local trial decisions', async () => {
     const remote = client(false)
     const access = await new CommercialAccessService(remote.implementation, bridge()).initialize()
@@ -185,6 +203,31 @@ describe('commercial access service', () => {
       email: 'user@example.com',
       type: 'signup',
     })
+  })
+
+  it('opens the confirmation-code step when an existing account is not confirmed', async () => {
+    const remote = client(false)
+    remote.implementation.auth.signInWithPassword = vi.fn(async () => ({
+      data: { user: null, session: null },
+      error: { message: 'Email not confirmed' },
+    }))
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    const result = await service.signIn(' USER@Example.COM ', 'safe-password')
+
+    expect(remote.implementation.auth.signInWithPassword).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      password: 'safe-password',
+    })
+    expect(result).toMatchObject({
+      needsEmailConfirmation: true,
+      confirmationEmail: 'user@example.com',
+      access: {
+        state: 'offline_unverified',
+        errorCode: 'email_confirmation_required',
+      },
+    })
+    expect(remote.invoke).not.toHaveBeenCalled()
   })
 
   it('shows a useful message when an email code has expired', async () => {

@@ -47,3 +47,16 @@ export function parseLicenseInput(
   }
   return { deviceHash, requestId };
 }
+
+export function parseCheckoutInput(value: unknown): { requestId: string } {
+  if (!value || typeof value !== "object") throw new Error("invalid_body");
+  const raw = (value as Record<string, unknown>).requestId;
+  const requestId = typeof raw === "string" ? raw.toLowerCase() : "";
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+      .test(requestId)
+  ) {
+    throw new Error("invalid_request_id");
+  }
+  return { requestId };
+}

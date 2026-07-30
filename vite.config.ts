@@ -7,6 +7,10 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'desenvolvimento'),
   },
+  build: {
+    minify: true,
+    sourcemap: false,
+  },
   clearScreen: false,
   server: {
     strictPort: true,

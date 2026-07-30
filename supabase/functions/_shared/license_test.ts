@@ -57,6 +57,14 @@ Deno.test("maps every entitlement state to a supported license source", () => {
     "owner",
   );
   assertEquals(
+    buildLicenseClaims(preparedLicense("founder"), "key").source,
+    "founder",
+  );
+  assertEquals(
+    buildLicenseClaims(preparedLicense("launch_free"), "key").source,
+    "launch",
+  );
+  assertEquals(
     buildLicenseClaims(preparedLicense("support"), "key").source,
     "support",
   );

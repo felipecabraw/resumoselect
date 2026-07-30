@@ -59,6 +59,7 @@ export type TopicStyle = 'numeric' | 'bullet' | 'nominal'
 
 export type AppPreferences = {
   shortcuts: ShortcutSettings
+  shortcutsEnabled: boolean
   topicStyle: TopicStyle
   zoom: 80 | 100 | 125
   showSidebar: boolean

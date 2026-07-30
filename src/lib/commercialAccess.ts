@@ -128,6 +128,10 @@ function accessState(value: unknown): EntitlementState | null {
       return 'grace'
     case 'owner':
       return 'owner'
+    case 'founder':
+      return 'founder'
+    case 'launch_free':
+      return 'launch_free'
     case 'expired':
     case 'past_due':
     case 'canceled':
@@ -146,6 +150,10 @@ function stateFromClaims(claims: InstalledLicenseClaims): EntitlementState {
       return 'trialing'
     case 'subscription':
       return 'active'
+    case 'founder':
+      return 'founder'
+    case 'launch':
+      return 'launch_free'
     case 'owner':
     case 'support':
       return 'owner'
@@ -178,6 +186,11 @@ function serviceError(error: ServiceError, fallbackCode: string): CommercialAcce
     email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
   }
   return new CommercialAccessError(code, friendlyMessages[code] ?? error.message)
+}
+
+function requiresEmailConfirmation(error: ServiceError): boolean {
+  if (error.code === 'email_not_confirmed') return true
+  return /\bemail(?: address)? not confirmed\b/iu.test(error.message)
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -282,11 +295,23 @@ export class CommercialAccessService {
   }
 
   async signIn(email: string, password: string): Promise<CommercialAuthResult> {
+    const normalizedEmail = email.trim().toLowerCase()
     const { data, error } = await this.client.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password,
     })
-    if (error) throw serviceError(error, 'sign_in_failed')
+    if (error) {
+      if (requiresEmailConfirmation(error)) {
+        return {
+          access: snapshot('offline_unverified', {
+            errorCode: 'email_confirmation_required',
+          }),
+          needsEmailConfirmation: true,
+          confirmationEmail: normalizedEmail,
+        }
+      }
+      throw serviceError(error, 'sign_in_failed')
+    }
     if (!data.session) {
       throw new CommercialAccessError('invalid_auth_session', 'A sessão não pôde ser iniciada.')
     }

@@ -8,6 +8,27 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 - A confirmação de novos cadastros passa a usar um código de seis dígitos dentro do aplicativo, sem redirecionamento para `localhost`.
 - Códigos expirados e limites de reenvio exibem mensagens claras em português.
+- O atualizador não interrompe mais o trabalho ao detectar uma versão: exibe
+  um indicador discreto e só baixa, instala ou reinicia após ação do usuário.
+- Dependências transitivas `postcss`, `nanoid` e `brace-expansion` foram
+  atualizadas para corrigir vulnerabilidades conhecidas.
+
+### Adicionado
+
+- Regra atômica de licença vitalícia para os primeiros 50 cadastros elegíveis,
+  com acesso gratuito de lançamento enquanto a cobrança estiver desativada.
+- Fundação desativada do Checkout Pro: preferência hospedada, webhook assinado,
+  consulta canônica do pagamento, idempotência, auditoria e emissão
+  transacional de acesso por 30 dias após aprovação verificada.
+- Estados acessíveis do atualizador: verificando, disponível, baixando, pronto
+  para reiniciar e falha.
+
+### Segurança
+
+- Configuração exclusiva de release desabilita DevTools sem retirar a
+  depuração dos builds de desenvolvimento.
+- Checkout e webhook mantêm credenciais somente no servidor e nunca coletam
+  dados de cartão no aplicativo.
 
 ## [0.5.0-beta.1] - 2026-07-26
 

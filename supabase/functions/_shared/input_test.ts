@@ -1,5 +1,9 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.14";
-import { parseDeviceInput, parseLicenseInput } from "./input.ts";
+import {
+  parseCheckoutInput,
+  parseDeviceInput,
+  parseLicenseInput,
+} from "./input.ts";
 
 Deno.test("normalizes a valid device payload", () => {
   const hash = "A".repeat(64);
@@ -56,5 +60,19 @@ Deno.test("accepts an idempotent license request identifier", () => {
       deviceHash: "a".repeat(64),
       requestId: "10000000-0000-4000-8000-000000000001",
     },
+  );
+});
+
+Deno.test("requires a UUID idempotency key for checkout creation", () => {
+  assertEquals(
+    parseCheckoutInput({
+      requestId: "10000000-0000-4000-8000-000000000001",
+    }),
+    { requestId: "10000000-0000-4000-8000-000000000001" },
+  );
+  assertThrows(
+    () => parseCheckoutInput({ requestId: "reutilizavel" }),
+    Error,
+    "invalid_request_id",
   );
 });

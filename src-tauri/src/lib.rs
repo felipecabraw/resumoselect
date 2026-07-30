@@ -1395,6 +1395,7 @@ fn open_capture_overlay_internal(app: AppHandle) -> Result<(), String> {
         .position(position.x as f64 / scale, position.y as f64 / scale)
         .inner_size(size.width as f64 / scale, size.height as f64 / scale)
         .focused(true)
+        .devtools(cfg!(debug_assertions))
         .build()
         .map_err(|error| format!("Nao foi possivel abrir a captura de imagem: {error}"))?;
 

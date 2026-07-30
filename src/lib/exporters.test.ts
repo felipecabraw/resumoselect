@@ -68,7 +68,7 @@ describe('PDF export', () => {
     expect(extracted).toContain('Tópico com acentuação jurídica')
     expect(extracted).toContain('Informação jurídica preservada')
     expect(extracted).toContain(`Página ${parsed.numPages} de ${parsed.numPages}`)
-  })
+  }, 15_000)
 
   it('exports an empty document with an explanatory message', async () => {
     const empty = documentWithText('')

@@ -14,14 +14,14 @@ function expectedCrc(payloadWithoutChecksum: string) {
 describe('createPixPayload', () => {
   it('creates a valid donation payload without a fixed amount', () => {
     const payload = createPixPayload({
-      key: '04864817430',
-      receiverName: 'Felipe Cabral Fagundes Bezerra',
-      receiverCity: 'Natal/RN',
+      key: '12345678900',
+      receiverName: 'Pessoa de Teste',
+      receiverCity: 'Sao Paulo',
       description: 'Apoio ao projeto ResumoSelect',
     })
-    expect(payload).toContain('0014BR.GOV.BCB.PIX011104864817430')
-    expect(payload).toContain('5925FELIPE CABRAL FAGUNDES B')
-    expect(payload).toContain('6008NATAL/RN')
+    expect(payload).toContain('0014BR.GOV.BCB.PIX011112345678900')
+    expect(payload).toContain('5915PESSOA DE TESTE')
+    expect(payload).toContain('6009SAO PAULO')
     expect(payload).not.toContain('54')
     expect(payload.slice(-4)).toBe(expectedCrc(payload.slice(0, -4)))
   })

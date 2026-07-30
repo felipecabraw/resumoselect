@@ -10,7 +10,13 @@ export interface PreparedLicense {
   expires_at: string;
 }
 
-export type LicenseSource = "trial" | "subscription" | "owner" | "support";
+export type LicenseSource =
+  | "trial"
+  | "subscription"
+  | "founder"
+  | "launch"
+  | "owner"
+  | "support";
 
 export interface LicenseClaims {
   v: 1;
@@ -62,6 +68,10 @@ function licenseSource(prepared: PreparedLicense): LicenseSource {
     case "active":
     case "grace_period":
       return "subscription";
+    case "founder":
+      return "founder";
+    case "launch_free":
+      return "launch";
     case "owner":
       return "owner";
     case "support":

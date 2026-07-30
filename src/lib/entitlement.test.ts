@@ -15,6 +15,8 @@ const FULL_ACCESS_STATES: EntitlementState[] = [
   'trialing',
   'active',
   'grace',
+  'founder',
+  'launch_free',
   'owner',
 ]
 
@@ -76,6 +78,8 @@ describe('entitlement policy', () => {
       'trialing',
       'active',
       'grace',
+      'founder',
+      'launch_free',
       'expired',
       'offline_unverified',
       'owner',

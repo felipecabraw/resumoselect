@@ -17,6 +17,7 @@ output/
 tmp/
 .playwright-cli/
 src-tauri/target/
+src-tauri/target-*/
 
 # Local application data and databases
 *.sqlite

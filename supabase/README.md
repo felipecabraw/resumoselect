@@ -15,7 +15,13 @@ Uiag/controle de contratos.
 
 ## Regras implementadas
 
-- trial único de sete dias, iniciado pelo relógio do servidor;
+- cobrança e pagamentos desativados por padrão durante o lançamento;
+- licença vitalícia de fundador para os primeiros 50 cadastros elegíveis,
+  calculados pela ordem de criação da conta no servidor;
+- acesso gratuito de lançamento para os demais usuários enquanto a cobrança
+  estiver desativada;
+- trial único de sete dias, iniciado pelo relógio do servidor somente quando a
+  cobrança for ativada;
 - até dois dispositivos ativos por conta;
 - licença offline assinada por no máximo sete dias;
 - emissão idempotente por `requestId`;
@@ -89,5 +95,33 @@ As credenciais SMTP são segredos de infraestrutura: configure-as apenas no
 painel do projeto `Resume Select Pro`. Nunca as coloque em `.env` do frontend,
 no GitHub público ou no executável.
 
-Mercado Pago, webhooks, domínio e site comercial pertencem a uma etapa
-posterior.
+A fundação do Mercado Pago está implementada, mas permanece desativada. Ela
+não contém credenciais reais, não cria cobranças sem dois controles explícitos
+e não foi publicada. Os contratos das Edge Functions, a validação do webhook e
+a lista de ativação futura estão em
+`docs/commercial-payment-contracts.md`.
+
+## Controle da fase de lançamento
+
+Os clientes não podem ler nem alterar a configuração comercial. Para consultar
+o estado atual usando uma sessão administrativa:
+
+```sql
+select billing_enabled, free_access_enabled, founder_limit
+from commercial.launch_settings
+where singleton;
+```
+
+Quando chegar o momento de iniciar a etapa paga, a mudança deve ser feita em
+uma migração revisada. Nunca exponha esse `UPDATE` ao aplicativo:
+
+```sql
+update commercial.launch_settings
+set billing_enabled = true,
+    free_access_enabled = false,
+    updated_at = clock_timestamp()
+where singleton;
+```
+
+Essa alteração inicia o trial dos usuários não fundadores no próximo acesso.
+Licenças `owner` e `founder` nunca são convertidas, expiradas ou cobradas.

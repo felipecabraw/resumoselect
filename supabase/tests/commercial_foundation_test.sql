@@ -38,10 +38,16 @@ SELECT ok(
   'license issuances has RLS'
 );
 
-INSERT INTO auth.users (id, email)
+UPDATE commercial.launch_settings
+SET billing_enabled = true,
+    free_access_enabled = false,
+    founder_limit = 0;
+
+INSERT INTO auth.users (id, email, email_confirmed_at)
 VALUES (
   '10000000-0000-0000-0000-000000000001',
-  'commercial-test@example.invalid'
+  'commercial-test@example.invalid',
+  clock_timestamp()
 );
 
 SELECT set_config(

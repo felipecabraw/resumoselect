@@ -23,6 +23,8 @@ pub fn embedded_public_keys() -> HashMap<String, [u8; 32]> {
 pub enum LicenseSource {
     Trial,
     Subscription,
+    Founder,
+    Launch,
     Owner,
     Support,
 }

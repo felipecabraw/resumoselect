@@ -49,3 +49,26 @@ export function supabaseSecretKey(): string {
   if (!key) throw new Error("Missing Supabase secret key");
   return key;
 }
+
+export function optionalBooleanEnv(name: string, fallback = false): boolean {
+  const value = Deno.env.get(name)?.trim().toLowerCase();
+  if (!value) return fallback;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new Error(`Invalid boolean environment variable: ${name}`);
+}
+
+export function optionalIntegerEnv(
+  name: string,
+  fallback: number,
+  minimum: number,
+  maximum: number,
+): number {
+  const raw = Deno.env.get(name)?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new Error(`Invalid integer environment variable: ${name}`);
+  }
+  return value;
+}

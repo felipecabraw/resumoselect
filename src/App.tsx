@@ -46,7 +46,12 @@ import { buildFormattedHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
 import { loadLocalDocuments, loadLocalPreferences, saveLocalDocuments, saveLocalPreferences } from './lib/storage'
-import { checkForAppUpdate, type AvailableUpdate, type UpdateProgress } from './lib/updater'
+import {
+  checkForAppUpdate,
+  type AvailableUpdate,
+  type UpdateProgress,
+  type UpdateStatus,
+} from './lib/updater'
 import { prepareForUpdate } from './lib/updateSafety'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
@@ -81,6 +86,7 @@ const defaultPreferences: AppPreferences = {
     topic: 'Alt + Q',
     undo: 'Alt + Z',
   },
+  shortcutsEnabled: true,
   topicStyle: 'numeric',
   zoom: 100,
   showSidebar: true,
@@ -147,6 +153,8 @@ function App() {
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false)
+  const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle')
   const [selectedItem, setSelectedItem] = useState<{ blockId: string; itemId?: string } | null>(null)
   const [donationDialog, setDonationDialog] = useState<'manual' | 'afterExport' | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
@@ -174,6 +182,7 @@ function App() {
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const closingRef = useRef(false)
   const selectionRequestRef = useRef(0)
+  const shortcutsAutoStartRef = useRef(false)
   const commercialServiceRef = useRef(new CommercialAccessService())
   const commercialInitializationRef = useRef<ReturnType<CommercialAccessService['initialize']> | null>(null)
   const capabilitiesRef = useRef(commercialAccess.capabilities)
@@ -218,7 +227,9 @@ function App() {
 
   useEffect(() => {
     capabilitiesRef.current = commercialAccess.capabilities
-    if (commercialAccess.capabilities.capture || !shortcutsEnabled) return
+    if (commercialAccess.capabilities.capture) return
+    shortcutsAutoStartRef.current = false
+    if (!shortcutsEnabled) return
     void setShortcutsEnabled(false, preferences.shortcuts)
       .catch(() => undefined)
       .finally(() => setShortcutsEnabledState(false))
@@ -304,10 +315,6 @@ function App() {
       setActiveId(stored[0]?.id ?? null)
       setSaveState('saved')
       setIsHydrated(true)
-      if (stored[0] && capabilitiesRef.current.capture) {
-        setShortcutsEnabledState(true)
-        await setShortcutsEnabled(true, storedPreferences.shortcuts).catch(() => undefined)
-      }
     }
 
     hydrate()
@@ -316,13 +323,46 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!isHydrated || !commercialAccess.capabilities.capture || shortcutsAutoStartRef.current) return
+    shortcutsAutoStartRef.current = true
+
+    if (!isTauri() || !preferences.shortcutsEnabled) {
+      return
+    }
+
+    let cancelled = false
+    void setShortcutsEnabled(true, preferences.shortcuts)
+      .then(() => {
+        if (!cancelled) setShortcutsEnabledState(true)
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setShortcutsEnabledState(false)
+        setStatus(errorMessage(error, 'Não foi possível ativar os atalhos automaticamente'))
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    commercialAccess.capabilities.capture,
+    isHydrated,
+    preferences.shortcuts,
+    preferences.shortcutsEnabled,
+  ])
+
   const checkUpdates = useCallback(async (silent = false) => {
     setIsCheckingUpdate(true)
+    setUpdateStatus('checking')
     try {
       const update = await checkForAppUpdate()
       setAvailableUpdate(update)
+      setUpdateStatus(update ? 'available' : 'idle')
+      if (update && !silent) setIsUpdateDialogOpen(true)
       if (!update && !silent) setStatus('Você já está usando a versão mais recente')
     } catch {
+      setUpdateStatus('error')
       if (!silent) setStatus('Não foi possível verificar atualizações')
     } finally {
       setIsCheckingUpdate(false)
@@ -604,11 +644,9 @@ function App() {
     const document = createDocument(template)
     setDocuments((current) => [document, ...current])
     setActiveId(document.id)
-    setShortcutsEnabledState(true)
-    await setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
-    setStatus('Documento criado; atalhos ativos')
+    setStatus(shortcutsEnabled ? 'Documento criado; atalhos ativos' : 'Documento criado')
     setIsNewDocumentOpen(false)
-  }, [persistDocumentsQueued, preferences.shortcuts])
+  }, [persistDocumentsQueued, shortcutsEnabled])
 
   const handleSelectDocument = useCallback(
     async (documentId: string) => {
@@ -621,12 +659,8 @@ function App() {
       setSelectedItem(null)
       setDeletedSnapshot(null)
       setIsHistoryOpen(false)
-      if (capabilitiesRef.current.capture) {
-        setShortcutsEnabledState(true)
-        setShortcutsEnabled(true, preferences.shortcuts).catch(() => undefined)
-      }
     },
-    [persistDocumentsQueued, preferences.shortcuts],
+    [persistDocumentsQueued],
   )
 
   const handleToggleShortcuts = useCallback(async () => {
@@ -636,20 +670,25 @@ function App() {
       return
     }
     const next = !shortcutsEnabled
-    setShortcutsEnabledState(next)
-    await setShortcutsEnabled(next, preferences.shortcuts).catch(() => {
-      setStatus('Atalhos nativos indisponíveis no navegador')
-    })
+    try {
+      await setShortcutsEnabled(next, preferences.shortcuts)
+      setShortcutsEnabledState(next)
+      setPreferences((current) => ({ ...current, shortcutsEnabled: next }))
+      setStatus(next ? 'Atalhos ativados' : 'Atalhos pausados')
+    } catch (error) {
+      setStatus(errorMessage(error, next ? 'Não foi possível ativar os atalhos' : 'Não foi possível pausar os atalhos'))
+    }
   }, [preferences.shortcuts, shortcutsEnabled])
 
   const handleSavePreferences = useCallback(
     async (next: AppPreferences) => {
       try {
-        if (shortcutsEnabled && capabilitiesRef.current.capture) {
+        if (next.shortcutsEnabled && capabilitiesRef.current.capture) {
           await setShortcutsEnabled(true, next.shortcuts)
         } else if (isTauri()) {
           await setShortcutsEnabled(false, next.shortcuts)
         }
+        setShortcutsEnabledState(Boolean(isTauri() && next.shortcutsEnabled && capabilitiesRef.current.capture))
         setPreferences(next)
         setStatus('Preferências atualizadas')
         return true
@@ -658,7 +697,7 @@ function App() {
         return false
       }
     },
-    [shortcutsEnabled],
+    [],
   )
 
   const handleCaptureText = useCallback(async () => {
@@ -1346,7 +1385,21 @@ function App() {
     { label: 'Ajuda', actions: [
       { label: 'Como usar', onSelect: () => setInfoDialog('help') },
       { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
-      { label: isCheckingUpdate ? 'Verificando…' : 'Verificar atualizações', onSelect: () => { void checkUpdates() }, disabled: isCheckingUpdate, divider: true },
+      {
+        label: updateStatus === 'available'
+          ? 'Atualização disponível'
+          : updateStatus === 'ready'
+            ? 'Reiniciar para atualizar'
+            : isCheckingUpdate
+              ? 'Verificando…'
+              : 'Verificar atualizações',
+        onSelect: () => {
+          if (availableUpdate) setIsUpdateDialogOpen(true)
+          else void checkUpdates()
+        },
+        disabled: isCheckingUpdate || updateStatus === 'downloading',
+        divider: true,
+      },
       { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal') },
       { label: 'Apoiar o projeto', onSelect: () => setDonationDialog('manual') },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
@@ -1447,6 +1500,10 @@ function App() {
         preferences={preferences}
         status={status}
         onOpenDonation={() => setDonationDialog('manual')}
+        onCheckUpdate={() => { void checkUpdates() }}
+        onOpenUpdate={() => setIsUpdateDialogOpen(true)}
+        updateStatus={updateStatus}
+        updateVersion={availableUpdate?.version ?? null}
       />
 
       {isPreferencesOpen && (
@@ -1517,14 +1574,16 @@ function App() {
         />
       )}
       {isNewDocumentOpen && <NewDocumentDialog onClose={() => setIsNewDocumentOpen(false)} onCreate={(template) => { void handleCreateDocument(template) }} />}
-      {availableUpdate && (
+      {availableUpdate && isUpdateDialogOpen && (
         <UpdateDialog
           update={availableUpdate}
           progress={updateProgress}
           installing={isInstallingUpdate}
-          onClose={() => { if (!isInstallingUpdate) setAvailableUpdate(null) }}
+          ready={updateStatus === 'ready'}
+          onClose={() => { if (!isInstallingUpdate) setIsUpdateDialogOpen(false) }}
           onInstall={async () => {
             setIsInstallingUpdate(true)
+            setUpdateStatus('downloading')
             setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
             try {
               const backup = await prepareForUpdate({
@@ -1533,11 +1592,26 @@ function App() {
                 backup: () => runRecoverySnapshotBackup(documentsRef.current),
               })
               if (backup) setStatus(`Backup de segurança criado antes da atualização: ${backup.fileName}`)
-              await availableUpdate.install(setUpdateProgress)
+              await availableUpdate.install((progress) => {
+                setUpdateProgress(progress)
+                if (progress.phase === 'finished') setUpdateStatus('ready')
+              })
+              setUpdateStatus('ready')
+              setIsInstallingUpdate(false)
             } catch (error) {
               setStatus(`Atualização cancelada com segurança: ${errorMessage(error, 'não foi possível salvar ou criar o backup')}`)
               setIsInstallingUpdate(false)
+              setUpdateStatus('error')
               setUpdateProgress(null)
+            }
+          }}
+          onRestart={async () => {
+            try {
+              await flushPendingDocuments()
+              await availableUpdate.restart()
+            } catch (error) {
+              setUpdateStatus('error')
+              setStatus(`Não foi possível reiniciar após a atualização: ${errorMessage(error, 'tente novamente')}`)
             }
           }}
         />
@@ -1550,9 +1624,9 @@ export default App
 
 function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
   const content = {
-    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\n7 dias gratuitos por conta\nContato: felipecabraw@gmail.com` },
+    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\nOs primeiros 50 usuários recebem licença gratuita vitalícia\nCobrança desativada durante o período de lançamento\nContato: felipecabraw@gmail.com` },
     help: { title: 'Como usar', body: 'Crie um documento, abra um tópico com Alt + Q e capture textos ou imagens. Todo conteúdo seguinte ficará dentro do tópico e na ordem em que foi capturado.\n\nO salvamento é automático. As cópias de segurança ficam em Documentos\\ResumoSelect Backups. Use Arquivo para criar ou restaurar um backup manual.' },
-    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta e oferece um único período gratuito de 7 dias. Depois do trial, os documentos permanecem disponíveis para leitura, backup e exportação, enquanto criação, captura e edição ficam bloqueadas até a ativação de uma assinatura.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nA cobrança ainda não está habilitada nesta versão de preparação. Os termos comerciais e a política de privacidade devem passar por revisão jurídica antes da publicação final.\n\nContato: felipecabraw@gmail.com' },
+    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta. Os primeiros 50 usuários elegíveis, definidos pela ordem de criação das contas no servidor e excluída a conta do criador, recebem uma licença gratuita vitalícia de fundador. Enquanto a cobrança estiver desativada, os demais usuários também terão acesso gratuito aos recursos, sem que isso constitua uma licença vitalícia.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nA cobrança e os pagamentos estão desativados durante o período inicial. Uma futura ativação será comunicada previamente e não afetará as licenças vitalícias já concedidas aos fundadores. Os termos comerciais e a política de privacidade deverão passar por revisão jurídica antes da cobrança.\n\nContato: felipecabraw@gmail.com' },
   }[kind]
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)
@@ -1723,7 +1797,15 @@ function NewDocumentDialog({ onClose, onCreate }: { onClose: () => void; onCreat
   return <div className="dialog-layer" onMouseDown={onClose}><div ref={dialogRef} className="app-dialog template-dialog" role="dialog" aria-modal="true" aria-labelledby="template-title" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-header"><div><span className="dialog-kicker">Novo resumo</span><h2 id="template-title">Escolha um modelo</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div><div className="template-grid">{templates.map((template) => <button key={template.id} onClick={() => onCreate(template.id)}><strong>{template.title}</strong><span>{template.description}</span></button>)}</div><div className="dialog-actions"><button className="secondary-button" onClick={onClose}>Cancelar</button></div></div></div>
 }
 
-function UpdateDialog({ update, progress, installing, onClose, onInstall }: { update: AvailableUpdate; progress: UpdateProgress | null; installing: boolean; onClose: () => void; onInstall: () => void }) {
+function UpdateDialog({ update, progress, installing, ready, onClose, onInstall, onRestart }: {
+  update: AvailableUpdate
+  progress: UpdateProgress | null
+  installing: boolean
+  ready: boolean
+  onClose: () => void
+  onInstall: () => void
+  onRestart: () => void
+}) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)
   return (
@@ -1732,8 +1814,17 @@ function UpdateDialog({ update, progress, installing, onClose, onInstall }: { up
         <div className="dialog-header"><div><span className="dialog-kicker">Atualização disponível</span><h2 id="update-title">ResumoSelect {update.version}</h2></div></div>
         <p className="dialog-copy">{update.notes}</p>
         {update.date && <p className="update-date">Publicada em {new Date(update.date).toLocaleDateString('pt-BR')}</p>}
-        {progress && <div className="update-progress" role="status" aria-live="polite"><progress max={100} value={progress.percent ?? undefined} /><span>{progress.percent === undefined ? 'Baixando atualização…' : `${progress.percent}% baixado`}</span></div>}
-        <div className="dialog-actions"><button className="secondary-button" onClick={onClose} disabled={installing}>Depois</button><button className="confirm-button" disabled={installing} onClick={onInstall}>{installing ? 'Instalando…' : 'Instalar e reiniciar'}</button></div>
+        {progress && <div className="update-progress" role="status" aria-live="polite"><progress max={100} value={progress.percent ?? undefined} /><span>{ready ? 'Atualização pronta. Reinicie quando concluir seu trabalho.' : progress.percent === undefined ? 'Baixando atualização…' : `${progress.percent}% baixado`}</span></div>}
+        <div className="dialog-actions">
+          <button className="secondary-button" onClick={onClose} disabled={installing}>Depois</button>
+          <button
+            className="confirm-button"
+            disabled={installing}
+            onClick={ready ? onRestart : onInstall}
+          >
+            {installing ? 'Baixando e instalando…' : ready ? 'Reiniciar agora' : 'Baixar atualização'}
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -24,6 +24,8 @@ const labels = {
   trialing: 'Período gratuito ativo',
   active: 'Assinatura ativa',
   grace: 'Pagamento em regularização',
+  founder: 'Licença vitalícia de fundador',
+  launch_free: 'Acesso gratuito de lançamento',
   expired: 'Somente leitura',
   offline_unverified: 'Entre para editar',
   owner: 'Licença do criador',
@@ -89,7 +91,11 @@ export function CommercialAccess({
   }
 
   const fullAccess = access.capabilities.edit
-  const detail = access.state === 'trialing' && access.expiresAt
+  const detail = access.state === 'founder'
+    ? 'Você está entre os 50 primeiros usuários e recebeu acesso gratuito vitalício.'
+    : access.state === 'launch_free'
+      ? 'A cobrança está desativada. Todos os recursos estão liberados neste período.'
+      : access.state === 'trialing' && access.expiresAt
     ? `Gratuito até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
     : access.state === 'expired'
       ? 'Seus documentos continuam disponíveis para leitura, backup e exportação.'
@@ -97,7 +103,7 @@ export function CommercialAccess({
         ? 'Licença offline verificada neste computador.'
         : fullAccess
           ? 'Criação, captura e edição liberadas.'
-          : 'Entre ou crie uma conta para iniciar os 7 dias gratuitos.'
+          : 'Crie sua conta. Os primeiros 50 usuários recebem uma licença gratuita vitalícia.'
 
   return (
     <>
@@ -138,6 +144,10 @@ export function CommercialAccess({
             </div>
 
             <p className="dialog-copy">{detail}</p>
+            <p className="access-privacy">
+              Promoção de lançamento: os primeiros 50 cadastros recebem acesso vitalício.
+              A cobrança permanece desativada para os demais usuários neste período.
+            </p>
 
             {confirmationEmail ? (
               <form
@@ -238,7 +248,7 @@ export function CommercialAccess({
                     {mode === 'signUp' && <small>Use pelo menos 8 caracteres.</small>}
                   </label>
                   <button className="confirm-button" disabled={busy} type="submit">
-                    {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta e iniciar trial'}
+                  {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta gratuita'}
                   </button>
                 </form>
               </>

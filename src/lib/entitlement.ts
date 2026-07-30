@@ -11,6 +11,8 @@ export const ENTITLEMENT_STATES = [
   'trialing',
   'active',
   'grace',
+  'founder',
+  'launch_free',
   'expired',
   'offline_unverified',
   'owner',
@@ -68,6 +70,8 @@ const POLICY: Readonly<Record<EntitlementState, CapabilitySet>> = Object.freeze(
   trialing: FULL_ACCESS,
   active: FULL_ACCESS,
   grace: FULL_ACCESS,
+  founder: FULL_ACCESS,
+  launch_free: FULL_ACCESS,
   expired: READ_ONLY_ACCESS,
   offline_unverified: READ_ONLY_ACCESS,
   owner: FULL_ACCESS,
@@ -85,6 +89,8 @@ export function hasFullAccess(state: EntitlementState): boolean {
   return state === 'trialing'
     || state === 'active'
     || state === 'grace'
+    || state === 'founder'
+    || state === 'launch_free'
     || state === 'owner'
 }
 
