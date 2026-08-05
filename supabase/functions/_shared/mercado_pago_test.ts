@@ -18,7 +18,9 @@ import {
 const order: CheckoutOrder = {
   order_id: "10000000-0000-4000-8000-000000000001",
   external_reference: "rs_10000000000040008000000000000001",
+  product_code: "resumoselect_pro_30d",
   amount_cents: 1990,
+  access_days: 30,
   currency: "BRL",
   environment: "test",
   status: "created",
@@ -32,8 +34,6 @@ const config: MercadoPagoConfig = {
   returnBaseUrl: "https://resumoselect.example",
   notificationUrl:
     "https://project.supabase.co/functions/v1/mercado-pago-webhook",
-  amountCents: 1990,
-  accessDays: 30,
 };
 
 Deno.test("payment adapter is disabled without secrets by default", () => {
@@ -43,11 +43,24 @@ Deno.test("payment adapter is disabled without secrets by default", () => {
     const result = mercadoPagoConfig();
     assertEquals(result.enabled, false);
     assertEquals(result.accessToken, "");
-    assertEquals(result.amountCents, 1990);
   } finally {
     if (previous === undefined) Deno.env.delete("MERCADO_PAGO_ENABLED");
     else Deno.env.set("MERCADO_PAGO_ENABLED", previous);
   }
+});
+
+Deno.test("annual preference offers up to twelve card installments", () => {
+  const body = buildPreferenceBody({
+    ...order,
+    product_code: "resumoselect_pro_365d",
+    amount_cents: 15990,
+    access_days: 365,
+  }, "buyer@example.com", config);
+  assertEquals(body.payment_methods, {
+    installments: 12,
+    excluded_payment_types: [{ id: "bank_transfer" }, { id: "ticket" }],
+  });
+  assertEquals((body.items as Array<Record<string, unknown>>)[0].unit_price, 159.9);
 });
 
 Deno.test("preference contains redirect checkout only and no card data", () => {

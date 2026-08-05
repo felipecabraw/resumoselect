@@ -2,7 +2,6 @@ import { CheckCircle2, CircleAlert, Command, Download, FileImage, FileText, List
 
 import type { UpdateStatus } from '../lib/updater'
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
-import { DonationCard } from './Donation'
 
 type Props = {
   activeDocument: SummaryDocument | null
@@ -11,7 +10,6 @@ type Props = {
   preferences: AppPreferences
   status: string
   onOpenPreferences: () => void
-  onOpenDonation: () => void
   onCheckUpdate: () => void
   onOpenUpdate: () => void
   updateStatus: UpdateStatus
@@ -25,7 +23,6 @@ export function Inspector({
   preferences,
   status,
   onOpenPreferences,
-  onOpenDonation,
   onCheckUpdate,
   onOpenUpdate,
   updateStatus,
@@ -54,8 +51,6 @@ export function Inspector({
           <span>{shortcutsEnabled ? 'Atalhos ativos' : 'Atalhos pausados'}</span>
         </div>
       </section>
-      <DonationCard onOpen={onOpenDonation} />
-
       <section className={`shortcut-list ${shortcutsEnabled ? 'is-enabled' : 'is-paused'}`}>
         <div className="inspector-section-heading">
           <h2>Atalhos</h2>

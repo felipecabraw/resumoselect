@@ -47,7 +47,6 @@ describe('Inspector shortcuts', () => {
         <Inspector
           activeDocument={null}
           onCheckUpdate={vi.fn()}
-          onOpenDonation={vi.fn()}
           onOpenPreferences={onOpenPreferences}
           onOpenUpdate={vi.fn()}
           preferences={preferences}
@@ -84,7 +83,6 @@ describe('Inspector shortcuts', () => {
         <Inspector
           activeDocument={null}
           onCheckUpdate={vi.fn()}
-          onOpenDonation={vi.fn()}
           onOpenPreferences={vi.fn()}
           onOpenUpdate={onOpenUpdate}
           preferences={preferences}

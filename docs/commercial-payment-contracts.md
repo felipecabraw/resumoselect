@@ -1,20 +1,21 @@
 # Contratos comerciais e de pagamento
 
 Este documento é o contrato interno estável entre o aplicativo ResumoSelect,
-as Edge Functions do projeto **Resume Select Pro** e o futuro site comercial.
-Ele não autoriza ativação em produção. O projeto Uiag/controle de contratos não
-faz parte desta arquitetura.
+as Edge Functions do projeto **ResumeSelect** e o site comercial. O projeto
+Uiag/controle de contratos não faz parte desta arquitetura.
 
 ## Regra de acesso
 
 - A conta confirmada do criador continua com licença `owner`.
-- As primeiras 50 contas elegíveis, ordenadas e registradas atomicamente pelo
-  servidor, continuam com licença vitalícia `founder`.
-- Enquanto `commercial.launch_settings.billing_enabled` for `false`, as demais
-  contas continuam recebendo `launch_free`.
-- Quando a cobrança for ativada, contas posteriores ao limite recebem um trial
-  único de sete dias. Depois disso, precisam adquirir períodos de 30 dias.
-- O preço padrão preparado é R$ 19,90 (`1990` centavos), sempre em BRL.
+- Licenças `founder` já concedidas continuam vitalícias, mas a abertura pública
+  paga usa `founder_limit = 0` e não concede novas licenças promocionais.
+- Novas contas elegíveis recebem um trial único de sete dias.
+- O plano mensal libera 30 dias por R$ 19,90 (`1990` centavos).
+- O plano anual libera 365 dias por R$ 159,90 (`15990` centavos) e solicita ao
+  Checkout Pro a exibição de até 12 parcelas no cartão.
+- Pix (`bank_transfer`) e boleto (`ticket`) são excluídos da preferência; o
+  checkout oferece cartão e opções não excluíveis da conta Mercado Pago.
+- As compras são períodos pré-pagos sem renovação automática nesta versão beta.
 - Checkout Pro hospeda toda a coleta do meio de pagamento. O ResumoSelect nunca
   recebe número de cartão, CVV ou token de cartão.
 
@@ -25,7 +26,8 @@ primeiro login não reutiliza uma posição histórica.
 
 ## Controles de ativação
 
-Existem dois controles independentes e ambos devem permanecer desligados:
+Existem dois controles independentes. Ambos permanecem desligados durante
+implantação e testes; ambos devem ser ligados na abertura comercial:
 
 1. `commercial.launch_settings.billing_enabled = false` no banco;
 2. `MERCADO_PAGO_ENABLED=false` nos Secrets das Edge Functions.
@@ -46,13 +48,14 @@ Solicitação:
 
 ```json
 {
+  "plan": "annual",
   "requestId": "10000000-0000-4000-8000-000000000001"
 }
 ```
 
-`requestId` é um UUID gerado pelo cliente e funciona como chave idempotente. O
-preço, moeda, duração, produto, URL de webhook e referências são definidos no
-servidor.
+`plan` aceita somente `monthly` ou `annual`. `requestId` é um UUID gerado pelo
+cliente e funciona como chave idempotente. O preço, moeda, duração, produto,
+parcelamento, URL de webhook e referências são definidos no servidor.
 
 Resposta `201`:
 
@@ -135,7 +138,7 @@ pedido, privilégios explícitos e funções `SECURITY DEFINER` com `search_path
 fixo. Credenciais administrativas, token e segredo do webhook nunca entram no
 Tauri, no frontend ou no repositório.
 
-## Configuração futura, ainda não autorizada
+## Ativação de produção
 
 Antes de ativar:
 
@@ -144,14 +147,15 @@ Antes de ativar:
 3. registrar um domínio HTTPS e publicar as três páginas de retorno;
 4. configurar URL/evento de pagamentos no painel do Mercado Pago;
 5. salvar `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_WEBHOOK_SECRET` somente
-   nos Secrets do projeto Resume Select Pro;
+   nos Secrets do projeto ResumeSelect;
 6. executar os testes de preferência e a simulação oficial de webhook;
 7. executar pgTAP local e os advisors de segurança/desempenho;
 8. revisar termos, privacidade, política de cancelamento/estorno e obrigações
    fiscais com profissionais habilitados;
-9. fazer uma migração separada e revisada para ligar `billing_enabled`,
-   somente após aprovação explícita;
-10. por último, definir `MERCADO_PAGO_ENABLED=true`.
+9. preservar licenças existentes e encerrar novas concessões promocionais com
+   `founder_limit = 0`;
+10. definir `billing_enabled=true` e `free_access_enabled=false`;
+11. por último, definir `MERCADO_PAGO_ENABLED=true`.
 
 Documentação oficial usada:
 

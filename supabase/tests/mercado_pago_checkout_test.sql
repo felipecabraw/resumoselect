@@ -93,6 +93,7 @@ select throws_ok(
     select commercial.create_checkout_order(
       '51000000-0000-4000-8000-000000000001',
       '52000000-0000-4000-8000-000000000001',
+      'resumoselect_pro_30d',
       1990,
       30::smallint,
       'test'
@@ -114,6 +115,7 @@ select lives_ok(
     select commercial.create_checkout_order(
       '51000000-0000-4000-8000-000000000001',
       '52000000-0000-4000-8000-000000000001',
+      'resumoselect_pro_30d',
       1990,
       30::smallint,
       'test'
@@ -141,6 +143,7 @@ select lives_ok(
     select commercial.create_checkout_order(
       '51000000-0000-4000-8000-000000000001',
       '52000000-0000-4000-8000-000000000001',
+      'resumoselect_pro_30d',
       1990,
       30::smallint,
       'test'
@@ -153,8 +156,9 @@ select throws_ok(
     select commercial.create_checkout_order(
       '51000000-0000-4000-8000-000000000001',
       '52000000-0000-4000-8000-000000000001',
-      2990,
-      30::smallint,
+      'resumoselect_pro_365d',
+      15990,
+      365::smallint,
       'test'
     )
   $$,

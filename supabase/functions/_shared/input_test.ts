@@ -67,12 +67,25 @@ Deno.test("requires a UUID idempotency key for checkout creation", () => {
   assertEquals(
     parseCheckoutInput({
       requestId: "10000000-0000-4000-8000-000000000001",
+      plan: "annual",
     }),
-    { requestId: "10000000-0000-4000-8000-000000000001" },
+    {
+      requestId: "10000000-0000-4000-8000-000000000001",
+      plan: "annual",
+    },
   );
   assertThrows(
     () => parseCheckoutInput({ requestId: "reutilizavel" }),
     Error,
     "invalid_request_id",
+  );
+  assertThrows(
+    () =>
+      parseCheckoutInput({
+        requestId: "10000000-0000-4000-8000-000000000001",
+        plan: "custom",
+      }),
+    Error,
+    "invalid_commercial_plan",
   );
 });

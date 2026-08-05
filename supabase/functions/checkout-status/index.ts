@@ -1,7 +1,7 @@
 import { createRequestClient, requireUser } from "../_shared/auth.ts";
 import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
-import { parseCheckoutInput } from "../_shared/input.ts";
+import { parseCheckoutStatusInput } from "../_shared/input.ts";
 
 Deno.serve(async (request) => {
   const guarded = methodGuard(request);
@@ -10,7 +10,7 @@ Deno.serve(async (request) => {
   try {
     const client = createRequestClient(request);
     await requireUser(request, client);
-    const input = parseCheckoutInput(await request.json());
+    const input = parseCheckoutStatusInput(await request.json());
     const { data, error } = await client
       .schema("commercial")
       .from("payment_orders")

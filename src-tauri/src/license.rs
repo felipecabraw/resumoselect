@@ -8,14 +8,25 @@ use thiserror::Error;
 pub const LICENSE_VERSION: u8 = 1;
 pub const LICENSE_PRODUCT: &str = "resumoselect-pro";
 pub const PRO_FEATURE: &str = "pro";
-pub const LICENSE_PUBLIC_KEY_ID: &str = "rs-license-2026-01";
-pub const LICENSE_PUBLIC_KEY: [u8; 32] = [
+pub const LEGACY_LICENSE_PUBLIC_KEY_ID: &str = "rs-license-2026-01";
+pub const LEGACY_LICENSE_PUBLIC_KEY: [u8; 32] = [
     228, 200, 10, 196, 205, 126, 198, 139, 224, 32, 75, 166, 17, 30, 195, 40, 124, 248, 47, 218,
     235, 180, 52, 62, 33, 14, 81, 5, 119, 76, 239, 159,
 ];
+pub const LICENSE_PUBLIC_KEY_ID: &str = "rs-license-2026-hotmail-01";
+pub const LICENSE_PUBLIC_KEY: [u8; 32] = [
+    81, 215, 10, 15, 81, 150, 211, 99, 29, 137, 99, 200, 202, 212, 101, 178, 197, 250, 26, 205, 51,
+    212, 185, 233, 168, 106, 151, 102, 179, 53, 109, 116,
+];
 
 pub fn embedded_public_keys() -> HashMap<String, [u8; 32]> {
-    HashMap::from([(LICENSE_PUBLIC_KEY_ID.to_string(), LICENSE_PUBLIC_KEY)])
+    HashMap::from([
+        (
+            LEGACY_LICENSE_PUBLIC_KEY_ID.to_string(),
+            LEGACY_LICENSE_PUBLIC_KEY,
+        ),
+        (LICENSE_PUBLIC_KEY_ID.to_string(), LICENSE_PUBLIC_KEY),
+    ])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,7 +367,11 @@ mod tests {
     #[test]
     fn exposes_the_expected_embedded_public_key() {
         let keys = embedded_public_keys();
-        assert_eq!(keys.len(), 1);
+        assert_eq!(keys.len(), 2);
+        assert_eq!(
+            keys.get(LEGACY_LICENSE_PUBLIC_KEY_ID),
+            Some(&LEGACY_LICENSE_PUBLIC_KEY)
+        );
         assert_eq!(keys.get(LICENSE_PUBLIC_KEY_ID), Some(&LICENSE_PUBLIC_KEY));
     }
 }

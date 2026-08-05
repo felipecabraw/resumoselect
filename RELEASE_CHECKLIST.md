@@ -18,8 +18,6 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
 - [x] Temas claro, escuro e sistema alteram a interface imediatamente e persistem após salvar.
 - [x] Preferências continuam roláveis em janela baixa e em zoom de 125%.
 - [x] Paleta de texto abre dentro do aplicativo, aplica a cor e não aciona seletor nativo.
-- [x] Pix copia-e-cola, QR Code, recebedor e cidade conferidos.
-- [x] Finalização exibe o agradecimento apenas depois de uma exportação concluída.
 
 ## Artefatos
 
@@ -32,18 +30,29 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
 
 ## Atualização e publicação
 
-- [ ] Repositório oficial e endpoint configurado existem e estão acessíveis publicamente.
-- [ ] Secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` configurados no GitHub Actions.
+- [ ] Repositório oficial existe; publicar a primeira release para que o endpoint `latest.json` deixe de responder 404.
+- [x] Secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` configurados no GitHub Actions.
+- [ ] Secret `RELEASES_TOKEN` fine-grained, restrito ao repositório público de releases, configurado.
 - [ ] Atualização validada em uma instalação da versão anterior: aceitar, adiar, reiniciar e operar sem rede.
-- [x] Changelog, termos, privacidade, suporte e notas da release revisados.
-- [x] Teste real do criador concluído e aprovação explícita registrada antes de publicar a release.
+- [ ] Changelog, termos, privacidade, suporte e notas da release aprovados para divulgação.
+- [ ] Teste real do criador concluído e aprovação explícita registrada antes de publicar a release.
+
+## Comercial
+
+- [x] Acesso Developer recuperado no projeto Supabase `oembaepwgmpvonoxstdl`.
+- [ ] Migrações aplicadas e seis Edge Functions comerciais implantadas.
+- [ ] Credenciais de teste do Mercado Pago salvas somente nos Secrets do Supabase.
+- [ ] Compra mensal e anual, pagamento pendente/recusado, webhook, estorno e chargeback homologados.
+- [ ] SMTP e confirmação de e-mail homologados.
+- [ ] `founder_limit=0`, `free_access_enabled=false`, `billing_enabled=true` e `MERCADO_PAGO_ENABLED=true` aplicados somente após a homologação.
+- [ ] Termos, privacidade, cancelamento/reembolso e obrigações fiscais revisados por profissional habilitado.
 
 ## Resultado automatizado de 22/07/2026
 
 - `npm run validate`: aprovado.
 - Testes web: 30 aprovados.
 - Testes Rust: 17 aprovados.
-- Navegação real: criação, edição, Delete, temas, Preferências, cor, Pix, DOCX e PDF aprovados.
+- Navegação real: criação, edição, Delete, temas, Preferências, cor, DOCX e PDF aprovados.
 - PDF renderizado: uma página, sem cortes, sobreposição ou caracteres ilegíveis.
 - O setup e o aplicativo instalado foram homologados. Permanecem pendentes apenas o repositório remoto, os artefatos assinados e o teste do atualizador publicado.
 
@@ -51,5 +60,5 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
 
 - Os nove testes solicitados ao criador foram aprovados.
 - Documentos antigos permaneceram disponíveis após a instalação.
-- Criação, captura ordenada, edição, temas, Preferências, exportação, doação, reabertura e backup foram aprovados no aplicativo instalado.
+- Criação, captura ordenada, edição, temas, Preferências, exportação, reabertura e backup foram aprovados no aplicativo instalado.
 - A candidata foi promovida para a versão estável `0.4.0`.

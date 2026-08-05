@@ -2,10 +2,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 import { createSecureSupabaseStorage } from './secureSupabaseStorage'
 
-export const SUPABASE_URL = 'https://dpqafpvhsdhxauybmmfg.supabase.co'
+export const SUPABASE_URL = 'https://oembaepwgmpvonoxstdl.supabase.co'
 export const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-  || 'sb_publishable_nsS6XmQPua4mcqbm3fR68Q_RsTprpOl'
+  || 'sb_publishable_yGmoGsd2aTQOosZBQc-WeA_VKlqa66R'
 
 let singleton: SupabaseClient | null = null
 

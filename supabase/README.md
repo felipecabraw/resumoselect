@@ -6,22 +6,22 @@ guarda apenas conta, trial, licença e dispositivos.
 
 ## Projeto remoto
 
-- nome: `Resume Select Pro`
-- região: São Paulo (`sa-east-1`)
-- referência: `dpqafpvhsdhxauybmmfg`
+- nome: `ResumeSelect`
+- organização: `felipecabraw@hotmail.com's Org`
+- região: Norte da Virgínia (`us-east-1`)
+- referência: `oembaepwgmpvonoxstdl`
 
 Este projeto é independente. Nunca use nestes comandos a referência do projeto
 Uiag/controle de contratos.
 
 ## Regras implementadas
 
-- cobrança e pagamentos desativados por padrão durante o lançamento;
-- licença vitalícia de fundador para os primeiros 50 cadastros elegíveis,
-  calculados pela ordem de criação da conta no servidor;
-- acesso gratuito de lançamento para os demais usuários enquanto a cobrança
-  estiver desativada;
-- trial único de sete dias, iniciado pelo relógio do servidor somente quando a
-  cobrança for ativada;
+- dois controles independentes para ativação segura da cobrança;
+- preservação das licenças vitalícias `founder` já concedidas, sem novas
+  concessões na abertura paga (`founder_limit = 0`);
+- trial único de sete dias, iniciado pelo relógio do servidor;
+- plano mensal de R$ 19,90/30 dias e anual de R$ 159,90/365 dias, este com até
+  12 parcelas solicitadas ao Checkout Pro;
 - até dois dispositivos ativos por conta;
 - licença offline assinada por no máximo sete dias;
 - emissão idempotente por `requestId`;
@@ -36,6 +36,9 @@ Uiag/controle de contratos.
 - `start-trial`
 - `activate-device`
 - `issue-license`
+- `create-checkout`
+- `checkout-status`
+- `mercado-pago-webhook`
 
 O schema `commercial` é exposto ao PostgREST de forma explícita, mas usuários
 anônimos não possuem `USAGE` nem `EXECUTE`. Usuários autenticados conseguem
@@ -62,7 +65,8 @@ Para publicar as funções usando o bundler remoto:
 
 ```sh
 npx supabase functions deploy start-trial activate-device issue-license \
-  --project-ref dpqafpvhsdhxauybmmfg \
+  create-checkout checkout-status mercado-pago-webhook \
+  --project-ref oembaepwgmpvonoxstdl \
   --use-api \
   --import-map supabase/functions/deno.json
 ```
@@ -92,13 +96,13 @@ projeto hospedado. Desative rastreamento de links no provedor, pois a
 confirmação utiliza somente `{{ .Token }}`.
 
 As credenciais SMTP são segredos de infraestrutura: configure-as apenas no
-painel do projeto `Resume Select Pro`. Nunca as coloque em `.env` do frontend,
+painel do projeto `ResumeSelect`. Nunca as coloque em `.env` do frontend,
 no GitHub público ou no executável.
 
-A fundação do Mercado Pago está implementada, mas permanece desativada. Ela
-não contém credenciais reais, não cria cobranças sem dois controles explícitos
-e não foi publicada. Os contratos das Edge Functions, a validação do webhook e
-a lista de ativação futura estão em
+A integração do Mercado Pago está implementada e permanece desativada até a
+implantação das credenciais e a conclusão dos testes de homologação. Ela não
+contém credenciais reais e não cria cobranças sem dois controles explícitos. Os
+contratos das Edge Functions, a validação do webhook e a lista de ativação estão em
 `docs/commercial-payment-contracts.md`.
 
 ## Controle da fase de lançamento
@@ -119,6 +123,7 @@ uma migração revisada. Nunca exponha esse `UPDATE` ao aplicativo:
 update commercial.launch_settings
 set billing_enabled = true,
     free_access_enabled = false,
+    founder_limit = 0,
     updated_at = clock_timestamp()
 where singleton;
 ```

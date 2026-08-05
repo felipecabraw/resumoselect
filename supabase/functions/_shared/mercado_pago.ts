@@ -1,6 +1,5 @@
 import {
   optionalBooleanEnv,
-  optionalIntegerEnv,
   requiredEnv,
 } from "./env.ts";
 
@@ -14,14 +13,31 @@ export interface MercadoPagoConfig {
   environment: "test" | "production";
   returnBaseUrl: string;
   notificationUrl: string;
-  amountCents: number;
-  accessDays: number;
 }
+
+export const COMMERCIAL_PLANS = {
+  monthly: {
+    productCode: "resumoselect_pro_30d",
+    amountCents: 1990,
+    accessDays: 30,
+    installments: 1,
+    title: "ResumoSelect Pro - 30 dias",
+  },
+  annual: {
+    productCode: "resumoselect_pro_365d",
+    amountCents: 15990,
+    accessDays: 365,
+    installments: 12,
+    title: "ResumoSelect Pro - 12 meses",
+  },
+} as const;
 
 export interface CheckoutOrder {
   order_id: string;
   external_reference: string;
   amount_cents: number;
+  product_code: string;
+  access_days: number;
   currency: "BRL";
   environment: "test" | "production";
   status: string;
@@ -60,18 +76,6 @@ export interface MercadoPagoWebhookConfig {
 
 export function mercadoPagoConfig(): MercadoPagoConfig {
   const enabled = optionalBooleanEnv("MERCADO_PAGO_ENABLED", false);
-  const amountCents = optionalIntegerEnv(
-    "MERCADO_PAGO_PRICE_CENTS",
-    1990,
-    100,
-    10000000,
-  );
-  const accessDays = optionalIntegerEnv(
-    "MERCADO_PAGO_ACCESS_DAYS",
-    30,
-    1,
-    366,
-  );
   if (!enabled) {
     return {
       enabled: false,
@@ -80,8 +84,6 @@ export function mercadoPagoConfig(): MercadoPagoConfig {
       environment: "test",
       returnBaseUrl: "",
       notificationUrl: "",
-      amountCents,
-      accessDays,
     };
   }
 
@@ -107,8 +109,6 @@ export function mercadoPagoConfig(): MercadoPagoConfig {
     environment,
     returnBaseUrl,
     notificationUrl,
-    amountCents,
-    accessDays,
   };
 }
 
@@ -132,15 +132,31 @@ export function buildPreferenceBody(
   payerEmail: string,
   config: MercadoPagoConfig,
 ): Record<string, unknown> {
+  const plan = Object.values(COMMERCIAL_PLANS).find(
+    (candidate) => candidate.productCode === order.product_code,
+  );
+  if (
+    !plan || plan.amountCents !== order.amount_cents ||
+    plan.accessDays !== order.access_days
+  ) {
+    throw new Error("invalid_commercial_plan");
+  }
   return {
     items: [{
-      id: "resumoselect_pro_30d",
-      title: `ResumoSelect Pro - ${config.accessDays} dias`,
+      id: plan.productCode,
+      title: plan.title,
       quantity: 1,
       currency_id: "BRL",
       unit_price: order.amount_cents / 100,
     }],
     payer: { email: payerEmail },
+    payment_methods: {
+      installments: plan.installments,
+      excluded_payment_types: [
+        { id: "bank_transfer" },
+        { id: "ticket" },
+      ],
+    },
     external_reference: order.external_reference,
     notification_url: config.notificationUrl,
     back_urls: {
@@ -152,7 +168,7 @@ export function buildPreferenceBody(
     statement_descriptor: "RESUMOSELECT",
     metadata: {
       order_id: order.order_id,
-      product_code: "resumoselect_pro_30d",
+      product_code: plan.productCode,
     },
   };
 }

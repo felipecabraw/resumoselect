@@ -6,6 +6,7 @@ import type {
 } from './desktop'
 import {
   CommercialAccessService,
+  createCommercialAccessController,
   type CommercialClient,
   type CommercialDesktopBridge,
 } from './commercialAccess'
@@ -94,6 +95,20 @@ function bridge(status: InstalledLicenseStatus = { status: 'missing' }) {
 }
 
 describe('commercial access service', () => {
+  it('grants local features without contacting Supabase in explicit development mode', async () => {
+    const service = createCommercialAccessController(true)
+
+    const access = await service.initialize()
+
+    expect(access).toMatchObject({
+      state: 'launch_free',
+      offline: true,
+      errorCode: 'supabase_disabled_for_local_development',
+    })
+    expect(access.capabilities.edit).toBe(true)
+    expect(access.capabilities.capture).toBe(true)
+  })
+
   it('provisions trial, device and signed license with one correlation UUID', async () => {
     const remote = client()
     const native = bridge()

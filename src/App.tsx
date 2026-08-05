@@ -5,7 +5,6 @@ import { CaptureOverlay } from './components/CaptureOverlay'
 import { AppMenu } from './components/AppMenu'
 import { CommercialAccess } from './components/CommercialAccess'
 import { DocumentEditor } from './components/DocumentEditor'
-import { DonationDialog } from './components/Donation'
 import { Inspector } from './components/Inspector'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
@@ -38,10 +37,12 @@ import {
 import { appendCapture, mergeSelectedTextBlocks, normalizeDocuments, undoLatestCapture } from './lib/documentModel'
 import {
   CommercialAccessError,
-  CommercialAccessService,
+  createCommercialAccessController,
+  type CommercialAccessController,
   INITIAL_COMMERCIAL_ACCESS,
 } from './lib/commercialAccess'
 import { capabilitiesFor } from './lib/entitlement'
+import { PaymentService, type PaymentPlan } from './lib/payments'
 import { buildFormattedHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
@@ -156,7 +157,6 @@ function App() {
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle')
   const [selectedItem, setSelectedItem] = useState<{ blockId: string; itemId?: string } | null>(null)
-  const [donationDialog, setDonationDialog] = useState<'manual' | 'afterExport' | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [isExporting, setIsExporting] = useState(false)
   const [isFinishOpen, setIsFinishOpen] = useState(false)
@@ -171,20 +171,22 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(INITIAL_COMMERCIAL_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isAccessBusy, setIsAccessBusy] = useState(false)
+  const [isCheckoutBusy, setIsCheckoutBusy] = useState(false)
+  const [pendingCheckoutId, setPendingCheckoutId] = useState<string | null>(null)
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
   const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
-  const donationShownRef = useRef(new Set<string>())
   const documentsRef = useRef<SummaryDocument[]>([])
   const savedSignaturesRef = useRef(new Map<string, string>())
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const closingRef = useRef(false)
   const selectionRequestRef = useRef(0)
   const shortcutsAutoStartRef = useRef(false)
-  const commercialServiceRef = useRef(new CommercialAccessService())
-  const commercialInitializationRef = useRef<ReturnType<CommercialAccessService['initialize']> | null>(null)
+  const commercialServiceRef = useRef<CommercialAccessController>(createCommercialAccessController())
+  const paymentServiceRef = useRef(new PaymentService())
+  const commercialInitializationRef = useRef<ReturnType<CommercialAccessController['initialize']> | null>(null)
   const capabilitiesRef = useRef(commercialAccess.capabilities)
 
   const enqueueSave = useCallback((task: () => Promise<void>) => {
@@ -1171,10 +1173,6 @@ function App() {
       setStatus(exportedFromMemory
         ? 'DOCX salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
         : 'DOCX salvo com sucesso')
-      if (!donationShownRef.current.has(activeDocument.id)) {
-        donationShownRef.current.add(activeDocument.id)
-        setDonationDialog('afterExport')
-      }
     } catch (error) {
       setStatus(`Falha ao exportar DOCX: ${errorMessage(error, 'erro desconhecido')}`)
     } finally {
@@ -1201,10 +1199,6 @@ function App() {
       setStatus(exportedFromMemory
         ? 'PDF salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
         : 'PDF salvo com sucesso')
-      if (!donationShownRef.current.has(activeDocument.id)) {
-        donationShownRef.current.add(activeDocument.id)
-        setDonationDialog('afterExport')
-      }
     } catch (error) {
       setStatus(`Falha ao exportar PDF: ${errorMessage(error, 'erro desconhecido')}`)
     } finally {
@@ -1345,6 +1339,51 @@ function App() {
     }
   }
 
+  const handlePurchase = async (plan: PaymentPlan) => {
+    if (!commercialAccess.userId || isCheckoutBusy) return
+    setIsCheckoutBusy(true)
+    setAccessMessage(null)
+    try {
+      const checkout = await paymentServiceRef.current.createCheckout(plan)
+      setPendingCheckoutId(checkout.orderId)
+      if (isTauri()) {
+        const { openUrl } = await import('@tauri-apps/plugin-opener')
+        await openUrl(checkout.checkoutUrl)
+      } else {
+        window.open(checkout.checkoutUrl, '_blank', 'noopener,noreferrer')
+      }
+      setAccessMessage('Checkout aberto no Mercado Pago. Depois do pagamento, volte aqui e confirme a compra.')
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível iniciar o pagamento.'))
+    } finally {
+      setIsCheckoutBusy(false)
+    }
+  }
+
+  const handleCheckPayment = async () => {
+    if (!pendingCheckoutId || isCheckoutBusy) return
+    setIsCheckoutBusy(true)
+    setAccessMessage(null)
+    try {
+      const order = await paymentServiceRef.current.status(pendingCheckoutId)
+      if (order.status === 'approved') {
+        const nextAccess = await commercialServiceRef.current.refresh()
+        setCommercialAccess(nextAccess)
+        setPendingCheckoutId(null)
+        setAccessMessage('Pagamento aprovado e licença atualizada neste computador.')
+      } else if (['rejected', 'cancelled', 'expired', 'failed'].includes(order.status)) {
+        setPendingCheckoutId(null)
+        setAccessMessage('O pagamento não foi concluído. Você pode iniciar uma nova tentativa.')
+      } else {
+        setAccessMessage('O Mercado Pago ainda está processando o pagamento. Tente novamente em alguns instantes.')
+      }
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível confirmar o pagamento.'))
+    } finally {
+      setIsCheckoutBusy(false)
+    }
+  }
+
   const menuGroups = [
     { label: 'Arquivo', actions: [
       { label: 'Novo documento', onSelect: () => setIsNewDocumentOpen(true), disabled: !commercialAccess.capabilities.create },
@@ -1401,7 +1440,6 @@ function App() {
         divider: true,
       },
       { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal') },
-      { label: 'Apoiar o projeto', onSelect: () => setDonationDialog('manual') },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
     ]},
   ]
@@ -1412,11 +1450,15 @@ function App() {
       <CommercialAccess
         access={commercialAccess}
         busy={isAccessBusy}
+        checkoutBusy={isCheckoutBusy}
+        hasPendingCheckout={Boolean(pendingCheckoutId)}
         message={accessMessage}
         open={isAccessOpen}
         onClose={() => setIsAccessOpen(false)}
         onOpen={() => setIsAccessOpen(true)}
         onRefresh={() => runAccessAction(() => commercialServiceRef.current.refresh())}
+        onPurchase={handlePurchase}
+        onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
         onSignUp={(email, password) => runAccessAction(() => commercialServiceRef.current.signUp(email, password))}
@@ -1499,7 +1541,6 @@ function App() {
         onOpenPreferences={() => setIsPreferencesOpen(true)}
         preferences={preferences}
         status={status}
-        onOpenDonation={() => setDonationDialog('manual')}
         onCheckUpdate={() => { void checkUpdates() }}
         onOpenUpdate={() => setIsUpdateDialogOpen(true)}
         updateStatus={updateStatus}
@@ -1536,7 +1577,6 @@ function App() {
       </div>
 
       {infoDialog && <InfoDialog kind={infoDialog} onClose={() => setInfoDialog(null)} />}
-      {donationDialog && <DonationDialog afterExport={donationDialog === 'afterExport'} onClose={() => setDonationDialog(null)} />}
       {deletedSnapshot && (
         <div className="undo-toast" role="status" aria-live="polite">
           <span>Conteúdo enviado para a lixeira.</span>
@@ -1624,9 +1664,9 @@ export default App
 
 function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
   const content = {
-    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\nOs primeiros 50 usuários recebem licença gratuita vitalícia\nCobrança desativada durante o período de lançamento\nContato: felipecabraw@gmail.com` },
+    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\n7 dias gratuitos para novas contas\nPlanos mensal e anual disponíveis no aplicativo\nContato: felipecabraw@gmail.com` },
     help: { title: 'Como usar', body: 'Crie um documento, abra um tópico com Alt + Q e capture textos ou imagens. Todo conteúdo seguinte ficará dentro do tópico e na ordem em que foi capturado.\n\nO salvamento é automático. As cópias de segurança ficam em Documentos\\ResumoSelect Backups. Use Arquivo para criar ou restaurar um backup manual.' },
-    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta. Os primeiros 50 usuários elegíveis, definidos pela ordem de criação das contas no servidor e excluída a conta do criador, recebem uma licença gratuita vitalícia de fundador. Enquanto a cobrança estiver desativada, os demais usuários também terão acesso gratuito aos recursos, sem que isso constitua uma licença vitalícia.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nA cobrança e os pagamentos estão desativados durante o período inicial. Uma futura ativação será comunicada previamente e não afetará as licenças vitalícias já concedidas aos fundadores. Os termos comerciais e a política de privacidade deverão passar por revisão jurídica antes da cobrança.\n\nContato: felipecabraw@gmail.com' },
+    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta. Novas contas elegíveis recebem 7 dias gratuitos. Depois desse período, o acesso de edição depende da compra de 30 dias por R$ 19,90 ou de 12 meses por R$ 159,90, com parcelamento do plano anual em até 12 vezes no cartão, conforme as opções exibidas pelo meio de pagamento. Nesta versão beta, a compra libera um período de acesso e não gera renovação automática. Licenças vitalícias já concedidas durante a fase inicial permanecem válidas.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nO pagamento é processado em ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena os dados completos do cartão. A ativação é confirmada pelo servidor após a notificação do pagamento.\n\nEstes termos comerciais e a política de privacidade devem passar por revisão jurídica antes da divulgação pública.\n\nContato: felipecabraw@gmail.com' },
   }[kind]
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)

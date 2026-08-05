@@ -2,12 +2,21 @@
 
 Aplicativo para Windows que captura textos e imagens, organiza o material em tópicos e exporta resumos para DOCX e PDF.
 
-O ResumoSelect Pro exige conta. Os primeiros 50 cadastros elegíveis recebem
-licença gratuita vitalícia de fundador. Enquanto a cobrança estiver
-desativada, os demais usuários também possuem acesso gratuito de lançamento.
-Quando a fase paga for ativada, contas posteriores ao limite terão um único
-período gratuito de sete dias e depois precisarão renovar o acesso Pro. A
-cobrança ainda não está habilitada nesta branch de preparação.
+A raiz web exibe a landing page comercial. Para abrir a interface do aplicativo
+no navegador durante o desenvolvimento, use `http://localhost:1420/?app=1`.
+Os CTAs usam a release pública enquanto os links de compra não estiverem
+configurados. Defina `VITE_LANDING_MONTHLY_PURCHASE_URL` e
+`VITE_LANDING_ANNUAL_PURCHASE_URL` com as páginas HTTPS de cada plano.
+`VITE_LANDING_PURCHASE_URL` permanece como fallback geral e
+`VITE_LANDING_DOWNLOAD_URL` pode sobrescrever o link do instalador. Essas
+variáveis são públicas e nunca devem conter segredos.
+
+O ResumoSelect Pro exige conta. Novas contas elegíveis recebem um único período
+gratuito de sete dias e depois podem comprar 30 dias por R$ 19,90 ou 12 meses
+por R$ 159,90. O plano anual permite até 12 parcelas no cartão, conforme as
+opções do meio de pagamento. Nesta versão beta as compras não têm renovação
+automática. A conta do criador mantém uma licença `owner` vitalícia e licenças
+vitalícias concedidas na fase inicial continuam válidas.
 
 Os documentos permanecem armazenados localmente no computador do usuário. O Supabase recebe somente os dados necessários de conta, acesso, dispositivos e licenças.
 
@@ -37,12 +46,6 @@ cargo audit --file src-tauri/Cargo.lock
 ```
 
 O audit bloqueia vulnerabilidades conhecidas. Avisos de manutenção sem correção disponível em dependências transitivas do Tauri são revisados separadamente e não devem mascarar vulnerabilidades reais.
-
-## Apoio voluntário
-
-A aplicação contém uma área discreta de doação e mostra um agradecimento depois de uma exportação concluída. A contribuição é sempre opcional e não altera nenhuma funcionalidade.
-
-Os dados usados para gerar o Pix copia-e-cola e o QR Code ficam em `src/config/donation.ts`.
 
 ## OCR local
 
@@ -104,6 +107,7 @@ reversa. O desenvolvimento com `npm run tauri dev` permanece depurável.
 > A assinatura Tauri protege as atualizações, mas não substitui Authenticode. Um certificado de assinatura de código Windows é recomendado para reduzir alertas do SmartScreen no primeiro download.
 
 Consulte também o [CHANGELOG.md](CHANGELOG.md), o [roteiro de testes](TESTING.md) e o [checklist de publicação](RELEASE_CHECKLIST.md).
+Para a abertura paga, siga o [roteiro de ativação da beta comercial](docs/production-activation.md).
 
 ## Licença
 

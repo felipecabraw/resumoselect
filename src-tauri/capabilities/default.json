@@ -8,6 +8,7 @@
     "core:webview:deny-internal-toggle-devtools",
     "core:window:allow-destroy",
     "dialog:default",
+    "opener:default",
     "process:allow-restart",
     "updater:default"
   ]

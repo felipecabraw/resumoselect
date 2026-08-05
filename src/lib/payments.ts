@@ -11,10 +11,12 @@ export type PaymentClient = {
   functions: {
     invoke: (
       name: 'create-checkout' | 'checkout-status',
-      options: { body: { requestId: string } },
+      options: { body: { requestId: string; plan?: PaymentPlan } },
     ) => Promise<{ data: unknown; error: ServiceError | null }>
   }
 }
+
+export type PaymentPlan = 'monthly' | 'annual'
 
 export type CheckoutCreated = {
   orderId: string
@@ -34,6 +36,19 @@ export type CheckoutStatus =
   | 'charged_back'
   | 'expired'
   | 'failed'
+
+const CHECKOUT_STATUSES = new Set<CheckoutStatus>([
+  'created',
+  'preference_created',
+  'pending',
+  'approved',
+  'rejected',
+  'cancelled',
+  'refunded',
+  'charged_back',
+  'expired',
+  'failed',
+])
 
 export type CheckoutSnapshot = {
   orderId: string
@@ -67,7 +82,12 @@ function providerCheckoutUrl(value: unknown): string {
   if (typeof value !== 'string') {
     throw new PaymentServiceError('invalid_checkout_url', 'Link de pagamento inválido.')
   }
-  const url = new URL(value)
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new PaymentServiceError('invalid_checkout_url', 'Link de pagamento inválido.')
+  }
   const host = url.hostname.toLowerCase()
   const trusted = host === 'mercadopago.com'
     || host.endsWith('.mercadopago.com')
@@ -93,10 +113,10 @@ export class PaymentService {
     this.client = client
   }
 
-  async createCheckout(requestId = uuid()): Promise<CheckoutCreated> {
+  async createCheckout(plan: PaymentPlan, requestId = uuid()): Promise<CheckoutCreated> {
     const { data, error } = await this.client.functions.invoke(
       'create-checkout',
-      { body: { requestId } },
+      { body: { requestId, plan } },
     )
     if (error) throw serviceError(error, 'checkout_creation_failed')
     const response = object(data)
@@ -125,6 +145,7 @@ export class PaymentService {
     if (
       typeof order.id !== 'string'
       || typeof order.status !== 'string'
+      || !CHECKOUT_STATUSES.has(order.status as CheckoutStatus)
       || typeof order.product_code !== 'string'
       || typeof order.expected_amount_cents !== 'number'
       || order.currency !== 'BRL'

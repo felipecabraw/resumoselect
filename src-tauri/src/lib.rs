@@ -2070,6 +2070,7 @@ fn restore_document_history(
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

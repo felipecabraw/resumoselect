@@ -8,6 +8,7 @@ import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseCheckoutInput } from "../_shared/input.ts";
 import {
   type CheckoutOrder,
+  COMMERCIAL_PLANS,
   createPreference,
   mercadoPagoConfig,
 } from "../_shared/mercado_pago.ts";
@@ -24,6 +25,7 @@ Deno.serve(async (request) => {
     const user = await requireUser(request, requestClient);
     if (!user.email) throw new Error("email_confirmation_required");
     const input = parseCheckoutInput(await request.json());
+    const plan = COMMERCIAL_PLANS[input.plan];
     const admin = createAdminClient();
 
     const { data: orderData, error: orderError } = await admin
@@ -31,8 +33,9 @@ Deno.serve(async (request) => {
       .rpc("create_checkout_order", {
         p_user_id: user.id,
         p_order_id: input.requestId,
-        p_expected_amount_cents: config.amountCents,
-        p_access_days: config.accessDays,
+        p_product_code: plan.productCode,
+        p_expected_amount_cents: plan.amountCents,
+        p_access_days: plan.accessDays,
         p_environment: config.environment,
       });
     if (orderError) throw orderError;

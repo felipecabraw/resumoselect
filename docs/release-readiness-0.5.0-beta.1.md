@@ -1,6 +1,6 @@
 # Prontidão de release — 0.5.0-beta.1
 
-Data da revisão: 30/07/2026
+Data da revisão: 04/08/2026
 
 Alvo: Windows 10/11 x64
 
@@ -17,16 +17,13 @@ Uiag/controle de contratos não foi acessado nem alterado.
 
 ## Acesso comercial
 
-- A posição de cadastro é persistida no servidor, com índice único e
-  `pg_advisory_xact_lock`, portanto cadastros concorrentes não podem receber a
-  mesma posição nem exceder o limite de 50 fundadores.
+- A posição histórica de cadastro é persistida no servidor, com índice único e
+  `pg_advisory_xact_lock`.
 - A conta do criador é excluída da contagem e permanece `owner`.
 - A licença `founder` é permanente e não é convertida quando a cobrança liga.
 - Exclusão de conta não reabre uma posição histórica.
-- Usuários posteriores recebem `launch_free` enquanto a cobrança está
-  desligada.
-- Depois da ativação comercial, usuários posteriores iniciam um único trial de
-  sete dias, medido pelo servidor.
+- A abertura paga define `founder_limit = 0`, preserva licenças já concedidas e
+  inicia um único trial de sete dias para novas contas elegíveis.
 - Limite de dois dispositivos, licença offline assinada por até sete dias,
   proteção contra relógio local retrocedido e recuperação de sessão segura
   permanecem ativos.
@@ -37,7 +34,8 @@ A fundação de Checkout Pro está pronta, porém desligada:
 
 - dois controles independentes (`billing_enabled=false` e
   `MERCADO_PAGO_ENABLED=false`);
-- preferência criada somente no servidor, no valor padrão de R$ 19,90/30 dias;
+- preferências criadas somente no servidor para R$ 19,90/30 dias ou
+  R$ 159,90/365 dias, com até 12 parcelas solicitadas no anual;
 - checkout hospedado pelo Mercado Pago, sem coleta direta de cartão;
 - assinatura `x-signature` HMAC-SHA256 verificada;
 - ID do corpo comparado ao ID da URL;
@@ -56,10 +54,11 @@ Pré-requisitos externos restantes:
 2. criar a aplicação de Checkout Pro e obter credenciais de teste;
 3. registrar domínio HTTPS e publicar páginas de retorno;
 4. configurar e simular o webhook no painel do Mercado Pago;
-5. guardar token e segredo apenas nos Secrets do projeto Resume Select Pro;
+5. guardar token e segredo apenas nos Secrets do projeto ResumeSelect;
 6. validar compra, recusa, pendência, estorno e chargeback em teste;
 7. revisar termos, cancelamento, privacidade e obrigações fiscais;
-8. somente então criar migração separada para ligar a cobrança.
+8. somente então ligar cobrança, desligar acesso promocional e zerar novas
+   concessões de fundador.
 
 ## DevTools
 
@@ -94,8 +93,8 @@ Auditoria do GitHub:
 
 - secrets `TAURI_SIGNING_PRIVATE_KEY` e
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` existem;
-- o workflow de `v0.4.0` concluiu e produziu setup, `.sig` e `latest.json` em
-  rascunho;
+- ainda não existe release publicada no repositório público; por isso o
+  endpoint `/releases/latest/download/latest.json` responde 404;
 - o código permanece no repositório privado `felipecabraw/resumoselect`;
 - o repositório público `felipecabraw/resumoselect-releases` foi criado
   exclusivamente para instaladores e metadados;
@@ -119,9 +118,6 @@ limpa.
   `service_role`, com `search_path` fixo.
 - Chaves administrativas, Ed25519 e Mercado Pago não entram no frontend.
 - Diagnóstico local não inclui conteúdo dos documentos nem caminho pessoal.
-- O Pix de doação e seu QR Code são, por natureza, dados destinados a exibição
-  pública e devem ser revisados pelo criador antes de abrir o repositório.
-
 ## Validação executada
 
 - ESLint: passou.
@@ -130,9 +126,11 @@ limpa.
 - Rustfmt: passou.
 - Rust tests: 39 passaram.
 - Clippy com `-D warnings`: passou.
-- Build Tauri release otimizado, com configuração sem DevTools: passou.
+- Build Tauri release otimizado: a tentativa local recompilou o binário, mas
+  excedeu a janela de 10 minutos antes de regenerar o NSIS; o workflow de
+  release deve concluir e produzir o artefato novo.
 - Deno check: passou.
-- Deno tests do licenciamento/pagamento: 15 passaram.
+- Deno tests do licenciamento/pagamento: 16 passaram.
 - pgTAP/Supabase em banco efêmero limpo no GitHub Actions: 99 passaram.
 - Parser PostgreSQL em todas as migrações: passou.
 - `npm audit`: zero vulnerabilidades após atualização das dependências.
@@ -143,9 +141,12 @@ limpa.
 
 Validação ainda pendente:
 
-- O pgTAP foi concluído no CI. O Docker Desktop desta máquina continua sem
-  engine porque o WSL não está instalado, mas isso não bloqueia mais a
-  validação reproduzível e nenhum projeto Supabase remoto foi usado como atalho.
+- O Docker Desktop desta máquina não iniciou; por isso o pgTAP local precisa ser
+  repetido no CI ou depois que o engine estiver funcional.
+- O acesso Developer ao projeto `oembaepwgmpvonoxstdl` foi recuperado e aceito
+  por `felipecabraw@gmail.com`. O CLI já consulta migrações, Functions e banco.
+- A migração `20260804185147` e as três Functions de pagamento ainda não foram
+  implantadas; isso deve ocorrer somente na etapa de homologação controlada.
 - setup NSIS novo e atualização real entre versões. O build sem bundle passou,
   mas o artefato assinado novo deve nascer no GitHub Actions depois da decisão
   sobre o canal público.

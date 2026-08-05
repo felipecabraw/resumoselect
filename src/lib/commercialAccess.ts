@@ -91,6 +91,16 @@ export type CommercialAuthResult = {
   confirmationEmail: string | null
 }
 
+export type CommercialAccessController = {
+  initialize: () => Promise<CommercialAccessSnapshot>
+  refresh: () => Promise<CommercialAccessSnapshot>
+  signUp: (email: string, password: string) => Promise<CommercialAuthResult>
+  verifyEmail: (email: string, token: string) => Promise<CommercialAuthResult>
+  resendConfirmation: (email: string) => Promise<void>
+  signIn: (email: string, password: string) => Promise<CommercialAuthResult>
+  signOut: () => Promise<CommercialAccessSnapshot>
+}
+
 export class CommercialAccessError extends Error {
   readonly code: string
 
@@ -116,6 +126,61 @@ function snapshot(
 }
 
 export const INITIAL_COMMERCIAL_ACCESS = snapshot('loading')
+
+const LOCAL_OFFLINE_ERROR_CODE = 'supabase_disabled_for_local_development'
+
+function localOfflineAccess(): CommercialAccessSnapshot {
+  return snapshot('launch_free', {
+    offline: true,
+    errorCode: LOCAL_OFFLINE_ERROR_CODE,
+  })
+}
+
+class LocalOfflineCommercialAccessService implements CommercialAccessController {
+  async initialize(): Promise<CommercialAccessSnapshot> {
+    return localOfflineAccess()
+  }
+
+  async refresh(): Promise<CommercialAccessSnapshot> {
+    return localOfflineAccess()
+  }
+
+  async signUp(): Promise<CommercialAuthResult> {
+    throw this.unavailable()
+  }
+
+  async verifyEmail(): Promise<CommercialAuthResult> {
+    throw this.unavailable()
+  }
+
+  async resendConfirmation(): Promise<void> {
+    throw this.unavailable()
+  }
+
+  async signIn(): Promise<CommercialAuthResult> {
+    throw this.unavailable()
+  }
+
+  async signOut(): Promise<CommercialAccessSnapshot> {
+    return localOfflineAccess()
+  }
+
+  private unavailable(): CommercialAccessError {
+    return new CommercialAccessError(
+      LOCAL_OFFLINE_ERROR_CODE,
+      'O Supabase est\u00e1 desativado temporariamente neste ambiente local.',
+    )
+  }
+}
+
+export function createCommercialAccessController(
+  localOfflineMode = import.meta.env.DEV
+    && import.meta.env.VITE_SUPABASE_DISABLED?.trim().toLowerCase() === 'true',
+): CommercialAccessController {
+  return localOfflineMode
+    ? new LocalOfflineCommercialAccessService()
+    : new CommercialAccessService()
+}
 
 function accessState(value: unknown): EntitlementState | null {
   switch (value) {

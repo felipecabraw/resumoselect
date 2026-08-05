@@ -30,6 +30,49 @@ afterEach(() => {
 })
 
 describe('CommercialAccess email confirmation', () => {
+  it('shows local mode without exposing unavailable account forms', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{
+            ...access,
+            state: 'launch_free',
+            capabilities: capabilitiesFor('launch_free'),
+            offline: true,
+            errorCode: 'supabase_disabled_for_local_development',
+          }}
+          busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    expect(container.textContent).toContain('Modo local ativo')
+    expect(container.textContent).toContain('Continuar no aplicativo')
+    expect(container.querySelector('input[type="email"]')).toBeNull()
+    expect(container.querySelector('input[type="password"]')).toBeNull()
+  })
+
   it('shows the six-digit code field for an unconfirmed account', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
@@ -41,12 +84,16 @@ describe('CommercialAccess email confirmation', () => {
         <CommercialAccess
           access={access}
           busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
           confirmationEmail="user@example.com"
           message="Digite o código enviado ao seu e-mail."
           onCancelConfirmation={vi.fn()}
           onClose={vi.fn()}
           onOpen={vi.fn()}
           onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
           onResendConfirmation={vi.fn()}
           onSignIn={vi.fn()}
           onSignOut={vi.fn()}
@@ -64,7 +111,7 @@ describe('CommercialAccess email confirmation', () => {
     expect(container.textContent).toContain('Enviamos um código de 6 dígitos para user@example.com')
   })
 
-  it('announces the founder promotion without presenting payment', () => {
+  it('announces the seven-day trial and presents both commercial plans', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
     const root = createRoot(container)
@@ -81,12 +128,16 @@ describe('CommercialAccess email confirmation', () => {
             errorCode: null,
           }}
           busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
           confirmationEmail={null}
           message={null}
           onCancelConfirmation={vi.fn()}
           onClose={vi.fn()}
           onOpen={vi.fn()}
           onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
           onResendConfirmation={vi.fn()}
           onSignIn={vi.fn()}
           onSignOut={vi.fn()}
@@ -98,9 +149,9 @@ describe('CommercialAccess email confirmation', () => {
     })
 
     expect(container.textContent).toContain('Acesso gratuito de lançamento')
-    expect(container.textContent).toContain('primeiros 50 cadastros recebem acesso vitalício')
-    expect(container.textContent).toContain('cobrança permanece desativada')
-    expect(container.textContent).not.toContain('Assinar')
-    expect(container.textContent).not.toContain('R$')
+    expect(container.textContent).toContain('teste todos os recursos grátis por 7 dias')
+    expect(container.textContent).toContain('escolha um plano para continuar')
+    expect(container.textContent).toContain('R$ 19,90')
+    expect(container.textContent).toContain('R$ 159,90')
   })
 })

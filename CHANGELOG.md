@@ -4,6 +4,10 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ## [Não publicado]
 
+### Removido
+
+- Área de apoio voluntário, convite após exportação e pagamento por Pix. A experiência comercial passa a usar somente o período gratuito de sete dias e os planos Pro.
+
 ### Corrigido
 
 - A confirmação de novos cadastros passa a usar um código de seis dígitos dentro do aplicativo, sem redirecionamento para `localhost`.
@@ -29,6 +33,13 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
   depuração dos builds de desenvolvimento.
 - Checkout e webhook mantêm credenciais somente no servidor e nunca coletam
   dados de cartão no aplicativo.
+
+## [0.5.0-beta.2] - 2026-08-05
+
+### Alterado
+
+- Primeira versão beta comercial com planos mensal e anual, Checkout Pro do Mercado Pago em ambiente de produção e distribuição assinada para Windows.
+- Atualizações futuras passam a ser verificadas pelo aplicativo instalado por meio do feed público de releases.
 
 ## [0.5.0-beta.1] - 2026-07-26
 

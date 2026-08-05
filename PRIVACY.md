@@ -1,6 +1,6 @@
 # Política de Privacidade provisória
 
-Última atualização: 26 de julho de 2026.
+Última atualização: 4 de agosto de 2026.
 
 O ResumoSelect Pro exige uma conta. O serviço remoto processa e armazena e-mail,
 identificador da conta, início e término do trial, estado de acesso,
@@ -20,11 +20,14 @@ Backups automáticos podem conter textos e imagens confidenciais. Eles ficam em
 da proteção da conta e das permissões do Windows.
 
 O aplicativo acessa a internet para autenticação, validação de acesso, emissão
-de licença e consulta de atualizações. Pagamentos ainda não são processados
-nesta versão de preparação.
+de licença, pagamento e consulta de atualizações. O checkout é hospedado pelo
+Mercado Pago; o ResumoSelect não recebe nem armazena número completo do cartão
+ou CVV. O servidor mantém somente dados comerciais mínimos do pedido, estado,
+valor, moeda, identificadores do provedor e registros de auditoria necessários
+para conceder ou retirar o período de acesso.
 
 Solicitações relacionadas à conta e à privacidade podem ser enviadas para
 felipecabraw@gmail.com.
 
-Este texto é provisório e deverá passar por revisão jurídica antes do
-lançamento comercial.
+Este texto é provisório e deverá passar por revisão jurídica antes da
+divulgação pública paga.

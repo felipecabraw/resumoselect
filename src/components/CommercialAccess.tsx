@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import type { CommercialAccessSnapshot } from '../lib/commercialAccess'
+import type { PaymentPlan } from '../lib/payments'
 
 type Props = {
   access: CommercialAccessSnapshot
   open: boolean
   busy: boolean
+  checkoutBusy: boolean
+  hasPendingCheckout: boolean
   message: string | null
   onClose: () => void
   onOpen: () => void
   onRefresh: () => Promise<void>
+  onPurchase: (plan: PaymentPlan) => Promise<void>
+  onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
   onSignUp: (email: string, password: string) => Promise<void>
   confirmationEmail: string | null
@@ -35,10 +40,14 @@ export function CommercialAccess({
   access,
   open,
   busy,
+  checkoutBusy,
+  hasPendingCheckout,
   message,
   onClose,
   onOpen,
   onRefresh,
+  onPurchase,
+  onCheckPayment,
   onSignIn,
   onSignUp,
   confirmationEmail,
@@ -91,10 +100,14 @@ export function CommercialAccess({
   }
 
   const fullAccess = access.capabilities.edit
-  const detail = access.state === 'founder'
-    ? 'Você está entre os 50 primeiros usuários e recebeu acesso gratuito vitalício.'
+  const localOfflineMode = access.errorCode === 'supabase_disabled_for_local_development'
+  const lifetimeAccess = access.state === 'owner' || access.state === 'founder'
+  const detail = localOfflineMode
+    ? 'Modo local ativo. O Supabase est\u00e1 temporariamente desconectado e todos os recursos locais est\u00e3o liberados.'
+    : access.state === 'founder'
+    ? 'Sua licença vitalícia concedida durante a fase inicial permanece ativa.'
     : access.state === 'launch_free'
-      ? 'A cobrança está desativada. Todos os recursos estão liberados neste período.'
+      ? 'Seu acesso promocional continua ativo nesta conta.'
       : access.state === 'trialing' && access.expiresAt
     ? `Gratuito até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
     : access.state === 'expired'
@@ -103,7 +116,7 @@ export function CommercialAccess({
         ? 'Licença offline verificada neste computador.'
         : fullAccess
           ? 'Criação, captura e edição liberadas.'
-          : 'Crie sua conta. Os primeiros 50 usuários recebem uma licença gratuita vitalícia.'
+          : 'Crie sua conta e teste todos os recursos grátis por 7 dias.'
 
   return (
     <>
@@ -120,7 +133,7 @@ export function CommercialAccess({
             </button>
           )}
           <button className="access-button" onClick={onOpen}>
-            {access.userId ? 'Minha conta' : 'Entrar'}
+            {localOfflineMode ? 'Modo local' : access.userId ? 'Minha conta' : 'Entrar'}
           </button>
         </div>
       </section>
@@ -144,12 +157,56 @@ export function CommercialAccess({
             </div>
 
             <p className="dialog-copy">{detail}</p>
-            <p className="access-privacy">
-              Promoção de lançamento: os primeiros 50 cadastros recebem acesso vitalício.
-              A cobrança permanece desativada para os demais usuários neste período.
-            </p>
+            {!localOfflineMode && (
+              <p className="access-privacy">
+                Crie sua conta, teste todos os recursos grátis por 7 dias e escolha um plano para continuar.
+              </p>
+            )}
 
-            {confirmationEmail ? (
+            {access.userId && !localOfflineMode && !lifetimeAccess && (
+              <section className="access-plan-section" aria-labelledby="access-plan-title">
+                <div className="access-plan-heading">
+                  <span>Planos</span>
+                  <strong id="access-plan-title">Continue com o ResumoSelect Pro</strong>
+                </div>
+                <div className="access-plan-grid">
+                  <article>
+                    <span>Mensal</span>
+                    <strong><small>R$</small> 19,90</strong>
+                    <small>30 dias de acesso</small>
+                    <button disabled={checkoutBusy} onClick={() => { void onPurchase('monthly') }} type="button">
+                      Comprar 30 dias
+                    </button>
+                  </article>
+                  <article className="is-featured">
+                    <span>Melhor valor</span>
+                    <strong><small>R$</small> 159,90</strong>
+                    <small>12 meses, em até 12x no cartão</small>
+                    <button disabled={checkoutBusy} onClick={() => { void onPurchase('annual') }} type="button">
+                      Comprar plano anual
+                    </button>
+                  </article>
+                </div>
+                {hasPendingCheckout && (
+                  <button
+                    className="secondary-button access-check-payment"
+                    disabled={checkoutBusy}
+                    onClick={() => { void onCheckPayment() }}
+                    type="button"
+                  >
+                    {checkoutBusy ? 'Verificando pagamento…' : 'Confirmar pagamento'}
+                  </button>
+                )}
+              </section>
+            )}
+
+            {localOfflineMode ? (
+              <div className="access-account-actions">
+                <button className="confirm-button" onClick={onClose} type="button">
+                  Continuar no aplicativo
+                </button>
+              </div>
+            ) : confirmationEmail ? (
               <form
                 className="access-form"
                 onSubmit={(event) => {

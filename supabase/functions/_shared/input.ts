@@ -48,7 +48,9 @@ export function parseLicenseInput(
   return { deviceHash, requestId };
 }
 
-export function parseCheckoutInput(value: unknown): { requestId: string } {
+export type CommercialPlan = "monthly" | "annual";
+
+function requestIdFrom(value: unknown): string {
   if (!value || typeof value !== "object") throw new Error("invalid_body");
   const raw = (value as Record<string, unknown>).requestId;
   const requestId = typeof raw === "string" ? raw.toLowerCase() : "";
@@ -58,5 +60,22 @@ export function parseCheckoutInput(value: unknown): { requestId: string } {
   ) {
     throw new Error("invalid_request_id");
   }
-  return { requestId };
+  return requestId;
+}
+
+export function parseCheckoutInput(
+  value: unknown,
+): { requestId: string; plan: CommercialPlan } {
+  if (!value || typeof value !== "object") throw new Error("invalid_body");
+  const body = value as Record<string, unknown>;
+  const requestId = requestIdFrom(value);
+  const plan = body.plan;
+  if (plan !== "monthly" && plan !== "annual") {
+    throw new Error("invalid_commercial_plan");
+  }
+  return { requestId, plan };
+}
+
+export function parseCheckoutStatusInput(value: unknown): { requestId: string } {
+  return { requestId: requestIdFrom(value) };
 }
