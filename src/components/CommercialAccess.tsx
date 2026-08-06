@@ -61,13 +61,27 @@ export function CommercialAccess({
   const [password, setPassword] = useState('')
   const [confirmationCode, setConfirmationCode] = useState('')
   const dialogRef = useRef<HTMLDivElement | null>(null)
+  const fullAccess = access.capabilities.edit
+  const localOfflineMode = access.errorCode === 'supabase_disabled_for_local_development'
+  const lifetimeAccess = access.state === 'owner' || access.state === 'founder'
+  const subscriptionRequired = Boolean(
+    access.userId
+      && access.state === 'expired'
+      && !localOfflineMode
+      && !lifetimeAccess,
+  )
+  const onOpenRef = useRef(onOpen)
+
+  useEffect(() => {
+    onOpenRef.current = onOpen
+  }, [onOpen])
 
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement as HTMLElement | null
     requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus())
     const handleKeyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
+      if (event.key === 'Escape' && !busy && !subscriptionRequired) {
         onClose()
         return
       }
@@ -91,7 +105,7 @@ export function CommercialAccess({
       window.removeEventListener('keydown', handleKeyboard)
       previousFocus?.focus()
     }
-  }, [busy, onClose, open])
+  }, [busy, onClose, open, subscriptionRequired])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -99,9 +113,6 @@ export function CommercialAccess({
     else await onSignUp(email, password)
   }
 
-  const fullAccess = access.capabilities.edit
-  const localOfflineMode = access.errorCode === 'supabase_disabled_for_local_development'
-  const lifetimeAccess = access.state === 'owner' || access.state === 'founder'
   const detail = localOfflineMode
     ? 'Modo local ativo. O Supabase est\u00e1 temporariamente desconectado e todos os recursos locais est\u00e3o liberados.'
     : access.state === 'founder'
@@ -117,6 +128,15 @@ export function CommercialAccess({
         : fullAccess
           ? 'Criação, captura e edição liberadas.'
           : 'Crie sua conta e teste todos os recursos grátis por 7 dias.'
+
+  useEffect(() => {
+    if (subscriptionRequired && !open) onOpenRef.current()
+  }, [open, subscriptionRequired])
+
+  const dialogTitle = subscriptionRequired ? 'Continue utilizando o ResumoSelect Pro' : labels[access.state]
+  const dialogCopy = subscriptionRequired
+    ? 'Seu período de acesso terminou. Escolha uma assinatura para continuar utilizando o ResumoSelect Pro e fazer parte deste projeto.'
+    : detail
 
   return (
     <>
@@ -139,10 +159,10 @@ export function CommercialAccess({
       </section>
 
       {open && (
-        <div className="dialog-layer" role="presentation" onMouseDown={onClose}>
+        <div className="dialog-layer" role="presentation" onMouseDown={subscriptionRequired ? undefined : onClose}>
           <div
             ref={dialogRef}
-            className="app-dialog access-dialog"
+            className={`app-dialog access-dialog${subscriptionRequired ? ' is-blocking' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="access-title"
@@ -151,23 +171,24 @@ export function CommercialAccess({
             <div className="dialog-header">
               <div>
                 <span className="dialog-kicker">ResumoSelect Pro</span>
-                <h2 id="access-title">{labels[access.state]}</h2>
+                <h2 id="access-title">{dialogTitle}</h2>
               </div>
-              <button className="icon-button" onClick={onClose} aria-label="Fechar">×</button>
+              {!subscriptionRequired && <button className="icon-button" onClick={onClose} aria-label="Fechar">×</button>}
             </div>
 
-            <p className="dialog-copy">{detail}</p>
-            {!localOfflineMode && (
-              <p className="access-privacy">
-                Crie sua conta, teste todos os recursos grátis por 7 dias e escolha um plano para continuar.
+            <p className={`dialog-copy${subscriptionRequired ? ' access-blocking-copy' : ''}`}>{dialogCopy}</p>
+            {!localOfflineMode && !access.userId && (
+              <p className="access-trial-copy">
+                Teste por 7 dias grátis. Crie sua conta para começar.
               </p>
             )}
 
-            {access.userId && !localOfflineMode && !lifetimeAccess && (
+            {subscriptionRequired && (
               <section className="access-plan-section" aria-labelledby="access-plan-title">
                 <div className="access-plan-heading">
-                  <span>Planos</span>
-                  <strong id="access-plan-title">Continue com o ResumoSelect Pro</strong>
+                  <span>Escolha uma assinatura</span>
+                  <strong id="access-plan-title">Selecione o melhor período para você</strong>
+                  <p>O pagamento será concluído no site, em ambiente externo seguro.</p>
                 </div>
                 <div className="access-plan-grid">
                   <article>

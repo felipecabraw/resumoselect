@@ -10,6 +10,9 @@ configurados. Defina `VITE_LANDING_MONTHLY_PURCHASE_URL` e
 `VITE_LANDING_PURCHASE_URL` permanece como fallback geral e
 `VITE_LANDING_DOWNLOAD_URL` pode sobrescrever o link do instalador. Essas
 variáveis são públicas e nunca devem conter segredos.
+Quando configuradas, as mesmas URLs são abertas pelos botões de assinatura
+do aplicativo após o fim do teste. Se estiverem ausentes, o aplicativo usa o
+checkout seguro do Supabase/Mercado Pago como fallback.
 
 O ResumoSelect Pro exige conta. Novas contas elegíveis recebem um único período
 gratuito de sete dias e depois podem comprar 30 dias por R$ 19,90 ou 12 meses

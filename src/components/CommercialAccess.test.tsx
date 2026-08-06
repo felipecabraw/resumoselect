@@ -111,7 +111,7 @@ describe('CommercialAccess email confirmation', () => {
     expect(container.textContent).toContain('Enviamos um código de 6 dígitos para user@example.com')
   })
 
-  it('announces the seven-day trial and presents both commercial plans', () => {
+  it('keeps commercial plans hidden while the account still has access', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
     const root = createRoot(container)
@@ -149,9 +149,51 @@ describe('CommercialAccess email confirmation', () => {
     })
 
     expect(container.textContent).toContain('Acesso gratuito de lançamento')
-    expect(container.textContent).toContain('teste todos os recursos grátis por 7 dias')
-    expect(container.textContent).toContain('escolha um plano para continuar')
+    expect(container.textContent).not.toContain('R$ 19,90')
+    expect(container.textContent).not.toContain('R$ 159,90')
+  })
+
+  it('shows the subscription modal after access expires', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{
+            ...access,
+            state: 'expired',
+            capabilities: capabilitiesFor('expired'),
+            userId: 'user-1',
+            errorCode: null,
+          }}
+          busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    expect(container.textContent).toContain('Continue utilizando o ResumoSelect Pro')
+    expect(container.textContent).toContain('Escolha uma assinatura')
     expect(container.textContent).toContain('R$ 19,90')
     expect(container.textContent).toContain('R$ 159,90')
+    expect(container.textContent).toContain('em até 12x no cartão')
   })
 })

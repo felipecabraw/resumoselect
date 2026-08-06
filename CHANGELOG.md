@@ -34,6 +34,15 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 - Checkout e webhook mantêm credenciais somente no servidor e nunca coletam
   dados de cartão no aplicativo.
 
+## [0.5.0-beta.3] - 2026-08-06
+
+### Alterado
+
+- O login do aplicativo passa a destacar somente o teste gratuito de sete dias; os preços não aparecem enquanto a conta ainda tem acesso.
+- Ao vencer o acesso, a aplicação bloqueia os recursos de edição e captura e abre o modal obrigatório de assinatura.
+- O modal vencido exibe os planos de R$ 19,90 por 30 dias e R$ 159,90 por 12 meses, com opção de até 12 parcelas no cartão.
+- Os botões de assinatura abrem os links comerciais da landing page; o checkout Mercado Pago continua como fallback quando os links do site não estão configurados.
+
 ## [0.5.0-beta.2] - 2026-08-05
 
 ### Alterado

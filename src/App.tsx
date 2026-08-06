@@ -118,6 +118,27 @@ function safeExportName(title: string, extension: 'docx' | 'pdf') {
   return `${safeTitle}.${extension}`
 }
 
+function configuredLandingPurchaseUrl(plan: PaymentPlan): string | null {
+  const configured = plan === 'monthly'
+    ? import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL
+    : import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL
+  const candidate = configured?.trim()
+    || import.meta.env.VITE_LANDING_PURCHASE_URL?.trim()
+    || (!isTauri() ? `${window.location.origin}/#preco` : null)
+  if (!candidate) return null
+
+  try {
+    const url = new URL(candidate)
+    const localHttp = import.meta.env.DEV
+      && url.protocol === 'http:'
+      && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
+    if (url.protocol !== 'https:' && !localHttp) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 const templateTopics: Record<Exclude<DocumentTemplate, 'blank'>, string[]> = {
   study: ['Conceitos principais', 'Exemplos e aplicações', 'Pontos para revisar'],
   meeting: ['Objetivo', 'Decisões', 'Próximos passos'],
@@ -1344,6 +1365,19 @@ function App() {
     setIsCheckoutBusy(true)
     setAccessMessage(null)
     try {
+      const landingUrl = configuredLandingPurchaseUrl(plan)
+      if (landingUrl) {
+        if (isTauri()) {
+          const { openUrl } = await import('@tauri-apps/plugin-opener')
+          await openUrl(landingUrl)
+        } else {
+          window.open(landingUrl, '_blank', 'noopener,noreferrer')
+        }
+        setPendingCheckoutId(null)
+        setAccessMessage('A página de assinatura foi aberta no site. Depois do pagamento, volte aqui e atualize o status da conta.')
+        return
+      }
+
       const checkout = await paymentServiceRef.current.createCheckout(plan)
       setPendingCheckoutId(checkout.orderId)
       if (isTauri()) {
@@ -1370,6 +1404,7 @@ function App() {
         const nextAccess = await commercialServiceRef.current.refresh()
         setCommercialAccess(nextAccess)
         setPendingCheckoutId(null)
+        setIsAccessOpen(false)
         setAccessMessage('Pagamento aprovado e licença atualizada neste computador.')
       } else if (['rejected', 'cancelled', 'expired', 'failed'].includes(order.status)) {
         setPendingCheckoutId(null)
