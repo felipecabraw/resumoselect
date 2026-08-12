@@ -1,7 +1,8 @@
-import { AlertTriangle, FileText, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Download, FileText, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import type { UpdateStatus } from '../lib/updater'
 import type { SummaryDocument } from '../types'
 
 type Props = {
@@ -12,9 +13,25 @@ type Props = {
   onRename: (id: string, title: string) => Promise<void> | void
   onSelect: (id: string) => void
   readOnly: boolean
+  onCheckUpdate: () => void
+  onOpenUpdate: () => void
+  updateStatus: UpdateStatus
+  updateVersion: string | null
 }
 
-export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onSelect, readOnly }: Props) {
+export function Sidebar({
+  documents,
+  activeId,
+  onCreate,
+  onDelete,
+  onRename,
+  onSelect,
+  readOnly,
+  onCheckUpdate,
+  onOpenUpdate,
+  updateStatus,
+  updateVersion,
+}: Props) {
   const [renameId, setRenameId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [draftTitle, setDraftTitle] = useState('')
@@ -42,6 +59,21 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
       return `${document.title} ${content}`.toLocaleLowerCase('pt-BR').includes(normalized)
     })
   }, [deferredQuery, documents])
+
+  const updateDetected = updateStatus === 'available'
+    || updateStatus === 'downloading'
+    || updateStatus === 'ready'
+  const updateLabel = updateStatus === 'checking'
+    ? 'Verificando atualizações…'
+    : updateStatus === 'available'
+      ? `Atualização ${updateVersion ?? ''} disponível`
+      : updateStatus === 'downloading'
+        ? 'Baixando atualização…'
+        : updateStatus === 'ready'
+          ? 'Reiniciar para atualizar'
+          : updateStatus === 'error'
+            ? 'Não foi possível verificar atualizações. Tentar novamente'
+            : 'Verificar atualizações'
 
   const closeDialog = () => {
     if (isBusy) return
@@ -263,7 +295,24 @@ export function Sidebar({ documents, activeId, onCreate, onDelete, onRename, onS
           ))
         )}
       </nav>
-      <footer className="creator-credit">Desenvolvido por <strong>@projetoddp</strong><small>v{__APP_VERSION__} · ResumoSelect Pro</small></footer>
+      <footer className="creator-credit">
+        <div className="creator-credit-line">
+          <span>Desenvolvido por <strong>@projetoddp</strong></span>
+          <button
+            aria-label={updateLabel}
+            className={`creator-update-control creator-update-control--${updateStatus}`}
+            disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+            onClick={updateDetected ? onOpenUpdate : onCheckUpdate}
+            title={updateLabel}
+            type="button"
+          >
+            <Download size={13} aria-hidden="true" />
+            <span className="sr-only">{updateLabel}</span>
+            {updateDetected && <span className="update-status-dot" aria-hidden="true" />}
+          </button>
+        </div>
+        <small>v{__APP_VERSION__} · ResumoSelect Pro</small>
+      </footer>
       </aside>
       {createPortal(renameDialog, document.body)}
       {createPortal(deleteDialog, document.body)}

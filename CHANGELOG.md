@@ -2,7 +2,13 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
-## [Não publicado]
+## [0.5.0-beta.4] - 2026-08-12
+
+### Alterado
+
+- O menu lateral passa a manter a navegação limpa, sem barras de rolagem visíveis.
+- O controle de atualização fica junto à identificação do desenvolvedor, e os avisos aparecem em uma área própria, separada do status do documento.
+- Os diálogos Sobre, Ajuda e Termos e privacidade foram reorganizados para uma apresentação mais clara e consistente com a fase beta final.
 
 ### Removido
 
@@ -12,8 +18,9 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 - A confirmação de novos cadastros passa a usar um código de seis dígitos dentro do aplicativo, sem redirecionamento para `localhost`.
 - Códigos expirados e limites de reenvio exibem mensagens claras em português.
-- O atualizador não interrompe mais o trabalho ao detectar uma versão: exibe
-  um indicador discreto e só baixa, instala ou reinicia após ação do usuário.
+- O atualizador não interrompe mais o trabalho ao detectar uma versão: salva as
+  alterações pendentes, cria um snapshot de recuperação, baixa e instala
+  automaticamente o artefato assinado e reinicia o aplicativo para concluir.
 - Dependências transitivas `postcss`, `nanoid` e `brace-expansion` foram
   atualizadas para corrigir vulnerabilidades conhecidas.
 

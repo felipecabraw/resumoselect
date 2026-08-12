@@ -46,15 +46,11 @@ describe('Inspector shortcuts', () => {
       root.render(
         <Inspector
           activeDocument={null}
-          onCheckUpdate={vi.fn()}
           onOpenPreferences={onOpenPreferences}
-          onOpenUpdate={vi.fn()}
           preferences={preferences}
           shortcuts={preferences.shortcuts}
           shortcutsEnabled
           status="Salvo"
-          updateStatus="idle"
-          updateVersion={null}
         />,
       )
     })
@@ -71,8 +67,7 @@ describe('Inspector shortcuts', () => {
     expect(onOpenPreferences).toHaveBeenCalledOnce()
   })
 
-  it('shows a non-intrusive accessible update badge only after detection', () => {
-    const onOpenUpdate = vi.fn()
+  it('keeps update controls out of the document inspector', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
     const root = createRoot(container)
@@ -82,23 +77,16 @@ describe('Inspector shortcuts', () => {
       root.render(
         <Inspector
           activeDocument={null}
-          onCheckUpdate={vi.fn()}
           onOpenPreferences={vi.fn()}
-          onOpenUpdate={onOpenUpdate}
           preferences={preferences}
           shortcuts={preferences.shortcuts}
           shortcutsEnabled
           status="Salvo"
-          updateStatus="available"
-          updateVersion="0.6.0"
         />,
       )
     })
 
-    const control = container.querySelector<HTMLButtonElement>('.update-control')
-    expect(control?.textContent).toContain('Atualização 0.6.0 disponível')
-    expect(control?.querySelector('.update-status-dot')).not.toBeNull()
-    act(() => control?.click())
-    expect(onOpenUpdate).toHaveBeenCalledOnce()
+    expect(container.querySelector('.update-control')).toBeNull()
+    expect(container.textContent).not.toContain('Verificar atualizações')
   })
 })

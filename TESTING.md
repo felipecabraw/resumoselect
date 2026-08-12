@@ -50,4 +50,4 @@ Esta versão ainda não deve ser publicada. Instale-a em uma conta Windows de te
 
 ## Atualização
 
-O teste completo do atualizador só será possível com uma release de homologação em rascunho ou repositório de testes. Antes da publicação pública, valide: atualização encontrada, recusa pelo usuário, download, assinatura, instalação passiva, reinício e falha de rede.
+O teste completo do atualizador só será possível com uma release de homologação em rascunho ou repositório de testes. Antes da publicação pública, valide: atualização encontrada, salvamento das alterações pendentes, snapshot de recuperação, download, assinatura, instalação passiva, reinício automático, fallback manual e falha de rede.

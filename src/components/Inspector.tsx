@@ -1,6 +1,5 @@
-import { CheckCircle2, CircleAlert, Command, Download, FileImage, FileText, ListOrdered, Settings2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Command, FileImage, FileText, ListOrdered, Settings2 } from 'lucide-react'
 
-import type { UpdateStatus } from '../lib/updater'
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
 
 type Props = {
@@ -10,10 +9,6 @@ type Props = {
   preferences: AppPreferences
   status: string
   onOpenPreferences: () => void
-  onCheckUpdate: () => void
-  onOpenUpdate: () => void
-  updateStatus: UpdateStatus
-  updateVersion: string | null
 }
 
 export function Inspector({
@@ -23,25 +18,7 @@ export function Inspector({
   preferences,
   status,
   onOpenPreferences,
-  onCheckUpdate,
-  onOpenUpdate,
-  updateStatus,
-  updateVersion,
 }: Props) {
-  const updateDetected = updateStatus === 'available'
-    || updateStatus === 'downloading'
-    || updateStatus === 'ready'
-  const updateLabel = updateStatus === 'checking'
-    ? 'Verificando atualizações…'
-    : updateStatus === 'available'
-      ? `Atualização ${updateVersion ?? ''} disponível`
-      : updateStatus === 'downloading'
-        ? 'Baixando atualização…'
-        : updateStatus === 'ready'
-          ? 'Atualização pronta para reiniciar'
-          : updateStatus === 'error'
-            ? 'Falha ao verificar. Tentar novamente'
-            : 'Verificar atualizações'
   return (
     <aside className="inspector">
       <section className="capture-panel">
@@ -90,18 +67,6 @@ export function Inspector({
         <button onClick={onOpenPreferences}>
           <Settings2 size={16} />
           Configurar atalhos
-        </button>
-        <button
-          aria-live="polite"
-          className={`update-control update-control--${updateStatus}`}
-          disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
-          onClick={updateDetected ? onOpenUpdate : onCheckUpdate}
-        >
-          <span className="update-control-icon">
-            <Download size={16} />
-            {updateDetected && <span className="update-status-dot" aria-hidden="true" />}
-          </span>
-          {updateLabel}
         </button>
       </section>
     </aside>

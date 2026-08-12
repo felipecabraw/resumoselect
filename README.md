@@ -98,7 +98,7 @@ npm run tauri:build:release
 6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.
 7. Baixe e teste o setup do rascunho em uma instalação limpa. Depois, publique manualmente a release sem marcá-la como prerelease.
 
-Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, baixam o NSIS, validam a assinatura Tauri, instalam em modo passivo e reiniciam somente após a confirmação do usuário.
+Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, baixam o NSIS, validam a assinatura Tauri, instalam em modo passivo e reiniciam automaticamente. Antes da instalação, o aplicativo salva as alterações pendentes e cria um snapshot de recuperação; se o processo falhar, ele permanece aberto para uma nova tentativa manual.
 
 Builds oficiais usam `src-tauri/tauri.release.conf.json`, que desabilita
 explicitamente DevTools. O recurso Cargo `devtools` também não é compilado no

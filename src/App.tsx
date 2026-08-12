@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle2, CircleAlert } from 'lucide-react'
 import { v7 as uuid } from 'uuid'
 
 import { CaptureOverlay } from './components/CaptureOverlay'
@@ -101,6 +102,11 @@ type DocumentTemplate = 'blank' | 'study' | 'meeting' | 'legal'
 type DeletedOperation =
   | { documentId: string; kind: 'block'; block: CaptureBlock; index: number }
   | { documentId: string; kind: 'item'; blockId: string; item: TopicContentItem; index: number }
+type UpdateNotice = {
+  tone: 'success' | 'info' | 'error'
+  title: string
+  message: string
+}
 
 function errorMessage(error: unknown, fallback: string) {
   if (typeof error === 'string' && error.trim()) return error
@@ -173,10 +179,10 @@ function App() {
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false)
   const [infoDialog, setInfoDialog] = useState<'about' | 'help' | 'legal' | null>(null)
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false)
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle')
+  const [updateNotice, setUpdateNotice] = useState<UpdateNotice | null>(null)
   const [selectedItem, setSelectedItem] = useState<{ blockId: string; itemId?: string } | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [isExporting, setIsExporting] = useState(false)
@@ -233,6 +239,62 @@ function App() {
     if (!pending.length) return
     await persistDocumentsQueued(pending)
   }, [persistDocumentsQueued])
+
+  const installUpdate = useCallback(async (update: AvailableUpdate, automatic: boolean) => {
+    setIsInstallingUpdate(true)
+    setUpdateStatus('downloading')
+    setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
+    if (automatic) {
+      setIsUpdateDialogOpen(false)
+      setUpdateNotice({
+        tone: 'info',
+        title: 'Atualizando o ResumoSelect',
+        message: `A versão ${update.version} será baixada e instalada automaticamente.`,
+      })
+    }
+
+    try {
+      await prepareForUpdate({
+        hasDocuments: documentsRef.current.length > 0,
+        flush: flushPendingDocuments,
+        backup: () => runRecoverySnapshotBackup(documentsRef.current),
+      })
+      await update.install((progress) => {
+        setUpdateProgress(progress)
+        if (progress.phase === 'finished') setUpdateStatus('ready')
+      })
+      setUpdateStatus('ready')
+      setIsInstallingUpdate(false)
+
+      if (!automatic) return
+
+      setUpdateNotice({
+        tone: 'success',
+        title: 'Atualização instalada',
+        message: 'O aplicativo será reiniciado agora para concluir a atualização.',
+      })
+      try {
+        await update.restart()
+      } catch {
+        setUpdateNotice({
+          tone: 'error',
+          title: 'Atualização pronta para reiniciar',
+          message: 'O download foi concluído. Reinicie o aplicativo para finalizar.',
+        })
+        setIsUpdateDialogOpen(true)
+      }
+    } catch {
+      setIsInstallingUpdate(false)
+      setUpdateStatus('error')
+      setUpdateProgress(null)
+      setUpdateNotice({
+        tone: 'error',
+        title: 'Atualização não concluída',
+        message: 'O aplicativo permanece aberto. Tente novamente pelo botão de atualização.',
+      })
+      setIsUpdateDialogOpen(true)
+    }
+  }, [flushPendingDocuments])
 
   const activeDocument = useMemo(
     () => documents.find((document) => document.id === activeId) ?? null,
@@ -376,21 +438,41 @@ function App() {
   ])
 
   const checkUpdates = useCallback(async (silent = false) => {
-    setIsCheckingUpdate(true)
+    if (!silent) setUpdateNotice(null)
     setUpdateStatus('checking')
     try {
       const update = await checkForAppUpdate()
       setAvailableUpdate(update)
-      setUpdateStatus(update ? 'available' : 'idle')
-      if (update && !silent) setIsUpdateDialogOpen(true)
-      if (!update && !silent) setStatus('Você já está usando a versão mais recente')
+      if (!update) {
+        setUpdateStatus('idle')
+      }
+      if (update) {
+        setUpdateStatus('available')
+        await installUpdate(update, true)
+      } else if (!silent) {
+        setUpdateNotice({
+          tone: 'success',
+          title: 'Aplicativo atualizado',
+          message: 'Você já está usando a versão mais recente.',
+        })
+      }
     } catch {
       setUpdateStatus('error')
-      if (!silent) setStatus('Não foi possível verificar atualizações')
-    } finally {
-      setIsCheckingUpdate(false)
+      if (!silent) {
+        setUpdateNotice({
+          tone: 'error',
+          title: 'Não foi possível verificar',
+          message: 'Confira sua conexão e tente novamente.',
+        })
+      }
     }
-  }, [])
+  }, [installUpdate])
+
+  useEffect(() => {
+    if (!updateNotice) return
+    const timer = window.setTimeout(() => setUpdateNotice(null), 5600)
+    return () => window.clearTimeout(timer)
+  }, [updateNotice])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void checkUpdates(true) }, 2500)
@@ -1459,22 +1541,7 @@ function App() {
     { label: 'Ajuda', actions: [
       { label: 'Como usar', onSelect: () => setInfoDialog('help') },
       { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
-      {
-        label: updateStatus === 'available'
-          ? 'Atualização disponível'
-          : updateStatus === 'ready'
-            ? 'Reiniciar para atualizar'
-            : isCheckingUpdate
-              ? 'Verificando…'
-              : 'Verificar atualizações',
-        onSelect: () => {
-          if (availableUpdate) setIsUpdateDialogOpen(true)
-          else void checkUpdates()
-        },
-        disabled: isCheckingUpdate || updateStatus === 'downloading',
-        divider: true,
-      },
-      { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal') },
+      { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal'), divider: true },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
     ]},
   ]
@@ -1525,6 +1592,10 @@ function App() {
         onRename={handleRenameDocument}
         onSelect={handleSelectDocument}
         readOnly={!commercialAccess.capabilities.edit}
+        onCheckUpdate={() => { void checkUpdates() }}
+        onOpenUpdate={() => setIsUpdateDialogOpen(true)}
+        updateStatus={updateStatus}
+        updateVersion={availableUpdate?.version ?? null}
       />
 
       <div className="main-shell">
@@ -1576,10 +1647,6 @@ function App() {
         onOpenPreferences={() => setIsPreferencesOpen(true)}
         preferences={preferences}
         status={status}
-        onCheckUpdate={() => { void checkUpdates() }}
-        onOpenUpdate={() => setIsUpdateDialogOpen(true)}
-        updateStatus={updateStatus}
-        updateVersion={availableUpdate?.version ?? null}
       />
 
       {isPreferencesOpen && (
@@ -1611,6 +1678,7 @@ function App() {
       )}
       </div>
 
+      {updateNotice && <UpdateNotice notice={updateNotice} onClose={() => setUpdateNotice(null)} />}
       {infoDialog && <InfoDialog kind={infoDialog} onClose={() => setInfoDialog(null)} />}
       {deletedSnapshot && (
         <div className="undo-toast" role="status" aria-live="polite">
@@ -1656,37 +1724,18 @@ function App() {
           installing={isInstallingUpdate}
           ready={updateStatus === 'ready'}
           onClose={() => { if (!isInstallingUpdate) setIsUpdateDialogOpen(false) }}
-          onInstall={async () => {
-            setIsInstallingUpdate(true)
-            setUpdateStatus('downloading')
-            setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
-            try {
-              const backup = await prepareForUpdate({
-                hasDocuments: documentsRef.current.length > 0,
-                flush: flushPendingDocuments,
-                backup: () => runRecoverySnapshotBackup(documentsRef.current),
-              })
-              if (backup) setStatus(`Backup de segurança criado antes da atualização: ${backup.fileName}`)
-              await availableUpdate.install((progress) => {
-                setUpdateProgress(progress)
-                if (progress.phase === 'finished') setUpdateStatus('ready')
-              })
-              setUpdateStatus('ready')
-              setIsInstallingUpdate(false)
-            } catch (error) {
-              setStatus(`Atualização cancelada com segurança: ${errorMessage(error, 'não foi possível salvar ou criar o backup')}`)
-              setIsInstallingUpdate(false)
-              setUpdateStatus('error')
-              setUpdateProgress(null)
-            }
-          }}
+          onInstall={() => { void installUpdate(availableUpdate, false) }}
           onRestart={async () => {
             try {
               await flushPendingDocuments()
               await availableUpdate.restart()
             } catch (error) {
               setUpdateStatus('error')
-              setStatus(`Não foi possível reiniciar após a atualização: ${errorMessage(error, 'tente novamente')}`)
+              setUpdateNotice({
+                tone: 'error',
+                title: 'Não foi possível reiniciar',
+                message: errorMessage(error, 'Tente reiniciar o aplicativo novamente.'),
+              })
             }
           }}
         />
@@ -1697,15 +1746,124 @@ function App() {
 
 export default App
 
+function UpdateNotice({ notice, onClose }: { notice: UpdateNotice; onClose: () => void }) {
+  const Icon = notice.tone === 'error'
+    ? CircleAlert
+    : CheckCircle2
+
+  return (
+    <div className={`update-notice update-notice--${notice.tone}`} role="status" aria-live="polite">
+      <span className="update-notice-icon" aria-hidden="true"><Icon size={17} /></span>
+      <span className="update-notice-body">
+        <strong>{notice.title}</strong>
+        <span>{notice.message}</span>
+      </span>
+      <button className="update-notice-close" onClick={onClose} aria-label="Dispensar aviso de atualização" type="button">×</button>
+    </div>
+  )
+}
+
+type InfoSection = { title: string; body: string }
+type InfoFact = { label: string; value: string }
+type InfoContent = {
+  kicker: string
+  title: string
+  intro: string
+  facts?: InfoFact[]
+  sections: InfoSection[]
+}
+
 function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
-  const content = {
-    about: { title: 'Sobre o ResumoSelect', body: `Versão ${__APP_VERSION__}\nDesenvolvido por @projetoddp\n7 dias gratuitos para novas contas\nPlanos mensal e anual disponíveis no aplicativo\nContato: felipecabraw@gmail.com` },
-    help: { title: 'Como usar', body: 'Crie um documento, abra um tópico com Alt + Q e capture textos ou imagens. Todo conteúdo seguinte ficará dentro do tópico e na ordem em que foi capturado.\n\nO salvamento é automático. As cópias de segurança ficam em Documentos\\ResumoSelect Backups. Use Arquivo para criar ou restaurar um backup manual.' },
-    legal: { title: 'Termos e privacidade', body: 'O ResumoSelect Pro exige uma conta. Novas contas elegíveis recebem 7 dias gratuitos. Depois desse período, o acesso de edição depende da compra de 30 dias por R$ 19,90 ou de 12 meses por R$ 159,90, com parcelamento do plano anual em até 12 vezes no cartão, conforme as opções exibidas pelo meio de pagamento. Nesta versão beta, a compra libera um período de acesso e não gera renovação automática. Licenças vitalícias já concedidas durante a fase inicial permanecem válidas.\n\nTextos, imagens, histórico e preferências permanecem neste computador e não são enviados ao Supabase. O serviço remoto recebe somente dados de conta, estado de acesso, identificador não reversível da instalação e registros de licença. Backups podem conter conteúdo confidencial e não possuem criptografia própria.\n\nO pagamento é processado em ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena os dados completos do cartão. A ativação é confirmada pelo servidor após a notificação do pagamento.\n\nEstes termos comerciais e a política de privacidade devem passar por revisão jurídica antes da divulgação pública.\n\nContato: felipecabraw@gmail.com' },
-  }[kind]
+  const contents: Record<'about' | 'help' | 'legal', InfoContent> = {
+    about: {
+      kicker: 'ResumoSelect Pro · beta final',
+      title: 'Sobre o ResumoSelect',
+      intro: 'Uma área de trabalho para capturar referências, organizar ideias e transformar material bruto em resumos prontos para revisar, compartilhar ou exportar.',
+      facts: [
+        { label: 'Versão', value: __APP_VERSION__ },
+        { label: 'Plataforma', value: 'Windows' },
+        { label: 'Conteúdo', value: 'Armazenamento local' },
+        { label: 'Desenvolvido por', value: '@projetoddp' },
+      ],
+      sections: [
+        { title: 'Um fluxo direto', body: 'Capture textos e imagens, agrupe o conteúdo em tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
+        { title: 'O que esta versão entrega', body: 'A versão 0.5.0-beta.4 reúne edição por blocos, OCR, histórico, backup, exportação para DOCX e PDF e atualização automática integrada.' },
+        { title: 'Acesso e suporte', body: 'Novas contas elegíveis recebem um período de teste. Para dúvidas sobre acesso, privacidade ou pagamentos, fale pelo e-mail felipecabraw@gmail.com.' },
+      ],
+    },
+    help: {
+      kicker: 'Guia rápido',
+      title: 'Como usar',
+      intro: 'Comece por um documento e use as capturas para construir o resumo no ritmo da sua pesquisa.',
+      facts: [
+        { label: 'Novo tópico', value: 'Alt + Q' },
+        { label: 'Texto selecionado', value: 'Alt + A' },
+        { label: 'Área da tela', value: 'Alt + S' },
+        { label: 'Desfazer captura', value: 'Alt + Z' },
+      ],
+      sections: [
+        { title: '1. Crie ou abra um documento', body: 'Use Novo documento para escolher um modelo ou abrir um espaço em branco. O salvamento acontece automaticamente enquanto você trabalha.' },
+        { title: '2. Capture na ordem certa', body: 'Abra um tópico com Alt + Q antes de iniciar uma sequência. Textos e imagens capturados em seguida ficam agrupados nesse tópico.' },
+        { title: '3. Proteja seu trabalho', body: 'Use Arquivo > Criar backup para gerar uma cópia manual. Backups automáticos ficam em Documentos / ResumoSelect Backups.' },
+      ],
+    },
+    legal: {
+      kicker: 'Informações legais · beta 0.5.0-beta.4',
+      title: 'Termos e privacidade',
+      intro: 'Este resumo apresenta, em linguagem direta, como o ResumoSelect Pro trata dados, oferece acesso e processa pagamentos nesta versão beta.',
+      facts: [
+        { label: 'Atualização', value: '12 de agosto de 2026' },
+        { label: 'Documentos', value: 'Mantidos neste computador' },
+        { label: 'Pagamento', value: 'Mercado Pago' },
+        { label: 'Contato', value: 'felipecabraw@gmail.com' },
+      ],
+      sections: [
+        { title: 'Conta e acesso', body: 'O cadastro usa e-mail e senha. Novas contas elegíveis recebem sete dias gratuitos, sem cartão. O plano mensal custa R$ 19,90 por 30 dias e o anual R$ 159,90 por 365 dias; nesta beta não há renovação automática.' },
+        { title: 'Dados e armazenamento', body: 'Textos, imagens, títulos, histórico e preferências permanecem no computador e não são enviados ao Supabase. O serviço remoto trata dados de conta, acesso, licença, dispositivos e um identificador não reversível da instalação. Backups podem conter material confidencial e não têm criptografia própria.' },
+        { title: 'Pagamentos e atualizações', body: 'O checkout ocorre no ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena o número completo do cartão ou o CVV. O aplicativo consulta a internet para autenticação, acesso, licenças, pagamento e atualizações.' },
+        { title: 'Direitos e contato', body: 'Solicitações sobre conta, privacidade, correção, exclusão ou informações sobre o tratamento podem ser enviadas para felipecabraw@gmail.com. Este documento acompanha a beta 0.5.0-beta.4 e poderá ser atualizado quando o serviço evoluir.' },
+      ],
+    },
+  }
+  const content = contents[kind]
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)
-  return <div className="dialog-layer" onMouseDown={onClose}><div ref={dialogRef} className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="info-dialog-title" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-header"><div><span className="dialog-kicker">ResumoSelect</span><h2 id="info-dialog-title">{content.title}</h2></div><button className="icon-button" onClick={onClose} aria-label="Fechar">×</button></div><p className="dialog-copy preserve-lines">{content.body}</p><div className="dialog-actions"><button className="confirm-button" onClick={onClose}>Fechar</button></div></div></div>
+  return (
+    <div className="dialog-layer" onMouseDown={onClose}>
+      <div ref={dialogRef} className="app-dialog info-dialog" role="dialog" aria-modal="true" aria-labelledby="info-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="dialog-header">
+          <div className="info-dialog-brand">
+            <img className="info-dialog-mark" src="/app-icon.png" alt="" />
+            <div>
+              <span className="dialog-kicker">{content.kicker}</span>
+              <h2 id="info-dialog-title">{content.title}</h2>
+            </div>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Fechar" type="button">×</button>
+        </div>
+        <p className="info-dialog-intro">{content.intro}</p>
+        {content.facts && (
+          <dl className="info-dialog-facts">
+            {content.facts.map((fact) => (
+              <div key={fact.label}>
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="info-dialog-sections">
+          {content.sections.map((section) => (
+            <section className="info-dialog-section" key={section.title}>
+              <h3>{section.title}</h3>
+              <p>{section.body}</p>
+            </section>
+          ))}
+        </div>
+        <div className="dialog-actions"><button className="confirm-button" onClick={onClose} type="button">Fechar</button></div>
+      </div>
+    </div>
+  )
 }
 
 function PreferencesDialog({
