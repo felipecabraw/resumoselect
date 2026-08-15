@@ -76,8 +76,6 @@ insert into auth.users (
   clock_timestamp(),
   false
 );
-insert into commercial.profiles (user_id)
-values ('51000000-0000-4000-8000-000000000001');
 insert into commercial.entitlements (
   user_id, state, source, valid_from, valid_until
 ) values (
