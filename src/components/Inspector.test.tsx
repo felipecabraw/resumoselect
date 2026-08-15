@@ -57,8 +57,10 @@ describe('Inspector shortcuts', () => {
 
     expect(container.textContent).toContain('Atalhos ativos')
     expect(container.querySelector('.shortcut-list')?.classList.contains('is-enabled')).toBe(true)
-    expect(container.querySelectorAll('.shortcut-row')).toHaveLength(4)
+    expect(container.querySelectorAll('.shortcut-row')).toHaveLength(5)
     expect(container.querySelector('.shortcut-row--text')).not.toBeNull()
+    expect(container.querySelector('.shortcut-row--mouse')).not.toBeNull()
+    expect(container.textContent).toContain('Clique da rodinha')
     expect(container.querySelector('.shortcut-row--image')).not.toBeNull()
     expect(container.querySelector('.shortcut-row--topic')).not.toBeNull()
     expect(container.querySelector('.shortcut-row--undo')).not.toBeNull()

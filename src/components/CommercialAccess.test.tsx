@@ -30,6 +30,46 @@ afterEach(() => {
 })
 
 describe('CommercialAccess email confirmation', () => {
+  it('collects full name only when creating an account', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, errorCode: 'authentication_required' }}
+          busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    expect(container.querySelector('input[autocomplete="name"]')).toBeNull()
+    const createAccountTab = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Criar conta')
+    act(() => createAccountTab?.click())
+
+    expect(container.querySelector('input[autocomplete="name"]')).not.toBeNull()
+    expect(container.textContent).toContain('não solicita nem armazena CPF')
+  })
+
   it('shows local mode without exposing unavailable account forms', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
@@ -195,5 +235,8 @@ describe('CommercialAccess email confirmation', () => {
     expect(container.textContent).toContain('R$ 19,90')
     expect(container.textContent).toContain('R$ 159,90')
     expect(container.textContent).toContain('em até 12x no cartão')
+    expect(container.textContent).toContain('leitura, backup e exportação')
+    expect(container.querySelector('button[aria-label="Fechar"]')).toBeNull()
+    expect(container.textContent).not.toContain('Sair desta conta')
   })
 })

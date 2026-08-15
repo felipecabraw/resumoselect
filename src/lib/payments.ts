@@ -100,7 +100,18 @@ function providerCheckoutUrl(value: unknown): string {
 }
 
 function serviceError(error: ServiceError, fallback: string): PaymentServiceError {
-  return new PaymentServiceError(error.code ?? fallback, error.message)
+  const code = error.code ?? fallback
+  const friendlyMessages: Record<string, string> = {
+    payments_disabled: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+    checkout_creation_failed: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
+    checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',
+    checkout_order_not_found: 'Não encontramos essa tentativa de pagamento. Inicie uma nova compra.',
+    invalid_user_token: 'Sua sessão expirou. Entre novamente para continuar.',
+  }
+  return new PaymentServiceError(
+    code,
+    friendlyMessages[code] ?? (error.message || 'Não foi possível concluir o pagamento.'),
+  )
 }
 
 export class PaymentService {

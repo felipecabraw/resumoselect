@@ -2,6 +2,26 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.5.0-beta.7] - 2026-08-15
+
+### Adicionado
+
+- Formatação de texto por seleção, com itálico, cor do texto e marca-texto em cores selecionáveis.
+- Atalho alternativo de captura: selecione um texto e pressione a rodinha do mouse; `Alt + A` continua sendo o atalho principal.
+- Persistência do conteúdo rico e preservação da formatação inline ao mesclar blocos.
+- Onboarding comercial com nome completo, confirmação por código de seis dígitos e teste gratuito de sete dias sem cartão.
+
+### Alterado
+
+- Barras de edição e organização de blocos receberam hierarquia visual mais clara, incluindo o comando “Mesclar acima”.
+- Landing page comercial foi ampliada para apresentar o aplicativo, recursos, planos e teste gratuito de forma mais direta.
+
+### Corrigido
+
+- Menu do marca-texto deixou de ser cortado pela área rolável do editor.
+- Barra compacta de tópicos não empilha nem corta o texto do botão de mesclagem.
+- Após o fim do teste, leitura, exportação e backup continuam disponíveis; criação, captura e edição exigem assinatura.
+
 ## [0.5.0-beta.4] - 2026-08-12
 
 ### Alterado

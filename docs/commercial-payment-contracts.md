@@ -149,7 +149,8 @@ Antes de ativar:
 5. salvar `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_WEBHOOK_SECRET` somente
    nos Secrets do projeto ResumeSelect;
 6. executar os testes de preferência e a simulação oficial de webhook;
-7. executar pgTAP local e os advisors de segurança/desempenho;
+7. executar pgTAP em CI ou outro runner externo autorizado, nunca nesta máquina,
+   e consultar os advisors de segurança/desempenho;
 8. revisar termos, privacidade, política de cancelamento/estorno e obrigações
    fiscais com profissionais habilitados;
 9. preservar licenças existentes e encerrar novas concessões promocionais com

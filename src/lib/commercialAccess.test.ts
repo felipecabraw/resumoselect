@@ -181,7 +181,7 @@ describe('commercial access service', () => {
   it('reports email confirmation without starting a trial prematurely', async () => {
     const remote = client(false)
     const result = await new CommercialAccessService(remote.implementation, bridge())
-      .signUp(' USER@Example.COM ', 'safe-password')
+      .signUp('  Maria   da Silva  ', ' USER@Example.COM ', 'safe-password')
 
     expect(result.needsEmailConfirmation).toBe(true)
     expect(result.confirmationEmail).toBe('user@example.com')
@@ -189,8 +189,21 @@ describe('commercial access service', () => {
     expect(remote.implementation.auth.signUp).toHaveBeenCalledWith({
       email: 'user@example.com',
       password: 'safe-password',
+      options: {
+        data: { full_name: 'Maria da Silva' },
+      },
     })
     expect(remote.invoke).not.toHaveBeenCalled()
+  })
+
+  it('rejects an invalid full name before contacting Supabase', async () => {
+    const remote = client(false)
+
+    await expect(new CommercialAccessService(remote.implementation, bridge())
+      .signUp(' ', 'user@example.com', 'safe-password'))
+      .rejects.toMatchObject({ code: 'invalid_full_name' })
+
+    expect(remote.implementation.auth.signUp).not.toHaveBeenCalled()
   })
 
   it('verifies the six-digit email code and provisions access', async () => {
@@ -257,6 +270,36 @@ describe('commercial access service', () => {
       .rejects.toMatchObject({
         code: 'otp_expired',
         message: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
+      })
+  })
+
+  it('translates common sign-in failures into actionable messages', async () => {
+    const remote = client(false)
+    remote.implementation.auth.signInWithPassword = vi.fn(async () => ({
+      data: { user: null, session: null },
+      error: { code: 'invalid_login_credentials', message: 'Invalid login credentials' },
+    }))
+
+    await expect(new CommercialAccessService(remote.implementation, bridge())
+      .signIn('user@example.com', 'wrong-password'))
+      .rejects.toMatchObject({
+        code: 'invalid_login_credentials',
+        message: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+      })
+  })
+
+  it('explains when signup is attempted with an existing email', async () => {
+    const remote = client(false)
+    remote.implementation.auth.signUp = vi.fn(async () => ({
+      data: { user: null, session: null },
+      error: { code: 'user_already_exists', message: 'User already registered' },
+    }))
+
+    await expect(new CommercialAccessService(remote.implementation, bridge())
+      .signUp('Maria da Silva', 'user@example.com', 'safe-password'))
+      .rejects.toMatchObject({
+        code: 'user_already_exists',
+        message: 'Este e-mail já possui uma conta. Use a opção Entrar.',
       })
   })
 

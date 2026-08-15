@@ -29,6 +29,10 @@ Documentação para usuários e contribuidores: [privacidade](PRIVACY.md), [term
 
 ## Desenvolvimento
 
+O Supabase deste projeto é exclusivamente externo. Não use Docker, WSL,
+`supabase start` ou comandos `--local`; as regras de migration e validação estão
+em [supabase/README.md](supabase/README.md).
+
 ```powershell
 npm install
 npm run tauri dev

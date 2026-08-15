@@ -1,35 +1,50 @@
 import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
   ArrowDown,
   ArrowUp,
-  Bold,
-  Italic,
-  GripVertical,
+  ArrowsMerge,
+  CaretLeft,
+  CaretRight,
+  DotsSixVertical,
+  Eraser,
+  HighlighterCircle,
   Image as ImageIcon,
-  Merge,
+  MagnifyingGlass,
   Palette,
-  RotateCw,
-  ScanText,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Trash2,
-  Type,
-} from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+  Scan,
+  TextB,
+  TextItalic,
+  TextT,
+  Trash,
+} from '@phosphor-icons/react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 import type { CaptureBlock, SummaryDocument, TopicContentItem } from '../types'
 import { cropImageDataUrl, type CropRect } from '../lib/imageCrop'
-import { getTextAppearance, type TextFormat } from '../lib/textFormatting'
+import {
+  getTextAppearance,
+  plainTextToRichHtml,
+  richTextToPlainText,
+  sanitizeRichTextHtml,
+  type TextFormat,
+} from '../lib/textFormatting'
 
 type Props = {
   document: SummaryDocument | null
-  onUpdateBlock: (id: string, content: string) => void
+  onUpdateBlock: (id: string, content: string, html?: string) => void
   onFormatBlock: (id: string, format: TextFormat) => void
   onDeleteBlock: (id: string) => void
   onMergeBlocks: (ids: string[]) => boolean
+  onMergeWithPrevious?: (id: string) => boolean
+  onMergeTopicItemWithPrevious?: (blockId: string, itemId: string) => boolean
+  onEditorUndo?: () => void
+  onEditorRedo?: () => void
+  canEditorUndo?: boolean
+  canEditorRedo?: boolean
   onMoveBlock: (id: string, direction: -1 | 1) => void
-  onUpdateTopicItem: (blockId: string, itemId: string, content: string) => void
+  onUpdateTopicItem: (blockId: string, itemId: string, content: string, html?: string) => void
   onDeleteTopicItem: (blockId: string, itemId: string) => void
   onMoveTopicItem: (blockId: string, itemId: string, direction: -1 | 1) => void
   readOnly: boolean
@@ -45,12 +60,42 @@ type Props = {
   onCreateTopic: () => void
 }
 
+function selectContentEditableRange(element: HTMLElement, start: number, end: number) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  let offset = 0
+  let startSet = false
+  let node = walker.nextNode()
+
+  while (node) {
+    const nextOffset = offset + (node.textContent?.length ?? 0)
+    if (!startSet && start <= nextOffset) {
+      range.setStart(node, Math.max(0, start - offset))
+      startSet = true
+    }
+    if (startSet && end <= nextOffset) {
+      range.setEnd(node, Math.max(0, end - offset))
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      return
+    }
+    offset = nextOffset
+    node = walker.nextNode()
+  }
+}
+
 export function DocumentEditor({
   document,
   onUpdateBlock,
-  onFormatBlock,
   onDeleteBlock,
   onMergeBlocks,
+  onMergeWithPrevious,
+  onMergeTopicItemWithPrevious,
+  onEditorUndo,
+  onEditorRedo,
+  canEditorUndo = false,
+  canEditorRedo = false,
   onMoveBlock,
   onUpdateTopicItem,
   onDeleteTopicItem,
@@ -63,7 +108,6 @@ export function DocumentEditor({
   onCreateTopic,
   onMoveBlockToIndex,
   onMoveTopicItemToIndex,
-  onFormatTopicItem,
   onUpdateImage,
   onRecognizeImage,
 }: Props) {
@@ -84,10 +128,11 @@ export function DocumentEditor({
   const navigateMatch = useCallback((direction: -1 | 1 = 1) => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
     if (!query || !scrollContainerRef.current) return
-    const matches = [...scrollContainerRef.current.querySelectorAll<HTMLTextAreaElement>('textarea')].flatMap((element) => {
+    const matches = [...scrollContainerRef.current.querySelectorAll<HTMLTextAreaElement | HTMLElement>('textarea, [contenteditable="true"]')].flatMap((element) => {
       const indexes: number[] = []
       let offset = 0
-      const value = element.value.toLocaleLowerCase('pt-BR')
+      const source = element instanceof HTMLTextAreaElement ? element.value : element.textContent ?? ''
+      const value = source.toLocaleLowerCase('pt-BR')
       while ((offset = value.indexOf(query, offset)) >= 0) { indexes.push(offset); offset += Math.max(1, query.length) }
       return indexes.map((start) => ({ element, start }))
     })
@@ -96,7 +141,8 @@ export function DocumentEditor({
     setMatchIndex(next)
     const match = matches[next]
     match.element.focus()
-    match.element.setSelectionRange(match.start, match.start + query.length)
+    if (match.element instanceof HTMLTextAreaElement) match.element.setSelectionRange(match.start, match.start + query.length)
+    else selectContentEditableRange(match.element, match.start, match.start + query.length)
     match.element.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [matchIndex, search])
 
@@ -135,7 +181,12 @@ export function DocumentEditor({
       <main className="empty-state">
         <div>
           <h1>Crie um documento para começar</h1>
-          <p>Seus resumos ficam somente neste computador. Comece com um documento e capture o conteúdo sem interromper seu estudo.</p>
+          <p>Seus resumos ficam somente neste computador. Comece com um documento e transforme a próxima leitura em material de revisão.</p>
+          <ol className="empty-onboarding-steps" aria-label="Primeiros passos">
+            <li><span>1</span><div><strong>Crie o documento</strong><small>Comece em branco ou escolha um modelo.</small></div></li>
+            <li><span>2</span><div><strong>Capture o que importa</strong><small>Use Alt + A para texto ou Alt + S para uma área da tela.</small></div></li>
+            <li><span>3</span><div><strong>Exporte quando estiver pronto</strong><small>Revise e salve seu material em DOCX ou PDF.</small></div></li>
+          </ol>
           <button className="onboarding-primary" onClick={onCreateDocument}>Criar meu primeiro resumo</button>
         </div>
       </main>
@@ -148,10 +199,10 @@ export function DocumentEditor({
         <header className="paper-header">
           <div><p>Resumo em andamento</p><h1>{document.title}</h1></div>
           <div className="document-search">
-            <Search size={15} />
+            <MagnifyingGlass aria-hidden="true" size={15} weight="bold" />
             <input aria-label="Localizar no documento" placeholder="Localizar" value={search} onChange={(event) => { setSearch(event.target.value); setMatchIndex(-1) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateMatch(event.shiftKey ? -1 : 1) } }} />
-            <button onClick={() => navigateMatch(-1)} aria-label="Ocorrência anterior"><ChevronLeft size={15} /></button>
-            <button onClick={() => navigateMatch(1)} aria-label="Próxima ocorrência"><ChevronRight size={15} /></button>
+            <button onClick={() => navigateMatch(-1)} aria-label="Ocorrência anterior"><CaretLeft aria-hidden="true" size={15} weight="bold" /></button>
+            <button onClick={() => navigateMatch(1)} aria-label="Próxima ocorrência"><CaretRight aria-hidden="true" size={15} weight="bold" /></button>
           </div>
         </header>
 
@@ -159,7 +210,7 @@ export function DocumentEditor({
           <fieldset className="block-list" disabled={readOnly}>
             {document.blocks.length === 0 ? (
               <div className="paper-empty">
-                <Type size={34} />
+                <TextT aria-hidden="true" size={34} weight="duotone" />
                 <div><strong>Seu resumo está pronto para receber conteúdo</strong><p>Abra um tópico para organizar a sequência ou capture diretamente um texto ou uma imagem.</p></div>
                 <div className="empty-actions">
                   <button onClick={onCreateTopic}>Criar tópico</button>
@@ -174,16 +225,28 @@ export function DocumentEditor({
                   block.kind === 'text' && block.isTopic
                     ? document.blocks.slice(0, index + 1).filter((candidate) => candidate.kind === 'text' && candidate.isTopic).length
                     : undefined
+                const previousBlock = document.blocks[index - 1]
+                const canMergeWithPrevious = block.kind === 'text'
+                  && !block.isTopic
+                  && previousBlock?.kind === 'text'
+                  && !previousBlock.isTopic
 
                 return (
                   <CaptureBlockView
                     block={block}
+                    readOnly={readOnly}
                     index={index}
                     isFirst={index === 0}
                     isLast={index === document.blocks.length - 1}
                     key={block.id}
                     onDeleteBlock={onDeleteBlock}
-                    onFormatBlock={onFormatBlock}
+                    onMergeWithPrevious={onMergeWithPrevious}
+                    onMergeTopicItemWithPrevious={onMergeTopicItemWithPrevious}
+                    canMergeWithPrevious={canMergeWithPrevious}
+                    onEditorUndo={onEditorUndo}
+                    onEditorRedo={onEditorRedo}
+                    canEditorUndo={canEditorUndo}
+                    canEditorRedo={canEditorRedo}
                     onImageLoad={scrollToLatestBlock}
                     mergeSelected={mergeSelection.includes(block.id)}
                     mergeSelectionCount={mergeSelection.length}
@@ -211,7 +274,6 @@ export function DocumentEditor({
                     onMoveTopicItem={onMoveTopicItem}
                     onMoveBlockToIndex={onMoveBlockToIndex}
                     onMoveTopicItemToIndex={onMoveTopicItemToIndex}
-                    onFormatTopicItem={onFormatTopicItem}
                     onUpdateImage={onUpdateImage}
                     onRecognizeImage={onRecognizeImage}
                     topicNumber={topicNumber}
@@ -228,41 +290,54 @@ export function DocumentEditor({
 }
 type BlockProps = {
   block: CaptureBlock
+  readOnly: boolean
   index: number
   isFirst: boolean
   isLast: boolean
-  onUpdateBlock: (id: string, content: string) => void
-  onFormatBlock: (id: string, format: { bold?: boolean; italic?: boolean; color?: string }) => void
+  onUpdateBlock: (id: string, content: string, html?: string) => void
   onDeleteBlock: (id: string) => void
   onImageLoad: () => void
   onMergeSelection: (id: string) => void
   mergeSelected: boolean
   mergeSelectionCount: number
+  onMergeWithPrevious?: (id: string) => boolean
+  onMergeTopicItemWithPrevious?: (blockId: string, itemId: string) => boolean
+  canMergeWithPrevious: boolean
+  onEditorUndo?: () => void
+  onEditorRedo?: () => void
+  canEditorUndo: boolean
+  canEditorRedo: boolean
   onMoveBlock: (id: string, direction: -1 | 1) => void
-  onUpdateTopicItem: (blockId: string, itemId: string, content: string) => void
+  onUpdateTopicItem: (blockId: string, itemId: string, content: string, html?: string) => void
   onDeleteTopicItem: (blockId: string, itemId: string) => void
   onMoveTopicItem: (blockId: string, itemId: string, direction: -1 | 1) => void
   topicNumber?: number
   onSelectItem: (blockId: string, itemId?: string) => void
   onMoveBlockToIndex: (blockId: string, targetIndex: number) => void
   onMoveTopicItemToIndex: (blockId: string, itemId: string, targetIndex: number) => void
-  onFormatTopicItem: (blockId: string, itemId: string, format: { bold?: boolean; italic?: boolean; color?: string }) => void
   onUpdateImage: (blockId: string, itemId: string | undefined, patch: { src?: string; width?: number; height?: number; caption?: string; displayScale?: number; rotation?: 0 | 90 | 180 | 270 }) => void
   onRecognizeImage: (blockId: string, itemId: string | undefined, src: string) => void
 }
 
 function CaptureBlockView({
   block,
+  readOnly,
   index,
   isFirst,
   isLast,
   onUpdateBlock,
-  onFormatBlock,
   onDeleteBlock,
   onImageLoad,
   onMergeSelection,
   mergeSelected,
   mergeSelectionCount,
+  onMergeWithPrevious,
+  onMergeTopicItemWithPrevious,
+  canMergeWithPrevious,
+  onEditorUndo,
+  onEditorRedo,
+  canEditorUndo,
+  canEditorRedo,
   onMoveBlock,
   onUpdateTopicItem,
   onDeleteTopicItem,
@@ -271,7 +346,6 @@ function CaptureBlockView({
   onSelectItem,
   onMoveBlockToIndex,
   onMoveTopicItemToIndex,
-  onFormatTopicItem,
   onUpdateImage,
   onRecognizeImage,
 }: BlockProps) {
@@ -289,21 +363,21 @@ function CaptureBlockView({
       onMouseDown={() => onSelectItem(block.id)}
     >
       <div className="block-tools">
-        <GripVertical size={16} />
+        <DotsSixVertical aria-hidden="true" size={16} weight="bold" />
         <span>{String(index + 1).padStart(2, '0')}</span>
         <button disabled={isFirst} onClick={() => onMoveBlock(block.id, -1)} title="Mover para cima" aria-label="Mover bloco para cima">
-          <ArrowUp size={15} />
+          <ArrowUp aria-hidden="true" size={15} weight="bold" />
         </button>
         <button disabled={isLast} onClick={() => onMoveBlock(block.id, 1)} title="Mover para baixo" aria-label="Mover bloco para baixo">
-          <ArrowDown size={15} />
+          <ArrowDown aria-hidden="true" size={15} weight="bold" />
         </button>
         <button className="block-delete" onClick={() => onDeleteBlock(block.id)} title="Remover bloco" aria-label="Remover bloco">
-          <Trash2 size={15} />
+          <Trash aria-hidden="true" size={15} weight="bold" />
         </button>
       </div>
 
       {block.kind === 'text' && block.isTopic ? (
-        <div className="topic-editor-block">
+        <div className={`topic-editor-block topic-tone-${topicTone(topicNumber ?? index + 1)}`}>
           <div className="topic-heading">
             <span>{topicNumber ?? index + 1})</span>
             <AutoTextarea
@@ -312,75 +386,131 @@ function CaptureBlockView({
               value={block.content}
               onChange={(value) => onUpdateBlock(block.id, value)}
               style={{ ...getTextAppearance(block.html), fontWeight: 700 }}
+              onUndo={onEditorUndo}
+              onRedo={onEditorRedo}
             />
           </div>
           {(block.items ?? []).length === 0 ? (
             <p className="topic-empty">Copie trechos com Alt + A para adicionar itens neste tópico.</p>
           ) : (
             <ul className="topic-item-list">
-              {(block.items ?? []).map((item, itemIndex) => (
-                <li
-                  className={item.kind === 'image' ? 'topic-content-image' : ''}
-                  draggable
-                  tabIndex={0}
-                  key={item.id}
-                  onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData('application/x-resumoselect-topic-item', JSON.stringify({ blockId: block.id, itemId: item.id })) }}
-                  onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-resumoselect-topic-item')) event.preventDefault() }}
-                  onDrop={(event) => { event.stopPropagation(); const raw = event.dataTransfer.getData('application/x-resumoselect-topic-item'); if (!raw) return; const source = JSON.parse(raw) as { blockId: string; itemId: string }; if (source.blockId === block.id) onMoveTopicItemToIndex(block.id, source.itemId, itemIndex) }}
-                  onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.altKey && event.key === 'ArrowUp') { onMoveTopicItem(block.id, item.id, -1); event.preventDefault() } else if (event.altKey && event.key === 'ArrowDown') { onMoveTopicItem(block.id, item.id, 1); event.preventDefault() } }}
-                  onMouseDown={(event) => { event.stopPropagation(); onSelectItem(block.id, item.id) }}
-                >
-                  <div className="topic-item-actions">
-                    <button disabled={itemIndex === 0} onClick={() => onMoveTopicItem(block.id, item.id, -1)} title="Mover para cima" aria-label="Mover item para cima"><ArrowUp size={13} /></button>
-                    <button disabled={itemIndex === (block.items?.length ?? 0) - 1} onClick={() => onMoveTopicItem(block.id, item.id, 1)} title="Mover para baixo" aria-label="Mover item para baixo"><ArrowDown size={13} /></button>
-                  </div>
-                  {item.kind === 'text' ? (
-                    <div className="topic-rich-editor">
-                      <div className="mini-format-toolbar"><button onClick={() => onFormatTopicItem(block.id, item.id, { bold: true })} aria-label="Negrito"><Bold size={13} /></button><button onClick={() => onFormatTopicItem(block.id, item.id, { italic: true })} aria-label="Itálico"><Italic size={13} /></button><TextColorMenu compact currentColor={getTextAppearance(item.html).color} onSelect={(color) => onFormatTopicItem(block.id, item.id, { color })} /></div>
-                      <AutoTextarea ariaLabel="Trecho capturado" className="text-block topic-item-text" value={item.content} onChange={(value) => onUpdateTopicItem(block.id, item.id, value)} style={getTextAppearance(item.html)} />
+              {(block.items ?? []).map((item, itemIndex) => {
+                const previousItem = block.items?.[itemIndex - 1]
+                const canMergeTopicItem = item.kind === 'text' && previousItem?.kind === 'text'
+                return (
+                  <li
+                    className={`topic-item topic-item-tone-${itemIndex % 2 === 0 ? 'a' : 'b'}${item.kind === 'image' ? ' topic-content-image' : ''}`}
+                    draggable
+                    tabIndex={0}
+                    key={item.id}
+                    onDragStart={(event) => { event.stopPropagation(); event.dataTransfer.setData('application/x-resumoselect-topic-item', JSON.stringify({ blockId: block.id, itemId: item.id })) }}
+                    onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-resumoselect-topic-item')) event.preventDefault() }}
+                    onDrop={(event) => { event.stopPropagation(); const raw = event.dataTransfer.getData('application/x-resumoselect-topic-item'); if (!raw) return; const source = JSON.parse(raw) as { blockId: string; itemId: string }; if (source.blockId === block.id) onMoveTopicItemToIndex(block.id, source.itemId, itemIndex) }}
+                    onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.altKey && event.key === 'ArrowUp') { onMoveTopicItem(block.id, item.id, -1); event.preventDefault() } else if (event.altKey && event.key === 'ArrowDown') { onMoveTopicItem(block.id, item.id, 1); event.preventDefault() } }}
+                    onMouseDown={(event) => { event.stopPropagation(); onSelectItem(block.id, item.id) }}
+                  >
+                    <div className="topic-item-actions">
+                      <button disabled={itemIndex === 0} onClick={() => onMoveTopicItem(block.id, item.id, -1)} title="Mover para cima" aria-label="Mover item para cima"><ArrowUp aria-hidden="true" size={13} weight="bold" /></button>
+                      <button disabled={itemIndex === (block.items?.length ?? 0) - 1} onClick={() => onMoveTopicItem(block.id, item.id, 1)} title="Mover para baixo" aria-label="Mover item para baixo"><ArrowDown aria-hidden="true" size={13} weight="bold" /></button>
                     </div>
-                  ) : (
-                    <ImageEditor blockId={block.id} itemId={item.id} image={item} onImageLoad={onImageLoad} onUpdate={onUpdateImage} onRecognize={onRecognizeImage} />
-                  )}
-                  <button className="topic-item-delete" onClick={() => onDeleteTopicItem(block.id, item.id)} title="Remover item" aria-label="Remover item do tópico">
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
+                    {item.kind === 'text' ? (
+                      <div className="topic-rich-editor">
+                        <RichTextComposer
+                          compact
+                          readOnly={readOnly}
+                          ariaLabel="Trecho capturado"
+                          className="text-block topic-item-text"
+                          value={item.content}
+                          html={item.html}
+                          onChange={(value, html) => onUpdateTopicItem(block.id, item.id, value, html)}
+                          onUndo={onEditorUndo}
+                          onRedo={onEditorRedo}
+                          onKeyDown={(event) => {
+                            if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'm' && canMergeTopicItem && onMergeTopicItemWithPrevious) {
+                              event.preventDefault()
+                              onMergeTopicItemWithPrevious(block.id, item.id)
+                            }
+                          }}
+                          toolbarActions={(
+                            <>
+                              <span className="editor-toolbar-divider" aria-hidden="true" />
+                              <button className="editor-history-action" disabled={!canEditorUndo} onClick={onEditorUndo} title="Desfazer edição (Ctrl + Z)" aria-label="Desfazer edição"><ArrowCounterClockwise aria-hidden="true" size={13} weight="bold" /></button>
+                              <button className="editor-history-action" disabled={!canEditorRedo} onClick={onEditorRedo} title="Refazer edição (Ctrl + Y)" aria-label="Refazer edição"><ArrowClockwise aria-hidden="true" size={13} weight="bold" /></button>
+                              <button className="merge-above-action" disabled={!canMergeTopicItem || !onMergeTopicItemWithPrevious} onClick={() => onMergeTopicItemWithPrevious?.(block.id, item.id)} title="Mesclar este trecho com o texto acima (Ctrl + Shift + M)" aria-label="Mesclar cópia com o texto acima"><ArrowsMerge aria-hidden="true" size={13} weight="bold" /><span>Mesclar acima</span></button>
+                            </>
+                          )}
+                        />
+                      </div>
+                    ) : (
+                      <ImageEditor blockId={block.id} itemId={item.id} image={item} onImageLoad={onImageLoad} onUpdate={onUpdateImage} onRecognize={onRecognizeImage} />
+                    )}
+                    <button className="topic-item-delete" onClick={() => onDeleteTopicItem(block.id, item.id)} title="Remover item" aria-label="Remover item do tópico">
+                      <Trash aria-hidden="true" size={14} weight="bold" />
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>
       ) : block.kind === 'text' ? (
-        <div className="text-editor-block">
-          <div className="inline-editor-toolbar">
-            <button onClick={() => onFormatBlock(block.id, { bold: true })} title="Aplicar negrito ao bloco" aria-label="Aplicar negrito ao bloco">
-              <Bold size={14} />
-            </button>
-            <button onClick={() => onFormatBlock(block.id, { italic: true })} title="Aplicar itálico ao bloco" aria-label="Aplicar itálico ao bloco">
-              <Italic size={14} />
-            </button>
-            <TextColorMenu currentColor={getTextAppearance(block.html).color} onSelect={(color) => onFormatBlock(block.id, { color })} />
-            <button
-              aria-pressed={mergeSelected}
-              onClick={() => onMergeSelection(block.id)}
-              title={
-                mergeSelected
-                  ? mergeSelectionCount >= 2
-                    ? `Mesclar os ${mergeSelectionCount} blocos selecionados`
-                    : 'Cancelar seleção'
-                  : 'Adicionar este bloco à seleção para mesclar'
-              }
-            >
-              <Merge size={14} />
-              {mergeSelected && mergeSelectionCount === 1 ? 'Selecionado' : 'Mesclar seleção'}
-            </button>
-          </div>
-          <AutoTextarea
+        <div className={`text-editor-block copy-tone-${index % 2 === 0 ? 'a' : 'b'}`}>
+          <RichTextComposer
+            readOnly={readOnly}
             ariaLabel="Texto capturado"
             className="text-block"
             value={block.content}
-            onChange={(value) => onUpdateBlock(block.id, value)}
-            style={getTextAppearance(block.html)}
+            html={block.html}
+            onChange={(value, html) => onUpdateBlock(block.id, value, html)}
+            onUndo={onEditorUndo}
+            onRedo={onEditorRedo}
+            onKeyDown={(event) => {
+              if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'm' && canMergeWithPrevious) {
+                event.preventDefault()
+                onMergeWithPrevious?.(block.id)
+              }
+            }}
+            toolbarActions={(
+              <>
+                <span className="editor-toolbar-divider" aria-hidden="true" />
+                <button className="editor-history-action" disabled={!canEditorUndo} onClick={onEditorUndo} title="Desfazer edição (Ctrl + Z)" aria-label="Desfazer edição">
+                  <ArrowCounterClockwise aria-hidden="true" size={14} weight="bold" />
+                </button>
+                <button className="editor-history-action" disabled={!canEditorRedo} onClick={onEditorRedo} title="Refazer edição (Ctrl + Y)" aria-label="Refazer edição">
+                  <ArrowClockwise aria-hidden="true" size={14} weight="bold" />
+                </button>
+                <span className="editor-toolbar-spacer" aria-hidden="true" />
+                <div className="merge-actions" role="group" aria-label="Organizar blocos">
+                  <span className="merge-actions-label">Organizar</span>
+                  <button className="merge-above-action" disabled={!canMergeWithPrevious || !onMergeWithPrevious} onClick={() => onMergeWithPrevious?.(block.id)} title="Mesclar este bloco com o texto acima (Ctrl + Shift + M)" aria-label="Mesclar cópia com o texto acima">
+                    <ArrowsMerge aria-hidden="true" size={14} weight="bold" />
+                    <span>Mesclar acima</span>
+                  </button>
+                  <button
+                    className="merge-selection-action"
+                    aria-pressed={mergeSelected}
+                    onClick={() => onMergeSelection(block.id)}
+                    title={
+                      mergeSelected
+                        ? mergeSelectionCount >= 2
+                          ? `Mesclar os ${mergeSelectionCount} blocos selecionados`
+                          : 'Cancelar seleção'
+                        : 'Adicionar este bloco à seleção para mesclar'
+                    }
+                  >
+                    <ArrowsMerge aria-hidden="true" size={14} weight="bold" />
+                    <span className="merge-selection-label">
+                      {mergeSelected
+                        ? mergeSelectionCount >= 2
+                          ? `Mesclar ${mergeSelectionCount} blocos`
+                          : 'Selecionado'
+                        : 'Selecionar blocos'}
+                    </span>
+                    {mergeSelectionCount > 1 && <span className="merge-count">{mergeSelectionCount}</span>}
+                  </button>
+                </div>
+              </>
+            )}
           />
         </div>
       ) : (
@@ -388,6 +518,10 @@ function CaptureBlockView({
       )}
     </article>
   )
+}
+
+function topicTone(topicNumber: number) {
+  return ((topicNumber - 1) % 4) + 1
 }
 
 type ImageContent = Extract<CaptureBlock, { kind: 'image' }> | Extract<TopicContentItem, { kind: 'image' }>
@@ -406,12 +540,12 @@ function ImageEditor({ blockId, itemId, image, onImageLoad, onUpdate, onRecogniz
     <figure className="image-block nested-image" style={{ width: `${image.displayScale ?? 100}%` }}>
       <div className="image-toolbar">
         <label>Tamanho <input aria-label="Tamanho da imagem" type="range" min="25" max="100" step="5" value={image.displayScale ?? 100} onChange={(event) => onUpdate(blockId, itemId, { displayScale: Number(event.target.value) })} /></label>
-        <button onClick={() => onUpdate(blockId, itemId, { rotation: ((rotation + 90) % 360) as 0 | 90 | 180 | 270 })}><RotateCw size={14} /> Girar</button>
-        <button onClick={() => onRecognize(blockId, itemId, image.src)}><ScanText size={14} /> Extrair texto</button>
+        <button onClick={() => onUpdate(blockId, itemId, { rotation: ((rotation + 90) % 360) as 0 | 90 | 180 | 270 })}><ArrowClockwise aria-hidden="true" size={14} weight="duotone" /> Girar</button>
+        <button onClick={() => onRecognize(blockId, itemId, image.src)}><Scan aria-hidden="true" size={14} weight="duotone" /> Extrair texto</button>
         <button onClick={() => setCropOpen(true)}>Recortar</button>
       </div>
       <div className="rotated-image-frame"><img alt={image.caption || 'Captura adicionada ao resumo'} src={image.src} onLoad={onImageLoad} style={{ transform: `rotate(${rotation}deg)` }} /></div>
-      <figcaption><ImageIcon size={14} /><input aria-label="Legenda da imagem" placeholder={`${image.width} × ${image.height}px · adicionar legenda`} value={image.caption ?? ''} onChange={(event) => onUpdate(blockId, itemId, { caption: event.target.value })} /></figcaption>
+      <figcaption><ImageIcon aria-hidden="true" size={14} weight="duotone" /><input aria-label="Legenda da imagem" placeholder={`${image.width} × ${image.height}px · adicionar legenda`} value={image.caption ?? ''} onChange={(event) => onUpdate(blockId, itemId, { caption: event.target.value })} /></figcaption>
       {cropOpen && <CropImageDialog image={image} onClose={() => setCropOpen(false)} onApply={(result) => { onUpdate(blockId, itemId, { src: result.dataUrl, width: result.width, height: result.height, rotation: 0 }); setCropOpen(false) }} />}
     </figure>
   )
@@ -484,18 +618,291 @@ function CropImageDialog({ image, onClose, onApply }: { image: ImageContent; onC
   )
 }
 
+type SelectionFormatState = {
+  hasSelection: boolean
+  bold: boolean
+  italic: boolean
+  color?: string
+  highlight?: string
+}
+
+type RichTextCommand = 'bold' | 'italic' | 'color' | 'highlight' | 'clear'
+
+type RichTextEditorHandle = {
+  apply: (command: RichTextCommand, value?: string) => boolean
+  preserveSelection: () => void
+}
+
+const emptySelectionFormat: SelectionFormatState = {
+  hasSelection: false,
+  bold: false,
+  italic: false,
+}
+
+function selectionNodeElement(node: Node | null) {
+  if (!node) return null
+  return node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
+}
+
+function readableSelectionColor(value: string) {
+  return value && value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent' ? value : undefined
+}
+
+function fallbackFormatRange(range: Range, command: RichTextCommand, value?: string) {
+  const fragment = range.extractContents()
+
+  if (command === 'clear') {
+    fragment.querySelectorAll?.('b, strong, i, em, span').forEach((element) => element.replaceWith(...element.childNodes))
+    range.insertNode(fragment)
+    return
+  }
+
+  const wrapper = command === 'bold'
+    ? document.createElement('strong')
+    : command === 'italic'
+      ? document.createElement('em')
+      : document.createElement('span')
+
+  if (command === 'color') wrapper.style.color = value || '#25302E'
+  if (command === 'highlight' && value) wrapper.style.backgroundColor = value
+  wrapper.append(fragment)
+  range.insertNode(wrapper)
+  range.selectNodeContents(wrapper)
+}
+
+const RichTextEditor = forwardRef<RichTextEditorHandle, {
+  value: string
+  html?: string
+  className: string
+  ariaLabel: string
+  onChange: (value: string, html: string) => void
+  onSelectionChange: (state: SelectionFormatState) => void
+  onKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onUndo?: () => void
+  onRedo?: () => void
+  readOnly: boolean
+}>(function RichTextEditor({ value, html, className, ariaLabel, onChange, onSelectionChange, onKeyDown, onUndo, onRedo, readOnly }, forwardedRef) {
+  const editorRef = useRef<HTMLDivElement | null>(null)
+  const savedRangeRef = useRef<Range | null>(null)
+  const lastEmittedHtmlRef = useRef('')
+  const normalizedHtml = sanitizeRichTextHtml(html ?? plainTextToRichHtml(value))
+
+  const emitChange = useCallback(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    const nextHtml = sanitizeRichTextHtml(editor.innerHTML)
+    lastEmittedHtmlRef.current = nextHtml
+    onChange(richTextToPlainText(nextHtml), nextHtml)
+  }, [onChange])
+
+  const captureSelection = useCallback(() => {
+    const editor = editorRef.current
+    const selection = window.getSelection()
+    if (!editor || !selection || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    const startElement = selectionNodeElement(range.startContainer)
+    const endElement = selectionNodeElement(range.endContainer)
+    if (!startElement || !endElement || !editor.contains(startElement) || !editor.contains(endElement)) return
+
+    if (range.collapsed) {
+      savedRangeRef.current = null
+      onSelectionChange(emptySelectionFormat)
+      return
+    }
+
+    savedRangeRef.current = range.cloneRange()
+    const style = window.getComputedStyle(startElement)
+    const queryState = (command: string) => {
+      try { return document.queryCommandState?.(command) ?? false } catch { return false }
+    }
+    onSelectionChange({
+      hasSelection: true,
+      bold: queryState('bold') || /^(?:bold|[6-9]00)$/i.test(style.fontWeight),
+      italic: queryState('italic') || style.fontStyle === 'italic',
+      color: readableSelectionColor(style.color),
+      highlight: readableSelectionColor(style.backgroundColor),
+    })
+  }, [onSelectionChange])
+
+  const restoreSelection = useCallback(() => {
+    const range = savedRangeRef.current
+    if (!range || range.collapsed || !editorRef.current) return null
+    const selection = window.getSelection()
+    if (!selection) return null
+    selection.removeAllRanges()
+    selection.addRange(range)
+    return range
+  }, [])
+
+  const apply = useCallback((command: RichTextCommand, value?: string) => {
+    const editor = editorRef.current
+    const range = restoreSelection()
+    if (!editor || !range) return false
+    editor.focus({ preventScroll: true })
+
+    const exec = typeof document.execCommand === 'function' ? document.execCommand.bind(document) : null
+    if (exec) {
+      exec('styleWithCSS', false, 'true')
+      if (command === 'bold' || command === 'italic') exec(command, false)
+      else if (command === 'color') exec('foreColor', false, value || '#25302E')
+      else if (command === 'highlight') exec('hiliteColor', false, value || 'transparent')
+      else exec('removeFormat', false)
+    } else {
+      fallbackFormatRange(range, command, value)
+    }
+
+    emitChange()
+    captureSelection()
+    return true
+  }, [captureSelection, emitChange, restoreSelection])
+
+  useImperativeHandle(forwardedRef, () => ({ apply, preserveSelection: captureSelection }), [apply, captureSelection])
+
+  useLayoutEffect(() => {
+    const editor = editorRef.current
+    if (!editor || editor.innerHTML === normalizedHtml || normalizedHtml === lastEmittedHtmlRef.current) return
+    editor.innerHTML = normalizedHtml
+  }, [normalizedHtml])
+
+  useEffect(() => {
+    document.addEventListener('selectionchange', captureSelection)
+    return () => document.removeEventListener('selectionchange', captureSelection)
+  }, [captureSelection])
+
+  return (
+    <div
+      ref={editorRef}
+      className={`${className} rich-text-editor`}
+      role="textbox"
+      aria-label={ariaLabel}
+      aria-multiline="true"
+      contentEditable={!readOnly}
+      aria-readonly={readOnly}
+      suppressContentEditableWarning
+      spellCheck={!readOnly}
+      onInput={emitChange}
+      onMouseUp={captureSelection}
+      onKeyUp={captureSelection}
+      onFocus={captureSelection}
+      onPaste={(event) => {
+        event.preventDefault()
+        const text = event.clipboardData.getData('text/plain')
+        const exec = typeof document.execCommand === 'function' ? document.execCommand.bind(document) : null
+        if (exec) exec('insertText', false, text)
+        else {
+          const selection = window.getSelection()
+          if (selection?.rangeCount) {
+            const range = selection.getRangeAt(0)
+            range.deleteContents()
+            range.insertNode(document.createTextNode(text))
+          }
+        }
+        emitChange()
+      }}
+      onKeyDown={(event) => {
+        const modifier = event.ctrlKey || event.metaKey
+        const key = event.key.toLowerCase()
+        if (modifier && key === 'z' && !event.shiftKey && onUndo) {
+          event.preventDefault()
+          onUndo()
+          return
+        }
+        if (modifier && (key === 'y' || (key === 'z' && event.shiftKey)) && onRedo) {
+          event.preventDefault()
+          onRedo()
+          return
+        }
+        if (modifier && (key === 'b' || key === 'i')) {
+          captureSelection()
+          event.preventDefault()
+          apply(key === 'b' ? 'bold' : 'italic')
+          return
+        }
+        onKeyDown?.(event)
+      }}
+    />
+  )
+})
+
+function RichTextComposer({
+  value,
+  html,
+  className,
+  ariaLabel,
+  onChange,
+  onKeyDown,
+  onUndo,
+  onRedo,
+  toolbarActions,
+  compact = false,
+  readOnly,
+}: {
+  value: string
+  html?: string
+  className: string
+  ariaLabel: string
+  onChange: (value: string, html: string) => void
+  onKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onUndo?: () => void
+  onRedo?: () => void
+  toolbarActions?: ReactNode
+  compact?: boolean
+  readOnly: boolean
+}) {
+  const editorRef = useRef<RichTextEditorHandle | null>(null)
+  const [selectionFormat, setSelectionFormat] = useState<SelectionFormatState>(emptySelectionFormat)
+  const selectionRequiredTitle = selectionFormat.hasSelection ? undefined : 'Selecione um trecho do texto para formatar'
+  const preserveSelection = (event: React.MouseEvent) => {
+    event.preventDefault()
+    editorRef.current?.preserveSelection()
+  }
+
+  return (
+    <>
+      <div className={compact ? 'mini-format-toolbar' : 'inline-editor-toolbar'} aria-label="Ferramentas do texto">
+        {!compact && <span className={`format-selection-label${selectionFormat.hasSelection ? ' is-ready' : ''}`}>{selectionFormat.hasSelection ? 'Trecho selecionado' : 'Selecione um trecho'}</span>}
+        <button disabled={!selectionFormat.hasSelection} aria-pressed={selectionFormat.bold} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('bold')} aria-label="Aplicar negrito à seleção" title={selectionRequiredTitle ?? 'Negrito (Ctrl + B)'}><TextB aria-hidden="true" size={compact ? 13 : 14} weight="bold" /></button>
+        <button disabled={!selectionFormat.hasSelection} aria-pressed={selectionFormat.italic} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('italic')} aria-label="Aplicar itálico à seleção" title={selectionRequiredTitle ?? 'Itálico (Ctrl + I)'}><TextItalic aria-hidden="true" size={compact ? 13 : 14} weight="bold" /></button>
+        <TextColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.color} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('color', color)} />
+        <HighlightColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.highlight} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('highlight', color)} />
+        <button disabled={!selectionFormat.hasSelection} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('clear')} aria-label="Limpar formatação da seleção" title={selectionRequiredTitle ?? 'Limpar formatação da seleção'}><Eraser aria-hidden="true" size={compact ? 13 : 14} weight="duotone" /></button>
+        {toolbarActions}
+      </div>
+      <RichTextEditor
+        ref={editorRef}
+        value={value}
+        html={html}
+        className={className}
+        ariaLabel={ariaLabel}
+        onChange={onChange}
+        onSelectionChange={setSelectionFormat}
+        onKeyDown={onKeyDown}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        readOnly={readOnly}
+      />
+    </>
+  )
+}
+
 function AutoTextarea({
   value,
   onChange,
   className,
   ariaLabel,
   style,
+  onKeyDown,
+  onUndo,
+  onRedo,
 }: {
   value: string
   onChange: (value: string) => void
   className: string
   ariaLabel: string
   style?: CSSProperties
+  onKeyDown?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  onUndo?: () => void
+  onRedo?: () => void
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => {
@@ -512,6 +919,21 @@ function AutoTextarea({
       value={value}
       style={style}
       onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        const modifier = event.ctrlKey || event.metaKey
+        const key = event.key.toLowerCase()
+        if (modifier && key === 'z' && !event.shiftKey && onUndo) {
+          event.preventDefault()
+          onUndo()
+          return
+        }
+        if (modifier && (key === 'y' || (key === 'z' && event.shiftKey)) && onRedo) {
+          event.preventDefault()
+          onRedo()
+          return
+        }
+        onKeyDown?.(event)
+      }}
     />
   )
 }
@@ -526,16 +948,44 @@ const TEXT_COLORS = [
   { value: '#A13029', label: 'Vermelho' },
 ] as const
 
-function TextColorMenu({ currentColor, onSelect, compact = false }: {
+const HIGHLIGHT_COLORS = [
+  { value: '', label: 'Sem marca-texto' },
+  { value: '#FFF2A8', label: 'Amarelo' },
+  { value: '#CFEBDD', label: 'Menta' },
+  { value: '#D7E8FF', label: 'Azul claro' },
+  { value: '#FADADD', label: 'Rosa' },
+  { value: '#E8DDF8', label: 'Lavanda' },
+] as const
+
+type ColorMenuProps = {
   currentColor?: string
   onSelect: (color: string) => void
+  onPreserveSelection: () => void
   compact?: boolean
+  disabled?: boolean
+}
+
+function TextColorMenu(props: ColorMenuProps) {
+  return <FormattingColorMenu {...props} kind="text" colors={TEXT_COLORS} />
+}
+
+function HighlightColorMenu(props: ColorMenuProps) {
+  return <FormattingColorMenu {...props} kind="highlight" colors={HIGHLIGHT_COLORS} />
+}
+
+function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, compact = false, disabled = false, kind, colors }: ColorMenuProps & {
+  kind: 'text' | 'highlight'
+  colors: ReadonlyArray<{ value: string; label: string }>
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const isHighlight = kind === 'highlight'
+  const menuLabel = isHighlight ? 'Cores do marca-texto' : 'Cores do texto'
+  const triggerLabel = isHighlight ? 'Escolher cor do marca-texto' : 'Escolher cor do texto'
+  const isOpen = open && !disabled
 
   useEffect(() => {
-    if (!open) return
+    if (!isOpen) return
     const closeOutside = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -548,36 +998,45 @@ function TextColorMenu({ currentColor, onSelect, compact = false }: {
       window.removeEventListener('pointerdown', closeOutside)
       window.removeEventListener('keydown', closeWithEscape)
     }
-  }, [open])
+  }, [isOpen])
 
   return (
-    <div className={`text-color-control${compact ? ' compact' : ''}`} ref={containerRef}>
+    <div className={`text-color-control${isHighlight ? ' highlight-color-control' : ''}${compact ? ' compact' : ''}`} ref={containerRef}>
       <button
         type="button"
-        className="text-color-trigger"
-        aria-label="Escolher cor do texto"
+        className={`text-color-trigger${isHighlight ? ' highlight-color-trigger' : ''}`}
+        aria-label={triggerLabel}
         aria-haspopup="menu"
-        aria-expanded={open}
-        title="Cor do texto"
+        aria-expanded={isOpen}
+        disabled={disabled}
+        title={disabled ? 'Selecione um trecho do texto para formatar' : isHighlight ? 'Marca-texto' : 'Cor do texto'}
+        onMouseDown={(event) => {
+          event.preventDefault()
+          onPreserveSelection()
+        }}
         onClick={() => setOpen((value) => !value)}
       >
-        <Palette size={compact ? 13 : 14} />
-        {!compact && <span>Cor</span>}
+        {isHighlight ? <HighlighterCircle size={compact ? 13 : 14} weight="duotone" /> : <Palette size={compact ? 13 : 14} />}
+        {!compact && <span>{isHighlight ? 'Marca-texto' : 'Cor'}</span>}
         <span className="current-color-mark" style={{ background: currentColor || 'linear-gradient(135deg, #25302e 0 48%, #f5f7f6 48% 52%, #ffffff 52%)' }} />
       </button>
-      {open && (
-        <div className="text-color-popover" role="menu" aria-label="Cores do texto">
-          <span className="text-color-title">Cor do texto</span>
+      {isOpen && (
+        <div className="text-color-popover" role="menu" aria-label={menuLabel}>
+          <span className="text-color-title">{isHighlight ? 'Marca-texto' : 'Cor do texto'}</span>
           <div className="text-color-grid">
-            {TEXT_COLORS.map((color) => (
+            {colors.map((color) => (
               <button
                 key={color.label}
                 type="button"
                 className={((!currentColor && !color.value) || currentColor?.toLowerCase() === color.value.toLowerCase()) ? 'selected' : ''}
                 role="menuitemradio"
                 aria-checked={(!currentColor && !color.value) || currentColor?.toLowerCase() === color.value.toLowerCase()}
-                aria-label={`Aplicar cor ${color.label}`}
+                aria-label={isHighlight ? `Aplicar marca-texto ${color.label}` : `Aplicar cor ${color.label}`}
                 title={color.label}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  onPreserveSelection()
+                }}
                 onClick={() => {
                   onSelect(color.value)
                   setOpen(false)

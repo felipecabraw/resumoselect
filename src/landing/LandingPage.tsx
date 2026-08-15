@@ -1,7 +1,14 @@
 import {
+  ArrowsMerge,
   ArrowRight,
+  Brain,
+  ClockCounterClockwise,
   CaretDown,
   Check,
+  CreditCard,
+  Crop,
+  Crown,
+  Database,
   DownloadSimple,
   FileDoc,
   FilePdf,
@@ -9,48 +16,61 @@ import {
   Keyboard,
   List,
   LockKey,
+  MagnifyingGlass,
   MonitorArrowUp,
+  MoonStars,
   Scan,
   ShieldCheck,
+  SpeakerHigh,
+  SquaresFour,
+  Sparkle,
   TextT,
+  WifiHigh,
+  WindowsLogo,
   X,
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from '../lib/sounds'
 import './landing.css'
 
 const RELEASES_URL = 'https://github.com/felipecabraw/resumoselect-releases/releases/latest'
 
 const navigation = [
+  { label: 'Método', href: '#metodo' },
   { label: 'Como funciona', href: '#como-funciona' },
   { label: 'Recursos', href: '#recursos' },
-  { label: 'Privacidade', href: '#privacidade' },
-  { label: 'Preço', href: '#preco' },
+  { label: 'Planos', href: '#preco' },
   { label: 'Perguntas', href: '#perguntas' },
 ]
 
-const processSteps = [
-  {
-    title: 'Selecione',
-    description: 'Use um atalho para capturar texto selecionado ou uma área da tela.',
-    icon: Scan,
-  },
-  {
-    title: 'Organize',
-    description: 'Abra tópicos e mantenha cada trecho na ordem em que foi encontrado.',
-    icon: TextT,
-  },
-  {
-    title: 'Finalize',
-    description: 'Revise no editor e salve o resultado em Word ou PDF.',
-    icon: FileDoc,
-  },
+const resources = [
+  { title: 'Captura de texto', description: 'Leve o trecho selecionado direto para o resumo.', icon: TextT },
+  { title: 'Captura de imagem', description: 'Recorte qualquer área visível da tela.', icon: ImageSquare },
+  { title: 'OCR local', description: 'Converta imagens em texto sem enviar o conteúdo.', icon: Scan },
+  { title: 'Tópicos e blocos', description: 'Estruture matérias extensas sem perder a ordem.', icon: SquaresFour },
+  { title: 'Mesclar conteúdo', description: 'Una blocos relacionados em uma ação clara.', icon: ArrowsMerge },
+  { title: 'Busca instantânea', description: 'Encontre termos em resumos longos rapidamente.', icon: MagnifyingGlass },
+  { title: 'Edição de imagens', description: 'Recorte, gire, redimensione e adicione legendas.', icon: Crop },
+  { title: 'Formatação completa', description: 'Use títulos, listas, cores e destaques.', icon: List },
+  { title: 'Histórico de versões', description: 'Compare alterações e restaure versões anteriores.', icon: ClockCounterClockwise },
+  { title: 'Backups de recuperação', description: 'Crie cópias automáticas na pasta Documentos.', icon: Database },
+  { title: 'Tema claro e escuro', description: 'Ajuste a leitura ao seu ambiente de estudo.', icon: MoonStars },
+  { title: 'Word e PDF', description: 'Exporte um material pronto para revisar ou imprimir.', icon: FileDoc },
 ]
 
 const faqs = [
   {
+    question: 'Criar o próprio resumo realmente ajuda a aprender?',
+    answer: 'Pode ajudar quando o aluno seleciona, reorganiza e explica as ideias com as próprias palavras. A evidência é mais forte para aprendizagem ativa, prática de recuperação e revisão distribuída; por isso o ResumoSelect facilita a construção do material, mas não promete aprovação automática.',
+  },
+  {
+    question: 'Para que servem os sons de captura?',
+    answer: 'Cada ação importante tem uma confirmação sonora curta. Ela informa que texto ou imagem entrou no resumo e ajuda a acompanhar o progresso sem desviar os olhos do material. Os sons são feedback de interface; podem ser pausados junto com os atalhos.',
+  },
+  {
     question: 'A cobrança já está ativa?',
-    answer: 'Sim. Depois dos 7 dias gratuitos, você pode escolher R$ 19,90 por 30 dias ou R$ 159,90 por 12 meses, com opção de parcelamento do plano anual em até 12x no cartão.',
+    answer: 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.',
   },
   {
     question: 'A renovação é automática?',
@@ -80,48 +100,35 @@ function safeHttpsUrl(value: string | undefined, fallback: string) {
   }
 }
 
-function useLandingReveal(rootRef: React.RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-
-    const targets = [...root.querySelectorAll<HTMLElement>('[data-reveal]')]
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    if (reducedMotion || !('IntersectionObserver' in window)) {
-      targets.forEach((target) => target.classList.add('is-visible'))
-      return
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return
-          entry.target.classList.add('is-visible')
-          observer.unobserve(entry.target)
-        })
-      },
-      { rootMargin: '0px 0px -10% 0px', threshold: 0.12 },
+function landingPurchaseUrl(planPurchaseUrl?: string, includePlanFallback = true) {
+  const fallback = includePlanFallback
+    ? safeHttpsUrl(
+      import.meta.env.VITE_LANDING_PURCHASE_URL,
+      safeHttpsUrl(
+        import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL,
+        safeHttpsUrl(import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL, ''),
+      ),
     )
+    : safeHttpsUrl(import.meta.env.VITE_LANDING_PURCHASE_URL, '')
 
-    targets.forEach((target) => observer.observe(target))
-    return () => observer.disconnect()
-  }, [rootRef])
+  return safeHttpsUrl(
+    planPurchaseUrl,
+    fallback,
+  )
 }
 
 function CommercialLink({
   className = '',
   children,
   purchaseUrl: planPurchaseUrl,
+  isPlanLink = false,
 }: {
   className?: string
   children: React.ReactNode
   purchaseUrl?: string
+  isPlanLink?: boolean
 }) {
-  const purchaseUrl = safeHttpsUrl(
-    planPurchaseUrl,
-    safeHttpsUrl(import.meta.env.VITE_LANDING_PURCHASE_URL, ''),
-  )
+  const purchaseUrl = landingPurchaseUrl(planPurchaseUrl, !isPlanLink)
   const downloadUrl = safeHttpsUrl(import.meta.env.VITE_LANDING_DOWNLOAD_URL, RELEASES_URL)
   const href = purchaseUrl || downloadUrl
 
@@ -135,27 +142,27 @@ function CommercialLink({
 export function LandingPage() {
   const rootRef = useRef<HTMLElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [activeStep, setActiveStep] = useState(0)
   const purchaseEnabled = useMemo(
-    () => Boolean(safeHttpsUrl(import.meta.env.VITE_LANDING_PURCHASE_URL, '')),
+    () => Boolean(landingPurchaseUrl()),
     [],
   )
   const monthlyPurchaseEnabled = useMemo(
-    () => Boolean(safeHttpsUrl(
-      import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL,
-      safeHttpsUrl(import.meta.env.VITE_LANDING_PURCHASE_URL, ''),
-    )),
+    () => Boolean(landingPurchaseUrl(import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL, false)),
     [],
   )
   const annualPurchaseEnabled = useMemo(
-    () => Boolean(safeHttpsUrl(
-      import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL,
-      safeHttpsUrl(import.meta.env.VITE_LANDING_PURCHASE_URL, ''),
-    )),
+    () => Boolean(landingPurchaseUrl(import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL, false)),
     [],
   )
+  const billingAnswer = purchaseEnabled
+    ? 'A assinatura está disponível depois dos 7 dias gratuitos: R$ 19,90 por 30 dias ou R$ 159,90 por 12 meses, com opção de parcelamento do plano anual em até 12x no cartão.'
+    : 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.'
 
-  useLandingReveal(rootRef)
+  const playFeedback = async (kind: 'text' | 'image' | 'undo') => {
+    if (kind === 'text') await playTextCapturedSound()
+    else if (kind === 'image') await playImageCapturedSound()
+    else await playUndoSound()
+  }
 
   useEffect(() => {
     document.documentElement.classList.add('landing-document')
@@ -164,6 +171,7 @@ export function LandingPage() {
 
   return (
     <main ref={rootRef} className="landing-root">
+      <a className="landing-skip-link" href="#inicio">Ir para o conteúdo</a>
       <header className="landing-nav-shell">
         <nav className="landing-nav" aria-label="Navegação principal">
           <a className="landing-brand" href="#inicio" aria-label="ResumoSelect, início">
@@ -183,8 +191,8 @@ export function LandingPage() {
           </div>
 
           <CommercialLink className="landing-button landing-button-small landing-nav-cta">
-            {purchaseEnabled ? 'Comprar acesso' : 'Baixar para Windows'}
-            <ArrowRight aria-hidden="true" weight="bold" />
+            <WindowsLogo aria-hidden="true" weight="fill" />
+            {purchaseEnabled ? 'Testar no Windows' : 'Baixar para Windows'}
           </CommercialLink>
 
           <button
@@ -201,21 +209,24 @@ export function LandingPage() {
 
       <section id="inicio" className="landing-hero">
         <div className="landing-hero-copy" data-reveal>
-          <span className="landing-eyebrow">ResumoSelect para Windows</span>
-          <h1>Da tela ao resumo pronto.</h1>
-          <p>Capture textos e imagens sem trocar de janela. Organize por tópicos e exporte em Word ou PDF.</p>
+          <span className="landing-eyebrow">Estudo ativo no Windows</span>
+          <h1>O melhor resumo é aquele que você constrói.</h1>
+          <p>Transforme leitura em material de revisão. Capture o que importa, organize com seu raciocínio e avance vendo — e ouvindo — o resumo ganhar forma.</p>
+          <div className="landing-trial-ribbon"><Sparkle aria-hidden="true" weight="fill" /><strong>7 dias grátis</strong><span>Todos os recursos. Sem cartão para começar.</span></div>
           <div className="landing-actions">
             <CommercialLink className="landing-button landing-button-primary">
-              {purchaseEnabled ? 'Comprar acesso' : 'Baixar para Windows'}
+              {purchaseEnabled ? 'Começar teste grátis' : 'Baixar grátis para Windows'}
               <DownloadSimple aria-hidden="true" weight="bold" />
             </CommercialLink>
-            <a className="landing-button landing-button-secondary" href="#como-funciona">
-              Ver como funciona
+            <a className="landing-button landing-button-secondary" href="#produto-real">
+              Ver resumos reais
             </a>
           </div>
+          <small className="landing-hero-note">Windows 10 e 11 · Instalação rápida · Seus resumos ficam no computador</small>
         </div>
 
         <figure className="landing-product-shot" data-reveal>
+          <span className="landing-capture-chip"><Scan aria-hidden="true" /> Captura confirmada</span>
           <div className="landing-window-chrome" aria-hidden="true">
             <span />
             <span />
@@ -223,65 +234,119 @@ export function LandingPage() {
             <strong>ResumoSelect</strong>
           </div>
           <img
-            src="/landing/resumoselect-editor-no-pix.webp"
-            alt="Tela do ResumoSelect com documento organizado em tópicos e atalhos de captura"
-            width="1672"
-            height="941"
+            src="/landing/resumoselect-constitucional.png"
+            alt="Resumo real de Direito Constitucional criado no ResumoSelect, com 21 blocos, atalhos de captura e editor organizado"
+            width="1798"
+            height="1017"
             fetchPriority="high"
           />
-          <figcaption>Editor real do ResumoSelect no Windows</figcaption>
+          <figcaption><span>Produto real</span> Resumo de Direito Constitucional criado no aplicativo</figcaption>
         </figure>
       </section>
 
       <section className="landing-fact-strip" aria-label="Características principais" data-reveal>
+        <span><Sparkle aria-hidden="true" />7 dias grátis</span>
         <span><MonitorArrowUp aria-hidden="true" />Windows 10 e 11</span>
-        <span><Scan aria-hidden="true" />OCR offline</span>
-        <span><FileDoc aria-hidden="true" />Word e PDF</span>
-        <span><LockKey aria-hidden="true" />Dados locais</span>
+        <span><Scan aria-hidden="true" />OCR local</span>
+        <span><LockKey aria-hidden="true" />Conteúdo privado</span>
       </section>
 
-      <section id="como-funciona" className="landing-section landing-process">
-        <div className="landing-process-visual" data-reveal>
-          <img
-            src="/landing/estudo-focado.webp"
-            alt="Pessoa estudando com um documento e um notebook"
-            width="1440"
-            height="960"
-            loading="lazy"
-          />
+      <section id="metodo" className="landing-section landing-method">
+        <div className="landing-method-intro" data-reveal>
+          <span className="landing-eyebrow">O método por trás da ferramenta</span>
+          <h2>Não é copiar por copiar. É escolher, organizar e recuperar.</h2>
+          <p>Quando você produz o próprio resumo, precisa decidir o que é central, relacionar ideias e criar uma estrutura que faça sentido para você. Isso transforma leitura passiva em elaboração ativa.</p>
         </div>
-
-        <div className="landing-process-copy" data-reveal>
-          <h2>Seu material entra no resumo sem quebrar o foco.</h2>
-          <p>Do conteúdo aberto na tela ao arquivo final, cada ação tem um atalho claro.</p>
-
-          <div className="landing-process-list" role="tablist" aria-label="Fluxo de uso">
-            {processSteps.map((step, index) => {
-              const Icon = step.icon
-              const active = index === activeStep
-              return (
-                <button
-                  key={step.title}
-                  className={active ? 'is-active' : ''}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveStep(index)}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>
-                    <strong>{step.title}</strong>
-                    <small>{step.description}</small>
-                  </span>
-                  <ArrowRight aria-hidden="true" className="landing-process-arrow" />
-                </button>
-              )
-            })}
+        <div className="landing-method-grid">
+          <article data-reveal>
+            <span>01</span><Brain aria-hidden="true" />
+            <h3>Geração ativa</h3>
+            <p>Escrever uma síntese pode favorecer o processamento generativo — especialmente quando você seleciona e reorganiza, em vez de apenas transcrever.</p>
+          </article>
+          <article data-reveal>
+            <span>02</span><MagnifyingGlass aria-hidden="true" />
+            <h3>Atenção ao essencial</h3>
+            <p>Resumos de melhor qualidade estão associados a uma leitura mais seletiva das partes relevantes do texto.</p>
+          </article>
+          <article data-reveal>
+            <span>03</span><ClockCounterClockwise aria-hidden="true" />
+            <h3>Recuperação e revisão</h3>
+            <p>Use o resumo que você criou para tentar recordar, testar-se e revisar ao longo do tempo — estratégias com evidência mais robusta para retenção.</p>
+          </article>
+        </div>
+        <div className="landing-evidence" data-reveal>
+          <strong>Base científica, sem promessa fácil.</strong>
+          <p>O ResumoSelect apoia um processo de estudo ativo. Resultados dependem da qualidade do resumo, da prática de recuperação, da revisão distribuída e do esforço do estudante.</p>
+          <div>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/39286556/" target="_blank" rel="noreferrer">Lawson & Mayer, 2024</a>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/9878205/" target="_blank" rel="noreferrer">Slotte & Lonka, 1999</a>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/23746156/" target="_blank" rel="noreferrer">Larsen et al., 2013</a>
+            <a href="https://pubmed.ncbi.nlm.nih.gov/26173288/" target="_blank" rel="noreferrer">Dunlosky et al., 2013</a>
           </div>
+        </div>
+      </section>
 
-          <p className="landing-process-status" role="status">
-            {processSteps[activeStep].description}
-          </p>
+      <section className="landing-sound-section">
+        <div className="landing-sound-copy" data-reveal>
+          <span className="landing-eyebrow">Feedback que acompanha o ritmo</span>
+          <h2>Você ouve o resumo progredir.</h2>
+          <p>Ao capturar texto ou imagem, um som curto confirma a ação. Assim, você mantém os olhos no material e sabe que o conteúdo entrou no documento.</p>
+          <p>Os sinais foram desenhados para serem distintos, breves e informativos. Estudos de interação humano–computador mostram que feedback auditivo pode confirmar ações e comunicar estados de processos; no ResumoSelect, ele funciona como confirmação de progresso, não como alegação de aumentar a memória sozinho.</p>
+          <a href="https://doi.org/10.1207/s15327051hci0202_3" target="_blank" rel="noreferrer">Conheça a base sobre ícones auditivos</a>
+        </div>
+        <div className="landing-sound-console" data-reveal>
+          <div className="landing-sound-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
+          <strong>Experimente as confirmações</strong>
+          <span>Volume discreto. Resposta imediata.</span>
+          <button type="button" onClick={() => void playFeedback('text')}><TextT aria-hidden="true" />Texto capturado<SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('image')}><ImageSquare aria-hidden="true" />Imagem capturada<SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('undo')}><ClockCounterClockwise aria-hidden="true" />Desfazer<SpeakerHigh aria-hidden="true" /></button>
+        </div>
+      </section>
+
+      <section id="como-funciona" className="landing-section landing-app-tour">
+        <header className="landing-app-tour-heading" data-reveal>
+          <span className="landing-eyebrow">O aplicativo em uso</span>
+          <h2>Capture, organize e finalize na mesma área de trabalho.</h2>
+          <p>O fluxo acontece na interface real do ResumoSelect. Você acompanha os blocos crescerem, reorganiza o conteúdo e exporta quando estiver pronto.</p>
+        </header>
+
+        <div className="landing-app-tour-panel" data-reveal>
+          <figure className="landing-app-tour-product">
+            <img
+              src="/landing/resumoselect-penal.png"
+              alt="Área de trabalho real do ResumoSelect com atalhos, imagem capturada, blocos editáveis e opções de exportação"
+              width="1787"
+              height="977"
+              loading="lazy"
+            />
+            <figcaption><span>Interface real</span> Resumo de Direito Penal em construção</figcaption>
+          </figure>
+
+          <div className="landing-app-tour-details">
+            <article>
+              <span>01</span><Scan aria-hidden="true" />
+              <div><strong>Capture sem trocar de janela</strong><p>Use Alt + A para texto e Alt + S para qualquer área visível da tela.</p></div>
+            </article>
+            <article>
+              <span>02</span><ArrowsMerge aria-hidden="true" />
+              <div><strong>Organize blocos e tópicos</strong><p>Mova, edite e use “Mesclar acima” para reunir ideias relacionadas.</p></div>
+            </article>
+            <article>
+              <span>03</span><FileDoc aria-hidden="true" />
+              <div><strong>Finalize em DOCX ou PDF</strong><p>Revise o material no próprio editor e exporte no formato que preferir.</p></div>
+            </article>
+            <article>
+              <span>04</span><Brain aria-hidden="true" />
+              <div><strong>Revise sempre o seu próprio resumo</strong><p>Crie seu material de forma fácil e intuitiva e tenha uma base realmente sua para revisar quando precisar.</p></div>
+            </article>
+            <div className="landing-app-tour-actions" aria-label="Recursos visíveis na interface">
+              <span><TextT aria-hidden="true" />Texto</span>
+              <span><ImageSquare aria-hidden="true" />Imagem</span>
+              <span><SquaresFour aria-hidden="true" />Tópicos</span>
+              <span><FilePdf aria-hidden="true" />PDF</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -303,14 +368,12 @@ export function LandingPage() {
             </div>
           </article>
 
-          <article className="landing-feature landing-feature-image" data-reveal>
-            <img
-              src="/landing/resumoselect-editor-no-pix.webp"
-              alt="Interface do editor com tópicos organizados"
-              width="1672"
-              height="941"
-              loading="lazy"
-            />
+          <article className="landing-feature landing-feature-workspace" data-reveal>
+            <div className="landing-workspace-map" aria-hidden="true">
+              <span>Texto</span><span>Imagem</span><span>Tópico</span>
+              <i /><i /><i />
+              <strong>Resumo em andamento</strong>
+            </div>
             <div>
               <ImageSquare aria-hidden="true" />
               <h3>Texto e imagem no mesmo fluxo</h3>
@@ -331,6 +394,43 @@ export function LandingPage() {
             </div>
             <h3>Finalize no formato certo</h3>
             <p>Salve em DOCX editável ou PDF diagramado, com tópicos, listas e imagens.</p>
+          </article>
+        </div>
+
+        <div className="landing-resource-grid" data-reveal>
+          {resources.map((resource) => {
+            const Icon = resource.icon
+            return (
+              <article key={resource.title}>
+                <Icon aria-hidden="true" />
+                <div><strong>{resource.title}</strong><span>{resource.description}</span></div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+
+      <section id="produto-real" className="landing-section landing-real-product">
+        <div className="landing-section-heading" data-reveal>
+          <span className="landing-eyebrow">Por dentro do fluxo</span>
+          <h2>Recursos profundos, apresentados com clareza.</h2>
+          <p>Cada etapa foi pensada para reduzir esforço operacional e deixar mais energia para compreender, organizar e revisar.</p>
+        </div>
+        <div className="landing-system-showcase" data-reveal>
+          <article className="landing-system-card landing-system-ocr">
+            <span><Scan aria-hidden="true" />OCR local</span>
+            <div aria-hidden="true"><i>Imagem</i><ArrowRight /><i>Texto editável</i></div>
+            <p>Reconhecimento no computador, sem enviar o conteúdo para servidores.</p>
+          </article>
+          <article className="landing-system-card landing-system-history">
+            <span><ClockCounterClockwise aria-hidden="true" />Histórico de versões</span>
+            <div aria-hidden="true"><i /><i /><i /><b>Restaurar</b></div>
+            <p>Volte a versões anteriores enquanto experimenta novas estruturas.</p>
+          </article>
+          <article className="landing-system-card landing-system-theme">
+            <span><MoonStars aria-hidden="true" />Conforto visual</span>
+            <div aria-hidden="true"><i>Claro</i><b /><i>Escuro</i></div>
+            <p>Escolha o tema que combina com seu ambiente e sua rotina.</p>
           </article>
         </div>
       </section>
@@ -354,7 +454,7 @@ export function LandingPage() {
           </div>
           <div>
             <MonitorArrowUp aria-hidden="true" />
-            <strong>Backups externos</strong>
+            <strong>Backups de recuperação</strong>
             <span>Cópias automáticas ficam na pasta Documentos para sobreviver a atualizações.</span>
           </div>
         </div>
@@ -362,21 +462,31 @@ export function LandingPage() {
 
       <section id="preco" className="landing-section landing-pricing">
         <div className="landing-pricing-copy" data-reveal>
-          <span className="landing-eyebrow">Planos simples</span>
-          <h2>Escolha seu período de acesso.</h2>
-          <p>Continue no plano mensal ou economize R$ 78,90 com 12 meses de ResumoSelect Pro.</p>
+          <span className="landing-eyebrow">Assinatura ResumoSelect Pro</span>
+          <h2>Seu material de revisão custa menos do que você imagina.</h2>
+          <p>Use tudo por 7 dias. Depois, escolha 30 dias de acesso ou economize R$ 78,90 no plano de 12 meses.</p>
           <div className="landing-launch-note">
-            <strong>Comece sem pagar</strong>
-            <span>Crie sua conta e teste todos os recursos por 7 dias antes de escolher um plano.</span>
+            <span className="landing-launch-number">7</span>
+            <div><strong>dias completos sem pagar</strong><span>Sem cartão para começar. Você decide o plano somente depois do teste.</span></div>
+          </div>
+          <div className="landing-payment-assurance">
+            <CreditCard aria-hidden="true" />
+            <span>
+              <strong>{purchaseEnabled ? 'Checkout seguro Mercado Pago' : 'Checkout em homologação'}</strong>
+              {purchaseEnabled
+                ? 'Pagamento processado fora do ResumoSelect.'
+                : 'Os links de compra serão liberados após os testes de pagamento.'}
+            </span>
           </div>
         </div>
 
         <div className="landing-plan-grid" data-reveal>
           <article className="landing-price-panel">
+            <span className="landing-plan-label">Flexibilidade</span>
             <div className="landing-price">
               <span>Plano mensal</span>
               <strong><small>R$</small> 19,90</strong>
-              <small>por 30 dias após o período gratuito</small>
+              <small>30 dias de acesso após o teste</small>
             </div>
             <div className="landing-price-benefits">
               <span><Check aria-hidden="true" weight="bold" />7 dias gratuitos para começar</span>
@@ -387,24 +497,27 @@ export function LandingPage() {
             <CommercialLink
               className="landing-button landing-button-secondary landing-price-button"
               purchaseUrl={import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL}
+              isPlanLink
             >
-              {monthlyPurchaseEnabled ? 'Comprar 30 dias' : 'Baixar para Windows'}
+              {monthlyPurchaseEnabled ? 'Assinar plano mensal' : 'Começar 7 dias grátis'}
               <ArrowRight aria-hidden="true" weight="bold" />
             </CommercialLink>
             <small className="landing-price-footnote">
               {monthlyPurchaseEnabled
-                ? 'Pagamento concluído em ambiente externo seguro.'
-                : 'Instale e comece seus 7 dias gratuitos.'}
+                ? 'Pagamento único, sem renovação automática.'
+                : 'Crie sua conta agora e escolha o plano depois.'}
             </small>
           </article>
 
           <article className="landing-price-panel landing-price-panel-featured">
-            <span className="landing-plan-badge">Melhor valor</span>
+            <div className="landing-plan-badge"><Crown aria-hidden="true" weight="fill" /><span><strong>Melhor escolha</strong><small>Maior economia</small></span></div>
+            <span className="landing-saving-flag">Economize 33%</span>
             <div className="landing-price">
               <span>Plano anual</span>
               <strong><small>R$</small> 159,90</strong>
               <small>por 12 meses de acesso</small>
-              <b>ou em até 12x no cartão</b>
+              <b>equivale a R$ 13,33 por mês</b>
+              <em>ou em até 12x no cartão</em>
             </div>
             <div className="landing-price-benefits">
               <span><Check aria-hidden="true" weight="bold" />Economize R$ 78,90 no ano</span>
@@ -415,14 +528,15 @@ export function LandingPage() {
             <CommercialLink
               className="landing-button landing-button-primary landing-price-button"
               purchaseUrl={import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL}
+              isPlanLink
             >
-              {annualPurchaseEnabled ? 'Comprar plano anual' : 'Baixar para Windows'}
+              {annualPurchaseEnabled ? 'Assinar plano anual' : 'Começar 7 dias grátis'}
               <ArrowRight aria-hidden="true" weight="bold" />
             </CommercialLink>
             <small className="landing-price-footnote">
               {annualPurchaseEnabled
-                ? 'Pagamento concluído em ambiente externo seguro.'
-                : 'Instale e comece seus 7 dias gratuitos.'}
+                ? 'Pagamento único, sem renovação automática.'
+                : 'Crie sua conta agora e escolha o plano depois.'}
             </small>
           </article>
         </div>
@@ -432,6 +546,16 @@ export function LandingPage() {
         <div className="landing-section-heading" data-reveal>
           <h2>Perguntas antes de instalar.</h2>
           <p>O essencial sobre acesso, privacidade e compatibilidade.</p>
+          <figure className="landing-faq-student">
+            <img
+              src="/landing/estudante-resumo-concluido.webp"
+              alt="Estudante satisfeito revisando o próprio resumo organizado"
+              width="1280"
+              height="854"
+              loading="lazy"
+            />
+            <figcaption><strong>Seu material. Seu ritmo.</strong><span>Mais segurança para revisar o que você construiu.</span></figcaption>
+          </figure>
         </div>
         <div className="landing-faq-list" data-reveal>
           {faqs.map((faq) => (
@@ -440,21 +564,34 @@ export function LandingPage() {
                 <span>{faq.question}</span>
                 <CaretDown aria-hidden="true" />
               </summary>
-              <p>{faq.answer}</p>
+              <p>{faq.question === 'A cobrança já está ativa?' ? billingAnswer : faq.answer}</p>
             </details>
           ))}
         </div>
       </section>
 
       <section className="landing-final-cta" data-reveal>
-        <div>
-          <h2>Capture a ideia antes que o foco escape.</h2>
-          <p>Instale no Windows e transforme o material aberto na tela em um documento organizado.</p>
+        <div className="landing-final-copy">
+          <span className="landing-eyebrow">Sua próxima revisão começa agora</span>
+          <h2>O conteúdo é seu. O resumo também deve ser.</h2>
+          <p>Instale no Windows, use todos os recursos por 7 dias e transforme o material aberto na tela em conhecimento organizado.</p>
+          <div className="landing-system-requirements" aria-label="Requisitos do sistema">
+            <span><WindowsLogo aria-hidden="true" weight="fill" /><strong>Windows 10 ou 11</strong><small>Computador com arquitetura x64</small></span>
+            <span><WifiHigh aria-hidden="true" /><strong>Conexão para ativação</strong><small>Conta, licença, pagamentos e atualizações</small></span>
+            <span><LockKey aria-hidden="true" /><strong>Documentos locais</strong><small>Seus resumos permanecem no computador</small></span>
+          </div>
         </div>
-        <CommercialLink className="landing-button landing-button-primary">
-          {purchaseEnabled ? 'Comprar acesso' : 'Baixar para Windows'}
-          <DownloadSimple aria-hidden="true" weight="bold" />
-        </CommercialLink>
+        <div className="landing-final-download">
+          <WindowsLogo aria-hidden="true" weight="fill" className="landing-windows-mark" />
+          <span className="landing-download-kicker">Aplicativo para Windows</span>
+          <strong>Pronto para criar seu próprio material?</strong>
+          <small>Instalação rápida · 7 dias grátis · Sem cartão</small>
+          <CommercialLink className="landing-button landing-button-primary">
+            <span>{purchaseEnabled ? 'Começar teste grátis' : 'Baixar para Windows'}<small>Windows 10/11 · x64</small></span>
+            <DownloadSimple aria-hidden="true" weight="bold" />
+          </CommercialLink>
+          <small className="landing-download-note">Download pelo repositório oficial do ResumoSelect.</small>
+        </div>
       </section>
 
       <footer className="landing-footer">

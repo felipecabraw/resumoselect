@@ -20,7 +20,9 @@ npx supabase db push --linked
 npx supabase functions deploy start-trial activate-device issue-license create-checkout checkout-status mercado-pago-webhook --project-ref oembaepwgmpvonoxstdl --use-api --import-map supabase/functions/deno.json
 ```
 
-Execute pgTAP e os advisors de segurança/desempenho antes de continuar.
+Execute pgTAP em CI ou em outro runner externo autorizado — nunca nesta máquina
+e sem Docker/WSL local — e consulte os advisors de segurança/desempenho antes de
+continuar.
 
 ## 2. Homologar o Mercado Pago
 

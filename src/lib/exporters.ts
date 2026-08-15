@@ -2,6 +2,7 @@ import {
   AlignmentType,
   Document,
   HeadingLevel,
+  HighlightColor,
   ImageRun,
   PageOrientation,
   Packer,
@@ -191,23 +192,45 @@ function normalizeDocxColor(color: string | null) {
   return rgb.map((value) => value.toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 
-function inheritedRunStyle(element: Element, parent: { bold?: boolean; italics?: boolean; color?: string }) {
+function normalizeDocxHighlight(color: string | null) {
+  const normalized = normalizeDocxColor(color)
+  if (!normalized) return undefined
+  const highlights: Record<string, (typeof HighlightColor)[keyof typeof HighlightColor]> = {
+    FFF2A8: HighlightColor.YELLOW,
+    CFEBDD: HighlightColor.GREEN,
+    D7E8FF: HighlightColor.CYAN,
+    FADADD: HighlightColor.MAGENTA,
+    E8DDF8: HighlightColor.LIGHT_GRAY,
+  }
+  return highlights[normalized] ?? HighlightColor.YELLOW
+}
+
+type DocxRunStyle = {
+  bold?: boolean
+  italics?: boolean
+  color?: string
+  highlight?: (typeof HighlightColor)[keyof typeof HighlightColor]
+}
+
+function inheritedRunStyle(element: Element, parent: DocxRunStyle) {
   const tag = element.tagName.toLowerCase()
   const style = (element as HTMLElement).style
   const weight = style.fontWeight
   const color = normalizeDocxColor(style.color || element.getAttribute('color'))
+  const highlight = normalizeDocxHighlight(style.backgroundColor)
 
   return {
     bold: parent.bold || tag === 'b' || tag === 'strong' || Number.parseInt(weight, 10) >= 600 || weight === 'bold',
     italics: parent.italics || tag === 'i' || tag === 'em' || style.fontStyle === 'italic',
     color: color ?? parent.color,
+    highlight: highlight ?? parent.highlight,
   }
 }
 
-function nodeToRuns(node: Node, style: { bold?: boolean; italics?: boolean; color?: string }): TextRun[] {
+function nodeToRuns(node: Node, style: DocxRunStyle): TextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent?.replace(/[\s\u00a0]+/gu, ' ') ?? ''
-    return text ? [new TextRun({ text, bold: style.bold, italics: style.italics, color: style.color, size: 23, font: 'Aptos' })] : []
+    return text ? [new TextRun({ text, bold: style.bold, italics: style.italics, color: style.color, highlight: style.highlight, size: 23, font: 'Aptos' })] : []
   }
 
   if (!(node instanceof Element)) return []

@@ -36,7 +36,11 @@ export type CommercialClient = {
       data: { session: AuthSession | null }
       error: ServiceError | null
     }>
-    signUp: (credentials: { email: string; password: string }) => Promise<{
+    signUp: (credentials: {
+      email: string
+      password: string
+      options: { data: { full_name: string } }
+    }) => Promise<{
       data: { user: AuthUser | null; session: AuthSession | null }
       error: ServiceError | null
     }>
@@ -94,7 +98,7 @@ export type CommercialAuthResult = {
 export type CommercialAccessController = {
   initialize: () => Promise<CommercialAccessSnapshot>
   refresh: () => Promise<CommercialAccessSnapshot>
-  signUp: (email: string, password: string) => Promise<CommercialAuthResult>
+  signUp: (fullName: string, email: string, password: string) => Promise<CommercialAuthResult>
   verifyEmail: (email: string, token: string) => Promise<CommercialAuthResult>
   resendConfirmation: (email: string) => Promise<void>
   signIn: (email: string, password: string) => Promise<CommercialAuthResult>
@@ -245,12 +249,28 @@ function fromLicenseStatus(
 function serviceError(error: ServiceError, fallbackCode: string): CommercialAccessError {
   const code = error.code ?? fallbackCode
   const friendlyMessages: Record<string, string> = {
+    invalid_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    invalid_login_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    user_already_exists: 'Este e-mail já possui uma conta. Use a opção Entrar.',
+    email_exists: 'Este e-mail já possui uma conta. Use a opção Entrar.',
+    email_address_invalid: 'Digite um e-mail válido para continuar.',
+    weak_password: 'Escolha uma senha mais forte, com pelo menos 8 caracteres.',
+    password_too_short: 'A senha precisa ter pelo menos 8 caracteres.',
+    signup_disabled: 'Novos cadastros estão temporariamente indisponíveis.',
+    over_request_rate_limit: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    request_rate_limit_exceeded: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
     email_not_confirmed: 'Confirme seu e-mail com o código de 6 dígitos antes de entrar.',
     otp_expired: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
+    token_already_used: 'Este código já foi utilizado. Solicite um novo código.',
     over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
     email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
   }
-  return new CommercialAccessError(code, friendlyMessages[code] ?? error.message)
+  const rawMessage = error.message.trim()
+  const message = friendlyMessages[code]
+    ?? (/failed to fetch|network|timeout/iu.test(rawMessage)
+      ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
+      : rawMessage || 'Não foi possível concluir o acesso.')
+  return new CommercialAccessError(code, message)
 }
 
 function requiresEmailConfirmation(error: ServiceError): boolean {
@@ -303,11 +323,21 @@ export class CommercialAccessService {
     return this.provision(data.session.user)
   }
 
-  async signUp(email: string, password: string): Promise<CommercialAuthResult> {
+  async signUp(fullName: string, email: string, password: string): Promise<CommercialAuthResult> {
+    const normalizedFullName = fullName.trim().replace(/\s+/gu, ' ')
+    if (normalizedFullName.length < 2 || normalizedFullName.length > 100) {
+      throw new CommercialAccessError(
+        'invalid_full_name',
+        'Digite seu nome completo, com no máximo 100 caracteres.',
+      )
+    }
     const normalizedEmail = email.trim().toLowerCase()
     const { data, error } = await this.client.auth.signUp({
       email: normalizedEmail,
       password,
+      options: {
+        data: { full_name: normalizedFullName },
+      },
     })
     if (error) throw serviceError(error, 'sign_up_failed')
     if (!data.session) {

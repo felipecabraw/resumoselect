@@ -2,7 +2,8 @@
 
 Este diretório contém a fundação de acesso do ResumoSelect Pro. Os documentos
 do usuário continuam armazenados exclusivamente no SQLite local; o Supabase
-guarda apenas conta, trial, licença e dispositivos.
+guarda apenas nome e e-mail da conta, trial, licença e dispositivos. O cadastro
+não solicita nem persiste CPF.
 
 ## Projeto remoto
 
@@ -13,6 +14,24 @@ guarda apenas conta, trial, licença e dispositivos.
 
 Este projeto é independente. Nunca use nestes comandos a referência do projeto
 Uiag/controle de contratos.
+
+## Regra operacional obrigatória
+
+Este repositório usa **somente o Supabase externo**. Não instale ou use Docker
+ou WSL para este projeto e não execute `supabase start`, comandos com `--local`,
+`supabase db reset --local` ou `supabase test db` nesta máquina.
+
+Para migrations, confirme primeiro o projeto vinculado e faça a simulação:
+
+```sh
+npx supabase migration list --linked
+npx supabase db push --dry-run --linked
+```
+
+Após uma publicação autorizada, valide a migration remota, o catálogo SQL e os
+consultores de segurança e desempenho pelo Supabase remoto. Os cenários pgTAP
+devem rodar apenas em CI ou em um ambiente externo dedicado que possua seu
+próprio executor; nunca no computador local.
 
 ## Regras implementadas
 
@@ -47,19 +66,19 @@ consultar somente os próprios registros e executar as três rotinas vinculadas
 
 ## Validação
 
-Pré-requisitos locais: Node.js 22+ e, para pgTAP local, Docker e Deno 2.
+Pré-requisito local: Node.js 22+. A validação do banco é feita somente no
+Supabase externo.
 
 ```sh
 npm test
 npx supabase db push --dry-run --linked
-npx supabase test db --linked
 deno task --config supabase/functions/deno.json check
 deno task --config supabase/functions/deno.json test
 ```
 
-Sem Docker, os cenários SQL podem ser executados no projeto de homologação
-dentro de uma transação com `ROLLBACK`. Depois de qualquer alteração DDL,
-execute novamente os consultores de segurança e desempenho do Supabase.
+Depois de qualquer alteração DDL autorizada, execute novamente os consultores
+de segurança e desempenho do Supabase e confira as políticas/RLS no catálogo
+SQL remoto.
 
 Para publicar as funções usando o bundler remoto:
 

@@ -1,14 +1,14 @@
 import {
-  Download,
+  ArrowCounterClockwise,
+  DownloadSimple,
   FileArchive,
   FileText,
   Keyboard,
-  ListOrdered,
-  MonitorDown,
-  RotateCcw,
+  ListNumbers,
+  Monitor,
   ToggleLeft,
   ToggleRight,
-} from 'lucide-react'
+} from '@phosphor-icons/react'
 
 import type { SaveState, ShortcutSettings, SummaryDocument } from '../types'
 
@@ -76,35 +76,37 @@ export function Toolbar({
       </div>
 
       <div className="toolbar-actions">
-        <button disabled={captureDisabled} onClick={onToggleShortcuts} title="Ativar ou desativar atalhos">
-          {shortcutsEnabled ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
+        <button className="toolbar-action--shortcuts" disabled={captureDisabled} onClick={onToggleShortcuts} title="Ativar ou desativar atalhos">
+          {shortcutsEnabled
+            ? <ToggleRight aria-hidden="true" size={18} weight="duotone" />
+            : <ToggleLeft aria-hidden="true" size={18} weight="duotone" />}
           Atalhos
         </button>
-        <button disabled={captureDisabled} onClick={onCaptureText} title={`Capturar texto (${shortcuts.text})`}>
-          <Keyboard size={18} />
+        <button className="toolbar-action--text" disabled={captureDisabled} onClick={onCaptureText} title={`Capturar texto (${shortcuts.text})`}>
+          <Keyboard aria-hidden="true" size={18} weight="duotone" />
           Texto
         </button>
-        <button disabled={captureDisabled} onClick={onCaptureImage} title={`Capturar imagem (${shortcuts.image})`}>
-          <MonitorDown size={18} />
+        <button className="toolbar-action--image" disabled={captureDisabled} onClick={onCaptureImage} title={`Capturar imagem (${shortcuts.image})`}>
+          <Monitor aria-hidden="true" size={18} weight="duotone" />
           Imagem
         </button>
-        <button disabled={captureDisabled} onClick={onCreateTopic} title={`Novo ${topicShortcutLabel.toLowerCase()} (${shortcuts.topic})`}>
-          <ListOrdered size={18} />
+        <button className="toolbar-action--topic" disabled={captureDisabled} onClick={onCreateTopic} title={`Novo ${topicShortcutLabel.toLowerCase()} (${shortcuts.topic})`}>
+          <ListNumbers aria-hidden="true" size={18} weight="duotone" />
           {topicShortcutLabel}
         </button>
-        <button disabled={captureDisabled} onClick={onUndo} title={`Desfazer (${shortcuts.undo})`}>
-          <RotateCcw size={18} />
+        <button className="toolbar-action--undo toolbar-action--icon-only" disabled={captureDisabled} onClick={onUndo} title={`Desfazer (${shortcuts.undo})`} aria-label={`Desfazer (${shortcuts.undo})`}>
+          <ArrowCounterClockwise aria-hidden="true" size={18} weight="duotone" />
         </button>
-        <button disabled={exportDisabled} onClick={onExportDocx} title="Exportar DOCX">
-          <FileText size={18} />
+        <button className="toolbar-action--export" disabled={exportDisabled} onClick={onExportDocx} title="Exportar DOCX">
+          <FileText aria-hidden="true" size={18} weight="duotone" />
           DOCX
         </button>
-        <button disabled={exportDisabled} onClick={onExportPdf} title="Exportar PDF">
-          <FileArchive size={18} />
+        <button className="toolbar-action--export" disabled={exportDisabled} onClick={onExportPdf} title="Exportar PDF">
+          <FileArchive aria-hidden="true" size={18} weight="duotone" />
           PDF
         </button>
         <button disabled={exportDisabled} className="primary-action" onClick={onFinish}>
-          <Download size={18} />
+          <DownloadSimple aria-hidden="true" size={18} weight="duotone" />
           {isExporting ? 'Finalizando…' : 'Finalizar'}
         </button>
       </div>

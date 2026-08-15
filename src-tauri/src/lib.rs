@@ -8,7 +8,10 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicIsize, Ordering},
+        mpsc, Mutex, OnceLock,
+    },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -16,7 +19,7 @@ use std::{
 #[cfg(windows)]
 use windows::core::PCWSTR;
 #[cfg(windows)]
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 #[cfg(windows)]
 use windows::Win32::Graphics::Dwm::DwmFlush;
 #[cfg(windows)]
@@ -37,7 +40,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_CONTROL, VK_MENU,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, SetForegroundWindow,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, WH_MOUSE_LL, WM_MBUTTONDOWN,
+    WM_MBUTTONUP,
+};
 
 use arboard::Clipboard;
 use base64::{engine::general_purpose, Engine as _};
@@ -67,6 +74,13 @@ const AUTOMATIC_BACKUP_RETENTION: usize = 10;
 const AUTOMATIC_BACKUP_PREFIX: &str = "resumoselect-backup-";
 const RECOVERY_BACKUP_PREFIX: &str = "resumoselect-recovery-";
 const MAX_RECOVERY_DOCUMENTS: usize = 10_000;
+
+#[cfg(windows)]
+static MIDDLE_MOUSE_CAPTURE_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static MIDDLE_MOUSE_TARGET_WINDOW: AtomicIsize = AtomicIsize::new(0);
+#[cfg(windows)]
+static MIDDLE_MOUSE_CAPTURE_SENDER: OnceLock<mpsc::Sender<Option<isize>>> = OnceLock::new();
 
 impl Default for AppState {
     fn default() -> Self {
@@ -1140,6 +1154,105 @@ fn finish_text_capture(app: &AppHandle) {
     }
 }
 
+fn spawn_selected_text_capture(app: AppHandle, target_window: Option<isize>) {
+    if !begin_text_capture(&app) {
+        let _ = app.emit(
+            "text-capture-failed",
+            "Captura de texto ja esta em andamento".to_string(),
+        );
+        return;
+    }
+
+    thread::spawn(move || {
+        let result = capture_selected_text_value(target_window);
+        finish_text_capture(&app);
+        match result {
+            Ok(text) => match license_runtime::require_valid_license() {
+                Ok(()) => {
+                    let _ = app.emit("text-captured", text);
+                }
+                Err(error) => emit_license_access_denied(&app, error),
+            },
+            Err(error) => {
+                let _ = app.emit("text-capture-failed", error);
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn middle_mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 && MIDDLE_MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+        match wparam.0 as u32 {
+            WM_MBUTTONDOWN => {
+                let foreground = unsafe { GetForegroundWindow() };
+                MIDDLE_MOUSE_TARGET_WINDOW.store(foreground.0 as isize, Ordering::Relaxed);
+                return LRESULT(1);
+            }
+            WM_MBUTTONUP => {
+                let target = MIDDLE_MOUSE_TARGET_WINDOW.swap(0, Ordering::Relaxed);
+                if target != 0 {
+                    if let Some(sender) = MIDDLE_MOUSE_CAPTURE_SENDER.get() {
+                        let _ = sender.send(Some(target));
+                    }
+                }
+                return LRESULT(1);
+            }
+            _ => {}
+        }
+    }
+
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+#[cfg(windows)]
+fn start_middle_mouse_capture(app: AppHandle) {
+    let (sender, receiver) = mpsc::channel::<Option<isize>>();
+    if MIDDLE_MOUSE_CAPTURE_SENDER.set(sender).is_err() {
+        return;
+    }
+
+    let capture_app = app.clone();
+    thread::spawn(move || {
+        while let Ok(target_window) = receiver.recv() {
+            if !MIDDLE_MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+                continue;
+            }
+            if let Err(error) = license_runtime::require_valid_license() {
+                emit_license_access_denied(&capture_app, error);
+                continue;
+            }
+            spawn_selected_text_capture(capture_app.clone(), target_window);
+        }
+    });
+
+    thread::spawn(move || {
+        let hook = match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(middle_mouse_hook), None, 0) }
+        {
+            Ok(hook) => hook,
+            Err(error) => {
+                let _ = app.emit(
+                    "middle-mouse-capture-failed",
+                    format!("Não foi possível ativar a captura pela rodinha: {error}"),
+                );
+                return;
+            }
+        };
+
+        let mut message = MSG::default();
+        while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+            unsafe {
+                let _ = TranslateMessage(&message);
+                let _ = DispatchMessageW(&message);
+            }
+        }
+        let _ = unsafe { UnhookWindowsHookEx(hook) };
+    });
+}
+
+#[cfg(not(windows))]
+fn start_middle_mouse_capture(_app: AppHandle) {}
+
 fn emit_license_access_denied(app: &AppHandle, error: String) {
     let _ = app.emit("license-access-denied", error);
 }
@@ -1190,6 +1303,8 @@ fn set_shortcuts_enabled(
         .shortcuts_enabled
         .lock()
         .map_err(|_| "Estado dos atalhos indisponivel".to_string())? = enabled;
+    #[cfg(windows)]
+    MIDDLE_MOUSE_CAPTURE_ENABLED.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 #[tauri::command]
@@ -2072,6 +2187,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .setup(|app| {
+            start_middle_mouse_capture(app.handle().clone());
+            Ok(())
+        })
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {

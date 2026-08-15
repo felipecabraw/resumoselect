@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it } from 'vitest'
 import { appendCapture, mergeSelectedTextBlocks, normalizeDocument, undoLatestCapture } from './documentModel'
 import type { SummaryDocument } from '../types'
@@ -61,12 +63,12 @@ describe('documentModel', () => {
     expect(mergeSelectedTextBlocks(document, ['a', 'topic'])).toBeNull()
   })
 
-  it('keeps the leading block appearance when merging formatted text', () => {
+  it('keeps each inline appearance when merging formatted text', () => {
     const document: SummaryDocument = {
       ...base,
       blocks: [
         { id: 'a', kind: 'text', content: 'Primeiro', html: '<p style="font-weight: 700">Primeiro</p>', createdAt: '2026-01-01T00:00:01Z' },
-        { id: 'b', kind: 'text', content: 'Segundo', createdAt: '2026-01-01T00:00:02Z' },
+        { id: 'b', kind: 'text', content: 'Segundo', html: '<p>Texto <em>em itálico</em></p>', createdAt: '2026-01-01T00:00:02Z' },
       ],
     }
 
@@ -74,7 +76,7 @@ describe('documentModel', () => {
 
     expect(merged?.blocks[0]).toMatchObject({
       content: 'Primeiro\n\nSegundo',
-      html: '<p style="font-weight: 700">Primeiro<br><br>Segundo</p>',
+      html: '<p style="font-weight: 700;">Primeiro</p><p><br></p><p>Texto <em>em itálico</em></p>',
     })
   })
 })

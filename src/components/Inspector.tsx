@@ -1,4 +1,13 @@
-import { CheckCircle2, CircleAlert, Command, FileImage, FileText, ListOrdered, Settings2 } from 'lucide-react'
+import {
+  CheckCircle,
+  Command,
+  FileText,
+  Image,
+  ListNumbers,
+  MouseMiddleClick,
+  SlidersHorizontal,
+  WarningCircle,
+} from '@phosphor-icons/react'
 
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
 
@@ -24,7 +33,9 @@ export function Inspector({
       <section className="capture-panel">
         <h2>Captura</h2>
         <div className={shortcutsEnabled ? 'status-card enabled' : 'status-card'}>
-          {shortcutsEnabled ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}
+          {shortcutsEnabled
+            ? <CheckCircle aria-hidden="true" size={18} weight="duotone" />
+            : <WarningCircle aria-hidden="true" size={18} weight="duotone" />}
           <span>{shortcutsEnabled ? 'Atalhos ativos' : 'Atalhos pausados'}</span>
         </div>
       </section>
@@ -34,10 +45,11 @@ export function Inspector({
           <span>{shortcutsEnabled ? 'Ativos' : 'Pausados'}</span>
         </div>
         <p className="shortcut-hint">Use as combinações em qualquer janela.</p>
-        <ShortcutRow icon={<FileText size={16} />} label="Texto selecionado" tone="text" value={shortcuts.text} />
-        <ShortcutRow icon={<FileImage size={16} />} label="Área da tela" tone="image" value={shortcuts.image} />
-        <ShortcutRow icon={<ListOrdered size={16} />} label="Novo tópico" tone="topic" value={shortcuts.topic} />
-        <ShortcutRow icon={<Command size={16} />} label="Desfazer último" tone="undo" value={shortcuts.undo} />
+        <ShortcutRow icon={<FileText aria-hidden="true" size={16} weight="duotone" />} label="Texto selecionado" tone="text" value={shortcuts.text} />
+        <ShortcutRow icon={<MouseMiddleClick aria-hidden="true" size={16} weight="duotone" />} label="Alternativa para texto" tone="mouse" value="Clique da rodinha" />
+        <ShortcutRow icon={<Image aria-hidden="true" size={16} weight="duotone" />} label="Área da tela" tone="image" value={shortcuts.image} />
+        <ShortcutRow icon={<ListNumbers aria-hidden="true" size={16} weight="duotone" />} label="Novo tópico" tone="topic" value={shortcuts.topic} />
+        <ShortcutRow icon={<Command aria-hidden="true" size={16} weight="duotone" />} label="Desfazer último" tone="undo" value={shortcuts.undo} />
       </section>
 
       <section className="document-panel">
@@ -65,7 +77,7 @@ export function Inspector({
       <section className="preferences">
         <h2>Preferências</h2>
         <button onClick={onOpenPreferences}>
-          <Settings2 size={16} />
+          <SlidersHorizontal aria-hidden="true" size={16} weight="duotone" />
           Configurar atalhos
         </button>
       </section>
@@ -81,7 +93,7 @@ function ShortcutRow({
 }: {
   icon: React.ReactNode
   label: string
-  tone: 'text' | 'image' | 'topic' | 'undo'
+  tone: 'text' | 'mouse' | 'image' | 'topic' | 'undo'
   value: string
 }) {
   return (

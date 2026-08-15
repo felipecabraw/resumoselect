@@ -1,5 +1,5 @@
 import type { CaptureBlock, SummaryDocument, TopicContentItem } from '../types'
-import { buildFormattedHtml } from './textFormatting'
+import { mergeRichTextHtml } from './textFormatting'
 import { normalizeTextFlow } from './textNormalization'
 
 type LegacyTopicItem = Omit<Extract<TopicContentItem, { kind: 'text' }>, 'kind'> & { kind?: 'text' }
@@ -114,9 +114,10 @@ export function mergeSelectedTextBlocks(
   const merged: CaptureBlock = {
     ...first,
     content,
-    html: blocks.some((block) => Boolean((block as Extract<CaptureBlock, { kind: 'text' }>).html))
-      ? buildFormattedHtml(content, first.html, {})
-      : undefined,
+    html: mergeRichTextHtml(blocks.map((block) => {
+      const textBlock = block as Extract<CaptureBlock, { kind: 'text' }>
+      return { content: textBlock.content, html: textBlock.html }
+    })),
   }
   const nextBlocks = [...document.blocks]
   nextBlocks.splice(indexes[0], indexes.length, merged)

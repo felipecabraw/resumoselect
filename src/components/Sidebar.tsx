@@ -1,4 +1,13 @@
-import { AlertTriangle, Download, FileText, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import {
+  DownloadSimple,
+  FileText,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  Trash,
+  WarningCircle,
+  X,
+} from '@phosphor-icons/react'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -162,7 +171,7 @@ export function Sidebar({
             <h2 id="rename-title">Defina um nome claro</h2>
           </div>
           <button className="icon-button" onClick={closeDialog} aria-label="Fechar">
-            <X size={16} />
+            <X aria-hidden="true" size={16} weight="bold" />
           </button>
         </div>
 
@@ -206,7 +215,7 @@ export function Sidebar({
         <div className="dialog-header">
           <div className="dialog-title-row">
             <span className="warning-mark">
-              <AlertTriangle size={18} />
+            <WarningCircle aria-hidden="true" size={18} weight="duotone" />
             </span>
             <div>
               <span className="dialog-kicker">Apagar documento</span>
@@ -214,7 +223,7 @@ export function Sidebar({
             </div>
           </div>
           <button className="icon-button" onClick={closeDialog} aria-label="Fechar">
-            <X size={16} />
+            <X aria-hidden="true" size={16} weight="bold" />
           </button>
         </div>
 
@@ -247,12 +256,12 @@ export function Sidebar({
       </div>
 
       <button className="new-button" disabled={readOnly} onClick={onCreate}>
-        <Plus size={18} />
+        <Plus aria-hidden="true" size={18} weight="bold" />
         Novo Documento
       </button>
 
       <label className="sidebar-search">
-        <Search size={15} />
+        <MagnifyingGlass aria-hidden="true" size={15} weight="bold" />
         <input
           aria-label="Buscar nos documentos e resumos"
           onChange={(event) => setQuery(event.target.value)}
@@ -265,19 +274,19 @@ export function Sidebar({
       <nav className="document-list" aria-label="Documentos recentes">
         {documents.length === 0 ? (
           <div className="document-list-empty">
-            <FileText size={18} />
+            <FileText aria-hidden="true" size={18} weight="duotone" />
             <span>Nenhum documento recente</span>
           </div>
         ) : filteredDocuments.length === 0 ? (
           <div className="document-list-empty" role="status">
-            <Search size={18} />
+            <MagnifyingGlass aria-hidden="true" size={18} weight="duotone" />
             <span>Nenhum resultado para “{query}”</span>
           </div>
         ) : (
           filteredDocuments.map((document) => (
             <div className={document.id === activeId ? 'document-row active' : 'document-row'} key={document.id}>
               <button className="document-select" onClick={() => onSelect(document.id)}>
-                <FileText size={17} />
+                <FileText aria-hidden="true" size={17} weight="duotone" />
                 <span>
                   <strong>{document.title}</strong>
                   <small>{document.blocks.length} blocos</small>
@@ -285,10 +294,10 @@ export function Sidebar({
               </button>
               <div className="document-actions">
                 <button disabled={readOnly} onClick={() => openRenameDialog(document)} title="Renomear documento" aria-label={`Renomear ${document.title}`}>
-                  <Pencil size={14} />
+                  <PencilSimple aria-hidden="true" size={14} weight="bold" />
                 </button>
                 <button disabled={readOnly} className="danger-action" onClick={() => setDeleteId(document.id)} title="Apagar documento" aria-label={`Apagar ${document.title}`}>
-                  <Trash2 size={14} />
+                  <Trash aria-hidden="true" size={14} weight="bold" />
                 </button>
               </div>
             </div>
@@ -306,7 +315,7 @@ export function Sidebar({
             title={updateLabel}
             type="button"
           >
-            <Download size={13} aria-hidden="true" />
+            <DownloadSimple aria-hidden="true" size={13} weight="bold" />
             <span className="sr-only">{updateLabel}</span>
             {updateDetected && <span className="update-status-dot" aria-hidden="true" />}
           </button>

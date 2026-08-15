@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowRight,
+  CheckCircle,
+  LockKey,
+  ShieldCheck,
+  UserCircle,
+  X,
+} from '@phosphor-icons/react'
 
 import type { CommercialAccessSnapshot } from '../lib/commercialAccess'
 import type { PaymentPlan } from '../lib/payments'
@@ -16,7 +24,7 @@ type Props = {
   onPurchase: (plan: PaymentPlan) => Promise<void>
   onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
-  onSignUp: (email: string, password: string) => Promise<void>
+  onSignUp: (fullName: string, email: string, password: string) => Promise<void>
   confirmationEmail: string | null
   onCancelConfirmation: () => void
   onResendConfirmation: (email: string) => Promise<void>
@@ -57,6 +65,7 @@ export function CommercialAccess({
   onSignOut,
 }: Props) {
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
+  const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmationCode, setConfirmationCode] = useState('')
@@ -110,7 +119,7 @@ export function CommercialAccess({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (mode === 'signIn') await onSignIn(email, password)
-    else await onSignUp(email, password)
+    else await onSignUp(fullName, email, password)
   }
 
   const detail = localOfflineMode
@@ -135,13 +144,17 @@ export function CommercialAccess({
 
   const dialogTitle = subscriptionRequired ? 'Continue utilizando o ResumoSelect Pro' : labels[access.state]
   const dialogCopy = subscriptionRequired
-    ? 'Seu período de acesso terminou. Escolha uma assinatura para continuar utilizando o ResumoSelect Pro e fazer parte deste projeto.'
+    ? 'Seu teste terminou. Seus resumos seguem disponíveis para leitura, backup e exportação. Assine para voltar a criar, capturar e editar.'
     : detail
 
   return (
     <>
       <section className={`access-strip ${fullAccess ? 'is-active' : 'is-limited'}`} aria-live="polite">
-        <span className="access-status-dot" aria-hidden="true" />
+        <span className="access-status-mark" aria-hidden="true">
+          {fullAccess
+            ? <CheckCircle size={17} weight="duotone" />
+            : <LockKey size={17} weight="duotone" />}
+        </span>
         <div>
           <strong>{labels[access.state]}</strong>
           <span>{detail}</span>
@@ -149,11 +162,13 @@ export function CommercialAccess({
         <div className="access-strip-actions">
           {access.userId && (
             <button className="access-link" disabled={busy} onClick={() => { void onRefresh() }}>
-              Atualizar status
+              <span>Atualizar status</span>
             </button>
           )}
           <button className="access-button" onClick={onOpen}>
+            <UserCircle aria-hidden="true" size={16} weight="duotone" />
             {localOfflineMode ? 'Modo local' : access.userId ? 'Minha conta' : 'Entrar'}
+            <ArrowRight aria-hidden="true" size={15} weight="bold" />
           </button>
         </div>
       </section>
@@ -169,11 +184,14 @@ export function CommercialAccess({
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="dialog-header">
-              <div>
+              <div className="access-dialog-title">
+                <span className="access-dialog-mark" aria-hidden="true"><ShieldCheck size={22} weight="duotone" /></span>
+                <div>
                 <span className="dialog-kicker">ResumoSelect Pro</span>
                 <h2 id="access-title">{dialogTitle}</h2>
+                </div>
               </div>
-              {!subscriptionRequired && <button className="icon-button" onClick={onClose} aria-label="Fechar">×</button>}
+              {!subscriptionRequired && <button className="icon-button" onClick={onClose} aria-label="Fechar"><X aria-hidden="true" size={17} weight="bold" /></button>}
             </div>
 
             <p className={`dialog-copy${subscriptionRequired ? ' access-blocking-copy' : ''}`}>{dialogCopy}</p>
@@ -188,7 +206,7 @@ export function CommercialAccess({
                 <div className="access-plan-heading">
                   <span>Escolha uma assinatura</span>
                   <strong id="access-plan-title">Selecione o melhor período para você</strong>
-                  <p>O pagamento será concluído no site, em ambiente externo seguro.</p>
+                  <p>O checkout seguro do Mercado Pago será aberto no navegador externo.</p>
                 </div>
                 <div className="access-plan-grid">
                   <article>
@@ -196,7 +214,7 @@ export function CommercialAccess({
                     <strong><small>R$</small> 19,90</strong>
                     <small>30 dias de acesso</small>
                     <button disabled={checkoutBusy} onClick={() => { void onPurchase('monthly') }} type="button">
-                      Comprar 30 dias
+                      Assinar plano mensal
                     </button>
                   </article>
                   <article className="is-featured">
@@ -275,12 +293,19 @@ export function CommercialAccess({
                 <button className="confirm-button" disabled={busy} onClick={() => { void onRefresh() }}>
                   Verificar novamente
                 </button>
-                <button className="secondary-button" disabled={busy} onClick={() => { void onSignOut() }}>
-                  Sair desta conta
-                </button>
+                {!subscriptionRequired && (
+                  <button className="secondary-button" disabled={busy} onClick={() => { void onSignOut() }}>
+                    Sair desta conta
+                  </button>
+                )}
               </div>
             ) : (
               <>
+                <div className="access-form-intro">
+                  <span>{mode === 'signIn' ? 'Acesso seguro' : 'Primeiro passo'}</span>
+                  <strong>{mode === 'signIn' ? 'Entre para continuar seu fluxo' : 'Crie seu acesso em minutos'}</strong>
+                  <p>{mode === 'signIn' ? 'Sincronize sua licença e mantenha o trabalho disponível.' : 'Comece com 7 dias gratuitos e evolua quando quiser.'}</p>
+                </div>
                 <div className="access-mode" role="tablist" aria-label="Acesso à conta">
                   <button
                     aria-selected={mode === 'signIn'}
@@ -303,6 +328,20 @@ export function CommercialAccess({
                 </div>
 
                 <form className="access-form" onSubmit={(event) => { void submit(event) }}>
+                  {mode === 'signUp' && (
+                    <label className="field-group">
+                      <span>Nome completo</span>
+                      <input
+                        autoComplete="name"
+                        maxLength={100}
+                        minLength={2}
+                        onChange={(event) => setFullName(event.target.value)}
+                        required
+                        type="text"
+                        value={fullName}
+                      />
+                    </label>
+                  )}
                   <label className="field-group">
                     <span>E-mail</span>
                     <input
@@ -332,9 +371,9 @@ export function CommercialAccess({
               </>
             )}
 
-            {message && <p className="access-message" role="status">{message}</p>}
+            {message && <p className="access-message" role="status" aria-live="polite">{message}</p>}
             <small className="access-privacy">
-              Seus resumos continuam apenas neste computador. A conta armazena somente acesso e dispositivos.
+              Seus resumos ficam neste computador. O ResumoSelect não solicita nem armazena CPF; se necessário, ele é informado somente no checkout do Mercado Pago.
             </small>
           </div>
         </div>
