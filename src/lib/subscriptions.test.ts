@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  SubscriptionService,
+  SubscriptionServiceError,
+  type SubscriptionClient,
+} from './subscriptions'
+
+function client(
+  result: { data: unknown; error: { message: string; code?: string } | null },
+): SubscriptionClient & { invoke: ReturnType<typeof vi.fn> } {
+  const invoke = vi.fn().mockResolvedValue(result)
+  return { functions: { invoke }, invoke } as unknown as SubscriptionClient & {
+    invoke: ReturnType<typeof vi.fn>
+  }
+}
+
+describe('SubscriptionService', () => {
+  it('reads the canonical active monthly subscription summary', async () => {
+    const mock = client({
+      data: {
+        subscription: {
+          lifecycle: 'active',
+          plan_code: 'resumoselect_pro_30d',
+          amount_cents: 1990,
+          currency: 'BRL',
+          last_payment_at: '2026-08-25T13:01:48.000Z',
+          next_payment_at: '2026-09-25T13:01:48.000Z',
+          access_until: '2026-10-01T12:00:37.000Z',
+          cancelled_at: null,
+          can_cancel: true,
+        },
+      },
+      error: null,
+    })
+
+    await expect(new SubscriptionService(mock).status()).resolves.toEqual({
+      lifecycle: 'active',
+      planCode: 'resumoselect_pro_30d',
+      amountCents: 1990,
+      currency: 'BRL',
+      lastPaymentAt: '2026-08-25T13:01:48.000Z',
+      nextPaymentAt: '2026-09-25T13:01:48.000Z',
+      accessUntil: '2026-10-01T12:00:37.000Z',
+      cancelledAt: null,
+      canCancel: true,
+    })
+    expect(mock.functions.invoke).toHaveBeenCalledOnce()
+    expect(mock.functions.invoke).toHaveBeenCalledWith('subscription-status', {
+      body: { requestId: expect.stringMatching(/^[0-9a-f-]{36}$/u) },
+    })
+  })
+
+  it('keeps the paid-through date after renewal cancellation', async () => {
+    const service = new SubscriptionService(client({
+      data: {
+        subscription: {
+          lifecycle: 'cancellation_scheduled',
+          plan_code: 'resumoselect_pro_30d',
+          amount_cents: 1990,
+          currency: 'BRL',
+          last_payment_at: '2026-08-25T13:01:48.000Z',
+          next_payment_at: null,
+          access_until: '2026-10-01T12:00:37.000Z',
+          cancelled_at: '2026-08-26T10:00:00.000Z',
+          can_cancel: false,
+        },
+      },
+      error: null,
+    }))
+
+    await expect(service.cancel()).resolves.toMatchObject({
+      lifecycle: 'cancellation_scheduled',
+      nextPaymentAt: null,
+      accessUntil: '2026-10-01T12:00:37.000Z',
+      canCancel: false,
+    })
+  })
+
+  it('returns null when the account has no recurring subscription', async () => {
+    const service = new SubscriptionService(client({
+      data: { subscription: null },
+      error: null,
+    }))
+
+    await expect(service.status()).resolves.toBeNull()
+  })
+
+  it('rejects malformed billing dates instead of displaying invented information', async () => {
+    const service = new SubscriptionService(client({
+      data: {
+        subscription: {
+          lifecycle: 'active',
+          plan_code: 'resumoselect_pro_30d',
+          amount_cents: 1990,
+          currency: 'BRL',
+          last_payment_at: 'not-a-date',
+          next_payment_at: null,
+          access_until: '2026-10-01T12:00:37.000Z',
+          cancelled_at: null,
+          can_cancel: true,
+        },
+      },
+      error: null,
+    }))
+
+    await expect(service.status()).rejects.toMatchObject({
+      code: 'invalid_server_response',
+    } satisfies Partial<SubscriptionServiceError>)
+  })
+
+  it('maps cancellation failures to a safe customer message', async () => {
+    const service = new SubscriptionService(client({
+      data: null,
+      error: {
+        code: 'subscription_not_cancellable',
+        message: 'provider rejected request',
+      },
+    }))
+
+    await expect(service.cancel()).rejects.toMatchObject({
+      code: 'subscription_not_cancellable',
+      message: 'Esta assinatura não pode mais ser cancelada.',
+    } satisfies Partial<SubscriptionServiceError>)
+  })
+})

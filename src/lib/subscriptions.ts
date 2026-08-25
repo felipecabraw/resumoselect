@@ -1,0 +1,151 @@
+import { v7 as uuid } from 'uuid'
+
+import { getSupabaseClient } from './supabase'
+
+type ServiceError = {
+  message: string
+  code?: string
+}
+
+export type SubscriptionClient = {
+  functions: {
+    invoke: (
+      name: 'subscription-status' | 'cancel-subscription',
+      options: { body: { requestId: string } },
+    ) => Promise<{ data: unknown; error: ServiceError | null }>
+  }
+}
+
+export type SubscriptionLifecycle =
+  | 'awaiting_first_charge'
+  | 'active'
+  | 'cancellation_scheduled'
+  | 'past_due'
+  | 'ended'
+
+export type SubscriptionSummary = {
+  lifecycle: SubscriptionLifecycle
+  planCode: 'resumoselect_pro_30d'
+  amountCents: number
+  currency: 'BRL'
+  lastPaymentAt: string | null
+  nextPaymentAt: string | null
+  accessUntil: string | null
+  cancelledAt: string | null
+  canCancel: boolean
+}
+
+const LIFECYCLES = new Set<SubscriptionLifecycle>([
+  'awaiting_first_charge',
+  'active',
+  'cancellation_scheduled',
+  'past_due',
+  'ended',
+])
+
+export class SubscriptionServiceError extends Error {
+  readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'SubscriptionServiceError'
+    this.code = code
+  }
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object') {
+    throw new SubscriptionServiceError(
+      'invalid_server_response',
+      'O servidor retornou dados inválidos da assinatura.',
+    )
+  }
+  return value as Record<string, unknown>
+}
+
+function nullableIsoDate(value: unknown): string | null {
+  if (value === null) return null
+  if (typeof value !== 'string' || !value.trim() || Number.isNaN(Date.parse(value))) {
+    throw new SubscriptionServiceError(
+      'invalid_server_response',
+      'O servidor retornou uma data inválida da assinatura.',
+    )
+  }
+  return value
+}
+
+function parseSubscription(value: unknown): SubscriptionSummary {
+  const subscription = object(value)
+  if (
+    typeof subscription.lifecycle !== 'string'
+    || !LIFECYCLES.has(subscription.lifecycle as SubscriptionLifecycle)
+    || subscription.plan_code !== 'resumoselect_pro_30d'
+    || typeof subscription.amount_cents !== 'number'
+    || !Number.isSafeInteger(subscription.amount_cents)
+    || subscription.amount_cents <= 0
+    || subscription.currency !== 'BRL'
+    || typeof subscription.can_cancel !== 'boolean'
+  ) {
+    throw new SubscriptionServiceError(
+      'invalid_server_response',
+      'O servidor retornou dados inválidos da assinatura.',
+    )
+  }
+  return {
+    lifecycle: subscription.lifecycle as SubscriptionLifecycle,
+    planCode: 'resumoselect_pro_30d',
+    amountCents: subscription.amount_cents,
+    currency: 'BRL',
+    lastPaymentAt: nullableIsoDate(subscription.last_payment_at),
+    nextPaymentAt: nullableIsoDate(subscription.next_payment_at),
+    accessUntil: nullableIsoDate(subscription.access_until),
+    cancelledAt: nullableIsoDate(subscription.cancelled_at),
+    canCancel: subscription.can_cancel,
+  }
+}
+
+function serviceError(error: ServiceError, fallbackCode: string): SubscriptionServiceError {
+  const code = error.code ?? fallbackCode
+  const messages: Record<string, string> = {
+    subscription_not_found: 'Nenhuma assinatura mensal foi encontrada nesta conta.',
+    subscription_not_cancellable: 'Esta assinatura não pode mais ser cancelada.',
+    subscription_status_failed: 'Não foi possível consultar sua assinatura agora.',
+    subscription_cancellation_failed: 'Não foi possível cancelar a renovação agora.',
+  }
+  const networkMessage = /failed to fetch|network|timeout/iu.test(error.message)
+    ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
+    : null
+  return new SubscriptionServiceError(
+    code,
+    messages[code] ?? networkMessage ?? error.message ?? 'Não foi possível atualizar a assinatura.',
+  )
+}
+
+export class SubscriptionService {
+  private readonly client: SubscriptionClient
+
+  constructor(
+    client: SubscriptionClient = getSupabaseClient() as unknown as SubscriptionClient,
+  ) {
+    this.client = client
+  }
+
+  async status(requestId = uuid()): Promise<SubscriptionSummary | null> {
+    const { data, error } = await this.client.functions.invoke(
+      'subscription-status',
+      { body: { requestId } },
+    )
+    if (error) throw serviceError(error, 'subscription_status_failed')
+    const subscription = object(data).subscription
+    return subscription === null ? null : parseSubscription(subscription)
+  }
+
+  async cancel(requestId = uuid()): Promise<SubscriptionSummary> {
+    const { data, error } = await this.client.functions.invoke(
+      'cancel-subscription',
+      { body: { requestId } },
+    )
+    if (error) throw serviceError(error, 'subscription_cancellation_failed')
+    return parseSubscription(object(data).subscription)
+  }
+}
