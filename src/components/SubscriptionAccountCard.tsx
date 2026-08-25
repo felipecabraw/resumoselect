@@ -8,11 +8,15 @@ import {
 } from '@phosphor-icons/react'
 
 import type { SubscriptionSummary } from '../lib/subscriptions'
+import type { CheckoutUiState } from '../lib/payments'
 
 type Props = {
   subscription: SubscriptionSummary
   busy: boolean
   onCancel: () => Promise<void>
+  onResume: () => Promise<void>
+  onChooseAnnual: () => Promise<void>
+  checkoutState?: CheckoutUiState
 }
 
 function displayDate(value: string | null): string | null {
@@ -29,7 +33,14 @@ function displayMoney(amountCents: number): string {
   })
 }
 
-export function SubscriptionAccountCard({ subscription, busy, onCancel }: Props) {
+export function SubscriptionAccountCard({
+  subscription,
+  busy,
+  onCancel,
+  onResume,
+  onChooseAnnual,
+  checkoutState,
+}: Props) {
   const [confirmingCancellation, setConfirmingCancellation] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const nextPayment = displayDate(subscription.nextPaymentAt)
@@ -38,11 +49,14 @@ export function SubscriptionAccountCard({ subscription, busy, onCancel }: Props)
   const cancellationScheduled = subscription.lifecycle === 'cancellation_scheduled'
   const awaitingCharge = subscription.lifecycle === 'awaiting_first_charge'
   const pastDue = subscription.lifecycle === 'past_due'
+  const annualCheckoutActive = checkoutState?.plan === 'annual'
+    && ['preparing', 'verifying', 'payment_pending'].includes(checkoutState.phase)
+  const reversiblePause = cancellationScheduled && subscription.canResume
 
   const title = active
     ? 'Assinatura confirmada'
     : cancellationScheduled
-      ? 'Renovação cancelada'
+      ? reversiblePause ? 'Renovação pausada' : 'Renovação encerrada'
       : awaitingCharge
         ? 'Assinatura autorizada'
         : pastDue
@@ -51,7 +65,9 @@ export function SubscriptionAccountCard({ subscription, busy, onCancel }: Props)
   const copy = active
     ? 'Seu plano mensal está ativo e as próximas cobranças serão feitas pelo Mercado Pago.'
     : cancellationScheduled
-      ? 'Não haverá nova cobrança. Seu período já pago continua disponível normalmente.'
+      ? reversiblePause
+        ? 'Não haverá cobrança enquanto estiver pausada. Você pode reativar o mensal ou escolher o anual.'
+        : 'Esta renovação foi encerrada. Seu período já pago continua disponível e você pode escolher o plano anual.'
       : awaitingCharge
         ? 'O cartão foi autorizado. O acesso será atualizado quando a primeira cobrança for aprovada.'
         : pastDue
@@ -75,7 +91,7 @@ export function SubscriptionAccountCard({ subscription, busy, onCancel }: Props)
         </div>
       </div>
 
-      <div className="subscription-account-details">
+      <div className="subscription-account-details" aria-label="Detalhes da assinatura">
         <div>
           <Receipt aria-hidden="true" size={18} weight="duotone" />
           <span>Plano mensal</span>
@@ -97,15 +113,62 @@ export function SubscriptionAccountCard({ subscription, busy, onCancel }: Props)
         )}
       </div>
 
+      {annualCheckoutActive && (
+        <div className="subscription-account-checkout" role="status" aria-live="polite">
+          <span className="subscription-checkout-dot" aria-hidden="true" />
+          <div>
+            <strong>
+              {checkoutState?.phase === 'preparing'
+                ? 'Preparando plano anual…'
+                : checkoutState?.phase === 'verifying'
+                  ? 'Verificando plano anual…'
+                  : 'Checkout anual aberto'}
+            </strong>
+            <p>{checkoutState?.message ?? 'Finalize o pagamento no Mercado Pago e mantenha o resumo aberto.'}</p>
+          </div>
+        </div>
+      )}
+
+      {cancellationScheduled && !annualCheckoutActive && (
+        <div className="subscription-account-actions">
+          {subscription.canResume && <button
+            className="subscription-resume-action"
+            disabled={busy}
+            onClick={() => { void onResume() }}
+            type="button"
+          >
+            {busy ? 'Reativando mensal…' : 'Reativar assinatura mensal'}
+          </button>}
+          <button
+            className="subscription-annual-action"
+            disabled={busy}
+            onClick={() => { void onChooseAnnual() }}
+            type="button"
+          >
+            Escolher plano anual
+          </button>
+        </div>
+      )}
+
       {active && subscription.canCancel && !confirmingCancellation && (
-        <button
-          className="subscription-cancel-start"
-          disabled={busy}
-          onClick={() => setConfirmingCancellation(true)}
-          type="button"
-        >
-          Cancelar renovação
-        </button>
+        <div className="subscription-account-actions">
+          <button
+            className="subscription-annual-action"
+            disabled={busy}
+            onClick={() => { void onChooseAnnual() }}
+            type="button"
+          >
+            Mudar para plano anual
+          </button>
+          <button
+            className="subscription-cancel-start"
+            disabled={busy}
+            onClick={() => setConfirmingCancellation(true)}
+            type="button"
+          >
+            Cancelar renovação
+          </button>
+        </div>
       )}
 
       {active && subscription.canCancel && confirmingCancellation && (

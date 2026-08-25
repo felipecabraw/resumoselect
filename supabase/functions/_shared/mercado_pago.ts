@@ -569,7 +569,7 @@ export async function cancelSubscription(
         "content-type": "application/json",
       },
       signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ status: "cancelled" }),
+      body: JSON.stringify({ status: "paused" }),
     },
   );
   const body = await response.json().catch(() => null) as
@@ -582,7 +582,7 @@ export async function cancelSubscription(
       body,
     );
   }
-  if (body?.id !== subscriptionId || body?.status !== "cancelled") {
+  if (body?.id !== subscriptionId || body?.status !== "paused") {
     throw new Error("mercado_pago_invalid_subscription");
   }
   try {
@@ -591,8 +591,55 @@ export async function cancelSubscription(
     if (!fallback || fallback.id !== subscriptionId) throw error;
     return {
       ...fallback,
-      status: "cancelled",
+      status: "paused",
       nextPaymentDate: null,
+      lastModified: providerDate(body.last_modified) ?? fallback.lastModified,
+    };
+  }
+}
+
+export async function resumeSubscription(
+  subscriptionId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+  fallback: MercadoPagoSubscription | null = null,
+): Promise<MercadoPagoSubscription> {
+  if (!validSubscriptionId(subscriptionId)) {
+    throw new Error("invalid_subscription_id");
+  }
+  const response = await fetcher(
+    `${API_BASE}/preapproval/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json",
+      },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ status: "authorized" }),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure(
+      "mercado_pago_subscription_resume_failed",
+      response.status,
+      body,
+    );
+  }
+  if (body?.id !== subscriptionId || body?.status !== "authorized") {
+    throw new Error("mercado_pago_invalid_subscription");
+  }
+  try {
+    return parseSubscription(body, subscriptionId);
+  } catch (error) {
+    if (!fallback || fallback.id !== subscriptionId) throw error;
+    return {
+      ...fallback,
+      status: "authorized",
+      nextPaymentDate: providerDate(body.next_payment_date) ?? fallback.nextPaymentDate,
       lastModified: providerDate(body.last_modified) ?? fallback.lastModified,
     };
   }

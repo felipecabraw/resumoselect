@@ -19,6 +19,7 @@ const stored = {
   access_until: "2026-10-01T12:00:37.000Z",
   cancelled_at: null,
   can_cancel: true,
+  can_resume: false,
 };
 
 Deno.test("parses the server-owned canonical subscription", () => {
@@ -34,6 +35,7 @@ Deno.test("parses the server-owned canonical subscription", () => {
     accessUntil: stored.access_until,
     cancelledAt: null,
     canCancel: true,
+    canResume: false,
   });
 });
 
@@ -49,6 +51,7 @@ Deno.test("public summary excludes provider and order identifiers", () => {
     access_until: stored.access_until,
     cancelled_at: null,
     can_cancel: true,
+    can_resume: false,
   });
 });
 

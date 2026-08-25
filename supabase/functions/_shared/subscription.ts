@@ -22,6 +22,7 @@ export interface StoredSubscription {
   accessUntil: string | null;
   cancelledAt: string | null;
   canCancel: boolean;
+  canResume: boolean;
 }
 
 const LIFECYCLES = new Set<SubscriptionLifecycle>([
@@ -73,6 +74,7 @@ export function parseStoredSubscription(value: unknown): StoredSubscription {
     accessUntil: nullableDate(stored.access_until),
     cancelledAt: nullableDate(stored.cancelled_at),
     canCancel: stored.can_cancel,
+    canResume: stored.can_resume === true,
   };
 }
 
@@ -87,6 +89,7 @@ export function publicSubscriptionSummary(subscription: StoredSubscription) {
     access_until: subscription.accessUntil,
     cancelled_at: subscription.cancelledAt,
     can_cancel: subscription.canCancel,
+    can_resume: subscription.canResume,
   };
 }
 

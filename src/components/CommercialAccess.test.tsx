@@ -79,11 +79,14 @@ const activeSubscription: SubscriptionSummary = {
   accessUntil: '2026-10-01T12:00:37.000Z',
   cancelledAt: null,
   canCancel: true,
+  canResume: false,
 }
 
 function renderActiveSubscription(
   subscription: SubscriptionSummary = activeSubscription,
   onCancelSubscription = vi.fn().mockResolvedValue(undefined),
+  onResumeSubscription = vi.fn().mockResolvedValue(undefined),
+  onChooseAnnual = vi.fn().mockResolvedValue(undefined),
 ) {
   container = window.document.createElement('div')
   window.document.body.append(container)
@@ -114,6 +117,8 @@ function renderActiveSubscription(
         message={null}
         onCancelConfirmation={vi.fn()}
         onCancelSubscription={onCancelSubscription}
+        onResumeSubscription={onResumeSubscription}
+        onChooseAnnual={onChooseAnnual}
         onClose={vi.fn()}
         onOpen={vi.fn()}
         onRefresh={vi.fn()}
@@ -131,7 +136,7 @@ function renderActiveSubscription(
   const manageSubscription = [...container.querySelectorAll('button')]
     .find((button) => button.textContent?.includes('Gerenciar assinatura'))
   act(() => manageSubscription?.click())
-  return onCancelSubscription
+  return { onCancelSubscription, onResumeSubscription, onChooseAnnual }
 }
 
 describe('CommercialAccess email confirmation', () => {
@@ -365,7 +370,7 @@ describe('CommercialAccess email confirmation', () => {
   })
 
   it('requires acknowledgement and a second confirmation to cancel renewal', async () => {
-    const onCancelSubscription = renderActiveSubscription()
+    const { onCancelSubscription } = renderActiveSubscription()
     const firstStep = [...(container?.querySelectorAll('button') ?? [])]
       .find((button) => button.textContent?.includes('Cancelar renovação'))
     act(() => firstStep?.click())
@@ -389,19 +394,31 @@ describe('CommercialAccess email confirmation', () => {
   })
 
   it('shows cancelled renewal without shortening the paid access period', () => {
-    renderActiveSubscription({
+    const actions = renderActiveSubscription({
       ...activeSubscription,
       lifecycle: 'cancellation_scheduled',
       nextPaymentAt: null,
       cancelledAt: '2026-08-26T10:00:00.000Z',
       canCancel: false,
+      canResume: true,
     })
 
-    expect(container?.textContent).toContain('Renovação cancelada')
-    expect(container?.textContent).toContain('Não haverá nova cobrança')
+    expect(container?.textContent).toContain('Renovação pausada')
+    expect(container?.textContent).toContain('Não haverá cobrança enquanto estiver pausada')
     expect(container?.textContent).toContain('Acesso garantido até')
     expect(container?.textContent).toContain('01/10/2026')
+    expect(container?.textContent).toContain('Reativar assinatura mensal')
+    expect(container?.textContent).toContain('Escolher plano anual')
     expect(container?.textContent).not.toContain('Cancelar renovação')
+
+    const resume = [...(container?.querySelectorAll('button') ?? [])]
+      .find((button) => button.textContent?.includes('Reativar assinatura mensal'))
+    const annual = [...(container?.querySelectorAll('button') ?? [])]
+      .find((button) => button.textContent?.includes('Escolher plano anual'))
+    act(() => resume?.click())
+    act(() => annual?.click())
+    expect(actions.onResumeSubscription).toHaveBeenCalledOnce()
+    expect(actions.onChooseAnnual).toHaveBeenCalledOnce()
   })
 
   it('shows the subscription modal after access expires', () => {

@@ -18,7 +18,7 @@ O aplicativo também consulta o status pendente em intervalo fixo de dez segundo
 - `autorizando`: o Mercado Pago está validando o cartão; o formulário não pode ser reenviado.
 - `aguardando_primeira_cobranca`: existe uma assinatura autorizada, mas ainda não há cobrança aprovada.
 - `ativa`: existe cobrança aprovada. A tela mostra “Assinatura confirmada”, plano mensal, valor, data da última confirmação, próxima cobrança e acesso garantido até a data já paga.
-- `cancelamento_agendado`: a renovação foi cancelada; não haverá nova cobrança e o acesso continua até o fim do período pago.
+- `cancelamento_agendado`: a renovação foi pausada; não haverá nova cobrança enquanto pausada e o acesso continua até o fim do período pago. Quando a pausa for reversível, o cliente pode reativar o mensal.
 - `pagamento_em_regularizacao`: uma renovação falhou ou está sendo reprocessada; a tela informa o período de tolerância quando aplicável.
 - `encerrada`: o período pago terminou e a assinatura não será renovada.
 
@@ -30,20 +30,20 @@ A próxima cobrança será obtida do objeto canônico da assinatura no Mercado P
 
 ### Cancelamento
 
-O cancelamento interrompe somente as cobranças futuras. Não há reembolso automático e o cliente mantém o acesso até o fim do período já pago.
+O botão “Cancelar renovação” pausa somente as cobranças futuras. Não há reembolso automático e o cliente mantém o acesso até o fim do período já pago. A pausa é reversível; cancelamento definitivo do assinante no Mercado Pago é irreversível e não será usado neste fluxo.
 
 A interface exige duas confirmações:
 
 1. botão “Cancelar renovação” abre uma explicação com a data final do acesso;
 2. o cliente marca que entendeu e confirma novamente em “Confirmar cancelamento”.
 
-Somente então o backend altera a assinatura específica no Mercado Pago. O resultado é consultado novamente antes de ser persistido e exibido. O cancelamento é idempotente: repetir a chamada para uma assinatura já cancelada devolve o mesmo estado, sem erro e sem alterar o período pago.
+Somente então o backend pausa a assinatura específica no Mercado Pago. O resultado é consultado novamente antes de ser persistido e exibido. A pausa é idempotente: repetir a chamada para uma assinatura já pausada devolve o mesmo estado, sem erro e sem alterar o período pago. O cliente pode reativar o mensal ou iniciar o checkout anual enquanto o acesso pago estiver vigente.
 
 ## Arquitetura
 
 ### Fonte de verdade
 
-O backend será a única camada autorizada a consultar e cancelar assinaturas. O cliente nunca receberá o Access Token do Mercado Pago.
+O backend será a única camada autorizada a consultar, pausar e reativar assinaturas. O cliente nunca receberá o Access Token do Mercado Pago.
 
 O resumo de conta retornado ao aplicativo conterá apenas dados não sensíveis:
 
@@ -71,7 +71,8 @@ Uma conta com assinatura ativa não poderá criar outra assinatura mensal. Tenta
 ### Funções de backend
 
 - `subscription-status`: autentica o usuário, resolve a assinatura corrente, consulta o Mercado Pago quando necessário e devolve o resumo normalizado.
-- `cancel-subscription`: autentica o usuário, confirma que a assinatura pertence à conta, solicita o cancelamento ao Mercado Pago, relê o estado do provedor e registra o resultado.
+- `cancel-subscription`: autentica o usuário, confirma que a assinatura pertence à conta, pausa as renovações no Mercado Pago, relê o estado do provedor e registra o resultado.
+- `resume-subscription`: reativa somente uma assinatura pausada antes do fim do período pago.
 - `create-checkout`: recusa uma nova assinatura mensal quando já existir uma assinatura ativa ou cancelada com período pago ainda vigente.
 - webhook e conciliação: atualizam os mesmos campos de ciclo de vida, mantendo a operação idempotente.
 
@@ -86,7 +87,7 @@ O identificador local da tentativa pendente será descartado assim que o servido
 
 Enquanto a primeira cobrança estiver pendente, uma única verificação automática posterior poderá ocorrer com atraso controlado; depois disso a interface permanecerá estável e permitirá consulta manual.
 
-A área “Gerenciar assinatura” exibirá um cartão de resumo do plano e, quando aplicável, o fluxo de cancelamento em duas etapas.
+A área “Gerenciar assinatura” exibirá um resumo arejado do plano, ações de pausa/reativação e escolha do plano anual; a pausa exige duas confirmações.
 
 ## Tratamento de erros
 
@@ -105,7 +106,7 @@ O desenvolvimento seguirá testes antes da implementação:
 - mensagens de cada estado e formatação das datas;
 - bloqueio de assinatura mensal duplicada;
 - confirmação em duas etapas;
-- cancelamento idempotente e preservação do acesso pago;
+- pausa e reativação idempotentes, com preservação do acesso pago;
 - rejeição de cancelamento de assinatura pertencente a outra conta;
 - funções, lint, build e testes focados do aplicativo;
 - validação remota da migration, catálogo e consultores do Supabase;
@@ -114,7 +115,6 @@ O desenvolvimento seguirá testes antes da implementação:
 ## Fora de escopo
 
 - reembolso automático da cobrança já aprovada;
-- pausa e reativação de assinatura;
 - troca de cartão dentro do ResumeSelect;
 - alteração do preço do plano;
 - ativação de cobrança real ou troca de credenciais.

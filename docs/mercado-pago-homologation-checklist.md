@@ -46,8 +46,9 @@ frontend, em `.env` versionado ou no instalador.
 6. Reenviar a mesma notificação; o pagamento deve ser idempotente e os eventos
    de assinatura não podem conceder acesso sozinhos.
 7. Voltar ao aplicativo e confirmar o status da compra.
-8. Testar renovação mensal, cancelamento, estorno e chargeback no ambiente
-   permitido pelo provedor.
+8. Testar pausa da renovação mensal, reativação antes do fim do período,
+   escolha do plano anual, estorno e chargeback no ambiente permitido pelo
+   provedor.
 9. Confirmar que uma aprovação atualiza somente a conta e o dispositivo
    corretos.
 10. Desligar `MERCADO_PAGO_ENABLED` ao terminar a janela de teste.
@@ -74,6 +75,9 @@ comercial exige uma decisão separada para `billing_enabled` e
   pago. A conta de teste tinha duas assinaturas aprovadas durante o looping;
   o cancelamento v4 encerrou ambas as renovações e preservou o acesso até
   31/10/2026.
+- Para novas assinaturas, “Cancelar renovação” usa a pausa reversível do
+  Mercado Pago; o cancelamento definitivo do provedor é irreversível. Assim,
+  o cliente pode reativar o mensal ou escolher o anual durante o período pago.
 - Validação local: 134 testes Vitest, 46 testes Deno, lint e build aprovados.
 
 Esta evidência é de sandbox. Não comprova cobrança real em produção.

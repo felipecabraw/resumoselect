@@ -41,6 +41,8 @@ type Props = {
   onAuthorizeMonthly?: (cardTokenId: string) => Promise<void>
   onCancelMonthly?: () => void
   onCancelSubscription?: () => Promise<void>
+  onResumeSubscription?: () => Promise<void>
+  onChooseAnnual?: () => Promise<void>
   onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
   onSignUp: (fullName: string, email: string, password: string) => Promise<void>
@@ -83,6 +85,8 @@ export function CommercialAccess({
   onAuthorizeMonthly = NOOP_ASYNC,
   onCancelMonthly = () => undefined,
   onCancelSubscription = NOOP_ASYNC,
+  onResumeSubscription = NOOP_ASYNC,
+  onChooseAnnual = NOOP_ASYNC,
   onCheckPayment,
   onSignIn,
   onSignUp,
@@ -267,7 +271,10 @@ export function CommercialAccess({
                 {managedSubscription ? (
                   <SubscriptionAccountCard
                     busy={subscriptionBusy}
+                    checkoutState={checkoutState}
                     onCancel={onCancelSubscription}
+                    onChooseAnnual={onChooseAnnual}
+                    onResume={onResumeSubscription}
                     subscription={managedSubscription}
                   />
                 ) : monthlyCardVisible ? (

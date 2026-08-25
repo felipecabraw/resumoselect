@@ -10,7 +10,7 @@ type ServiceError = {
 export type SubscriptionClient = {
   functions: {
     invoke: (
-      name: 'subscription-status' | 'cancel-subscription',
+      name: 'subscription-status' | 'cancel-subscription' | 'resume-subscription',
       options: { body: { requestId: string } },
     ) => Promise<{ data: unknown; error: ServiceError | null }>
   }
@@ -33,6 +33,7 @@ export type SubscriptionSummary = {
   accessUntil: string | null
   cancelledAt: string | null
   canCancel: boolean
+  canResume: boolean
 }
 
 export function subscriptionSupersedesPendingCheckout(
@@ -108,6 +109,7 @@ function parseSubscription(value: unknown): SubscriptionSummary {
     accessUntil: nullableIsoDate(subscription.access_until),
     cancelledAt: nullableIsoDate(subscription.cancelled_at),
     canCancel: subscription.can_cancel,
+    canResume: subscription.can_resume === true,
   }
 }
 
@@ -118,6 +120,7 @@ function serviceError(error: ServiceError, fallbackCode: string): SubscriptionSe
     subscription_not_cancellable: 'Esta assinatura não pode mais ser cancelada.',
     subscription_status_failed: 'Não foi possível consultar sua assinatura agora.',
     subscription_cancellation_failed: 'Não foi possível cancelar a renovação agora.',
+    subscription_resume_failed: 'Não foi possível reativar a renovação agora.',
   }
   const networkMessage = /failed to fetch|network|timeout/iu.test(error.message)
     ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
@@ -153,6 +156,15 @@ export class SubscriptionService {
       { body: { requestId } },
     )
     if (error) throw serviceError(error, 'subscription_cancellation_failed')
+    return parseSubscription(object(data).subscription)
+  }
+
+  async resume(requestId = uuid()): Promise<SubscriptionSummary> {
+    const { data, error } = await this.client.functions.invoke(
+      'resume-subscription',
+      { body: { requestId } },
+    )
+    if (error) throw serviceError(error, 'subscription_resume_failed')
     return parseSubscription(object(data).subscription)
   }
 }

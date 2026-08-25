@@ -50,6 +50,10 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
     502,
     "O Mercado Pago não confirmou o cancelamento da renovação.",
   ]],
+  ["mercado_pago_subscription_resume_failed", [
+    502,
+    "O Mercado Pago não confirmou a reativação da renovação.",
+  ]],
   ["mercado_pago_test_payer_email_not_configured", [
     503,
     "O e-mail do comprador de teste ainda não foi configurado.",
@@ -74,6 +78,10 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
   ["subscription_not_cancellable", [
     409,
     "Esta assinatura não pode mais ser cancelada.",
+  ]],
+  ["subscription_not_resumable", [
+    409,
+    "Esta assinatura não pode mais ser reativada neste período.",
   ]],
   ["subscription_provider_mismatch", [
     502,

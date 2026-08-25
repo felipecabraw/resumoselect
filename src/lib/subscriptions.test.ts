@@ -28,6 +28,7 @@ describe('SubscriptionService', () => {
       accessUntil: '2026-10-01T12:00:37.000Z',
       cancelledAt: null,
       canCancel: true,
+      canResume: false,
     } as const
 
     expect(subscriptionSupersedesPendingCheckout(summary)).toBe(true)
@@ -36,6 +37,7 @@ describe('SubscriptionService', () => {
       lifecycle: 'cancellation_scheduled',
       nextPaymentAt: null,
       canCancel: false,
+      canResume: true,
     })).toBe(true)
     expect(subscriptionSupersedesPendingCheckout({
       ...summary,
@@ -56,6 +58,7 @@ describe('SubscriptionService', () => {
           access_until: '2026-10-01T12:00:37.000Z',
           cancelled_at: null,
           can_cancel: true,
+          can_resume: false,
         },
       },
       error: null,
@@ -71,6 +74,7 @@ describe('SubscriptionService', () => {
       accessUntil: '2026-10-01T12:00:37.000Z',
       cancelledAt: null,
       canCancel: true,
+      canResume: false,
     })
     expect(mock.functions.invoke).toHaveBeenCalledOnce()
     expect(mock.functions.invoke).toHaveBeenCalledWith('subscription-status', {
@@ -91,6 +95,7 @@ describe('SubscriptionService', () => {
           access_until: '2026-10-01T12:00:37.000Z',
           cancelled_at: '2026-08-26T10:00:00.000Z',
           can_cancel: false,
+          can_resume: true,
         },
       },
       error: null,
@@ -101,6 +106,37 @@ describe('SubscriptionService', () => {
       nextPaymentAt: null,
       accessUntil: '2026-10-01T12:00:37.000Z',
       canCancel: false,
+      canResume: true,
+    })
+  })
+
+  it('reactivates monthly renewal and restores the next billing date', async () => {
+    const mock = client({
+      data: {
+        subscription: {
+          lifecycle: 'active',
+          plan_code: 'resumoselect_pro_30d',
+          amount_cents: 1990,
+          currency: 'BRL',
+          last_payment_at: '2026-08-25T13:01:48.000Z',
+          next_payment_at: '2026-09-25T13:01:48.000Z',
+          access_until: '2026-10-31T12:00:37.000Z',
+          cancelled_at: null,
+          can_cancel: true,
+          can_resume: false,
+        },
+      },
+      error: null,
+    })
+
+    await expect(new SubscriptionService(mock).resume()).resolves.toMatchObject({
+      lifecycle: 'active',
+      nextPaymentAt: '2026-09-25T13:01:48.000Z',
+      canCancel: true,
+      canResume: false,
+    })
+    expect(mock.functions.invoke).toHaveBeenCalledWith('resume-subscription', {
+      body: { requestId: expect.stringMatching(/^[0-9a-f-]{36}$/u) },
     })
   })
 
@@ -126,6 +162,7 @@ describe('SubscriptionService', () => {
           access_until: '2026-10-01T12:00:37.000Z',
           cancelled_at: null,
           can_cancel: true,
+          can_resume: false,
         },
       },
       error: null,

@@ -276,7 +276,10 @@ function App() {
     }
     const next = await subscriptionServiceRef.current.status()
     setSubscription(next)
-    if (subscriptionSupersedesPendingCheckout(next)) {
+    if (
+      subscriptionSupersedesPendingCheckout(next)
+      && checkoutState.plan !== 'annual'
+    ) {
       checkoutGenerationRef.current += 1
       updatePendingCheckout(null)
       setMonthlyCheckoutIntent(null)
@@ -289,7 +292,7 @@ function App() {
       })
     }
     return next
-  }, [updatePendingCheckout])
+  }, [checkoutState.plan, updatePendingCheckout])
 
   const syncEditorHistoryState = useCallback((documentId: string | null) => {
     const history = documentId ? editorHistoryRef.current.get(documentId) : undefined
@@ -1843,13 +1846,33 @@ function App() {
         phase: 'approved',
         message: 'A renovação foi cancelada. Seu acesso continua até o fim do período pago.',
       })
-      setAccessMessage('Renovação cancelada. Não haverá uma nova cobrança automática.')
+      setAccessMessage('Renovação pausada. Não haverá uma nova cobrança automática enquanto ela estiver pausada.')
     } catch (error) {
       setAccessMessage(errorMessage(error, 'Não foi possível cancelar a renovação agora.'))
     } finally {
       setIsSubscriptionBusy(false)
     }
   }, [isSubscriptionBusy, subscription?.canCancel, updatePendingCheckout])
+
+  const handleResumeSubscription = useCallback(async () => {
+    if (isSubscriptionBusy || subscription?.lifecycle !== 'cancellation_scheduled') return
+    setIsSubscriptionBusy(true)
+    setAccessMessage(null)
+    try {
+      const next = await subscriptionServiceRef.current.resume()
+      setSubscription(next)
+      setCheckoutState({
+        plan: 'monthly',
+        phase: 'approved',
+        message: 'A assinatura mensal foi reativada e a próxima cobrança está programada.',
+      })
+      setAccessMessage('Assinatura mensal reativada com sucesso.')
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível reativar a assinatura agora.'))
+    } finally {
+      setIsSubscriptionBusy(false)
+    }
+  }, [isSubscriptionBusy, subscription?.lifecycle])
 
   useEffect(() => {
     if (!commercialAccess.userId) return
@@ -1963,6 +1986,8 @@ function App() {
         onAuthorizeMonthly={handleAuthorizeMonthly}
         onCancelMonthly={handleCancelMonthly}
         onCancelSubscription={handleCancelSubscription}
+        onResumeSubscription={handleResumeSubscription}
+        onChooseAnnual={() => handlePurchase('annual')}
         onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}

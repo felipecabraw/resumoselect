@@ -1,5 +1,5 @@
 begin;
-select plan(40);
+select plan(43);
 
 select has_column(
   'commercial', 'launch_settings', 'mercado_pago_monthly_plan_id',
@@ -268,6 +268,32 @@ select ok(
    from commercial.entitlements
    where user_id = '53000000-0000-4000-8000-000000000001'),
   'cancelling renewal preserves the already-paid access date'
+);
+select lives_ok(
+  $$
+    select commercial.sync_subscription_lifecycle(
+      '53000000-0000-4000-8000-000000000001',
+      '54000000-0000-4000-8000-000000000001',
+      'authorized',
+      clock_timestamp() + interval '30 days',
+      null
+    )
+  $$,
+  'reactivating renewal clears the cancellation marker'
+);
+select is(
+  (commercial.current_subscription(
+    '53000000-0000-4000-8000-000000000001'
+  )->>'lifecycle'),
+  'active',
+  'reactivating renewal returns the subscription to active'
+);
+select is(
+  (select subscription_cancelled_at
+   from commercial.payment_orders
+   where id = '54000000-0000-4000-8000-000000000001'),
+  null,
+  'reactivating renewal clears the cancellation timestamp'
 );
 
 select is(

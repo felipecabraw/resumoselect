@@ -17,6 +17,7 @@ import {
   fetchAuthorizedPayment,
   fetchPayment,
   fetchSubscription,
+  resumeSubscription,
   isWebhookSimulation,
   type MercadoPagoConfig,
   mercadoPagoConfig,
@@ -692,7 +693,7 @@ Deno.test("fetches the canonical recurring subscription lifecycle", async () => 
   });
 });
 
-Deno.test("cancels only the requested recurring subscription", async () => {
+Deno.test("pauses only the requested recurring subscription", async () => {
   const subscription = await cancelSubscription(
     "preapproval-1",
     "TEST-token",
@@ -702,10 +703,10 @@ Deno.test("cancels only the requested recurring subscription", async () => {
         "https://api.mercadopago.com/preapproval/preapproval-1",
       );
       assertEquals(init?.method, "PUT");
-      assertEquals(JSON.parse(String(init?.body)), { status: "cancelled" });
+      assertEquals(JSON.parse(String(init?.body)), { status: "paused" });
       return Promise.resolve(Response.json({
         id: "preapproval-1",
-        status: "cancelled",
+        status: "paused",
         next_payment_date: null,
         date_created: "2026-08-25T12:48:47.000Z",
         last_modified: "2026-08-26T10:00:00.000Z",
@@ -717,7 +718,7 @@ Deno.test("cancels only the requested recurring subscription", async () => {
     },
   );
 
-  assertEquals(subscription.status, "cancelled");
+  assertEquals(subscription.status, "paused");
   assertEquals(subscription.nextPaymentDate, null);
 });
 
@@ -729,7 +730,7 @@ Deno.test("fills omitted cancellation response fields from the canonical subscri
       assertEquals(init?.method, "PUT");
       return Promise.resolve(Response.json({
         id: "preapproval-1",
-        status: "cancelled",
+        status: "paused",
       }));
     },
     {
@@ -744,13 +745,41 @@ Deno.test("fills omitted cancellation response fields from the canonical subscri
   );
   assertEquals(subscription, {
     id: "preapproval-1",
-    status: "cancelled",
+    status: "paused",
     nextPaymentDate: null,
     transactionAmount: 19.9,
     currencyId: "BRL",
     dateCreated: "2026-08-25T12:48:47.000Z",
     lastModified: "2026-08-25T13:01:48.000Z",
   });
+});
+
+Deno.test("reactivates a paused recurring subscription", async () => {
+  const subscription = await resumeSubscription(
+    "preapproval-1",
+    "TEST-token",
+    (request, init) => {
+      assertEquals(
+        String(request),
+        "https://api.mercadopago.com/preapproval/preapproval-1",
+      );
+      assertEquals(init?.method, "PUT");
+      assertEquals(JSON.parse(String(init?.body)), { status: "authorized" });
+      return Promise.resolve(Response.json({
+        id: "preapproval-1",
+        status: "authorized",
+        next_payment_date: "2026-09-25T13:01:48.000Z",
+        date_created: "2026-08-25T12:48:47.000Z",
+        last_modified: "2026-08-26T10:30:00.000Z",
+        auto_recurring: {
+          transaction_amount: 19.9,
+          currency_id: "BRL",
+        },
+      }));
+    },
+  );
+  assertEquals(subscription.status, "authorized");
+  assertEquals(subscription.nextPaymentDate, "2026-09-25T13:01:48.000Z");
 });
 
 Deno.test("treats repeated cancellation as an idempotent success", async () => {
@@ -764,7 +793,7 @@ Deno.test("treats repeated cancellation as an idempotent success", async () => {
       assertEquals(init?.method, "PUT");
       return Promise.resolve(Response.json({
         id: "preapproval-1",
-        status: "cancelled",
+        status: "paused",
         next_payment_date: null,
         date_created: "2026-08-25T12:48:47.000Z",
         last_modified: "2026-08-26T10:00:00.000Z",
@@ -777,7 +806,7 @@ Deno.test("treats repeated cancellation as an idempotent success", async () => {
   );
 
   assertEquals(requests, 1);
-  assertEquals(subscription.status, "cancelled");
+  assertEquals(subscription.status, "paused");
 });
 
 Deno.test("rejects malformed recurring subscription provider responses", async () => {
