@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   SubscriptionService,
   SubscriptionServiceError,
+  subscriptionSupersedesPendingCheckout,
   type SubscriptionClient,
 } from './subscriptions'
 
@@ -16,6 +17,32 @@ function client(
 }
 
 describe('SubscriptionService', () => {
+  it('lets a confirmed paid subscription override stale pending checkout state', () => {
+    const summary = {
+      lifecycle: 'active',
+      planCode: 'resumoselect_pro_30d',
+      amountCents: 1990,
+      currency: 'BRL',
+      lastPaymentAt: '2026-08-25T13:01:48.000Z',
+      nextPaymentAt: '2026-09-25T13:01:48.000Z',
+      accessUntil: '2026-10-01T12:00:37.000Z',
+      cancelledAt: null,
+      canCancel: true,
+    } as const
+
+    expect(subscriptionSupersedesPendingCheckout(summary)).toBe(true)
+    expect(subscriptionSupersedesPendingCheckout({
+      ...summary,
+      lifecycle: 'cancellation_scheduled',
+      nextPaymentAt: null,
+      canCancel: false,
+    })).toBe(true)
+    expect(subscriptionSupersedesPendingCheckout({
+      ...summary,
+      lifecycle: 'awaiting_first_charge',
+    })).toBe(false)
+  })
+
   it('reads the canonical active monthly subscription summary', async () => {
     const mock = client({
       data: {

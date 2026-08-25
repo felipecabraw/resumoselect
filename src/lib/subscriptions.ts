@@ -35,6 +35,13 @@ export type SubscriptionSummary = {
   canCancel: boolean
 }
 
+export function subscriptionSupersedesPendingCheckout(
+  subscription: SubscriptionSummary | null,
+): boolean {
+  return subscription?.lifecycle === 'active'
+    || subscription?.lifecycle === 'cancellation_scheduled'
+}
+
 const LIFECYCLES = new Set<SubscriptionLifecycle>([
   'awaiting_first_charge',
   'active',

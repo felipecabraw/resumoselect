@@ -1,27 +1,46 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
+  Check,
   CheckCircle,
+  CircleNotch,
+  ClockCountdown,
+  CreditCard,
   LockKey,
   ShieldCheck,
   UserCircle,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react'
 
 import type { CommercialAccessSnapshot } from '../lib/commercialAccess'
-import type { PaymentPlan } from '../lib/payments'
+import type {
+  CheckoutUiState,
+  MonthlyCheckoutIntent,
+  PaymentPlan,
+} from '../lib/payments'
+import type { SubscriptionSummary } from '../lib/subscriptions'
+import { MonthlyCardCheckout } from './MonthlyCardCheckout'
+import { SubscriptionAccountCard } from './SubscriptionAccountCard'
 
 type Props = {
   access: CommercialAccessSnapshot
   open: boolean
   busy: boolean
-  checkoutBusy: boolean
+  checkoutBusy?: boolean
+  checkoutState?: CheckoutUiState
+  monthlyIntent?: MonthlyCheckoutIntent | null
+  subscription?: SubscriptionSummary | null
+  subscriptionBusy?: boolean
   hasPendingCheckout: boolean
   message: string | null
   onClose: () => void
   onOpen: () => void
   onRefresh: () => Promise<void>
   onPurchase: (plan: PaymentPlan) => Promise<void>
+  onAuthorizeMonthly?: (cardTokenId: string) => Promise<void>
+  onCancelMonthly?: () => void
+  onCancelSubscription?: () => Promise<void>
   onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
   onSignUp: (fullName: string, email: string, password: string) => Promise<void>
@@ -31,6 +50,9 @@ type Props = {
   onVerifyEmail: (email: string, token: string) => Promise<void>
   onSignOut: () => Promise<void>
 }
+
+const IDLE_CHECKOUT: CheckoutUiState = { plan: null, phase: 'idle', message: null }
+const NOOP_ASYNC = async () => undefined
 
 const labels = {
   loading: 'Verificando acesso',
@@ -48,13 +70,19 @@ export function CommercialAccess({
   access,
   open,
   busy,
-  checkoutBusy,
+  checkoutState = IDLE_CHECKOUT,
+  monthlyIntent = null,
+  subscription = null,
+  subscriptionBusy = false,
   hasPendingCheckout,
   message,
   onClose,
   onOpen,
   onRefresh,
   onPurchase,
+  onAuthorizeMonthly = NOOP_ASYNC,
+  onCancelMonthly = () => undefined,
+  onCancelSubscription = NOOP_ASYNC,
   onCheckPayment,
   onSignIn,
   onSignUp,
@@ -69,8 +97,18 @@ export function CommercialAccess({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmationCode, setConfirmationCode] = useState('')
+  const [showPlans, setShowPlans] = useState(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const fullAccess = access.capabilities.edit
+  const checkoutInFlight = ['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)
+  const monthlyPreparing = checkoutState.plan === 'monthly' && checkoutState.phase === 'preparing'
+  const annualPreparing = checkoutState.plan === 'annual' && checkoutState.phase === 'preparing'
+  const monthlyCardVisible = checkoutState.plan === 'monthly'
+    && monthlyIntent !== null
+    && ['collecting_card', 'authorizing'].includes(checkoutState.phase)
+  const showPaymentStatus = ['payment_pending', 'approved', 'rejected', 'error']
+    .includes(checkoutState.phase)
+  const managedSubscription = subscription?.lifecycle === 'ended' ? null : subscription
   const localOfflineMode = access.errorCode === 'supabase_disabled_for_local_development'
   const lifetimeAccess = access.state === 'owner' || access.state === 'founder'
   const subscriptionRequired = Boolean(
@@ -79,6 +117,17 @@ export function CommercialAccess({
       && !localOfflineMode
       && !lifetimeAccess,
   )
+  const canManageSubscription = Boolean(
+    access.userId && !localOfflineMode && !lifetimeAccess,
+  )
+  const closeDialog = useCallback(() => {
+    setShowPlans(false)
+    onClose()
+  }, [onClose])
+  const signOut = useCallback(() => {
+    setShowPlans(false)
+    void onSignOut()
+  }, [onSignOut])
   const onOpenRef = useRef(onOpen)
 
   useEffect(() => {
@@ -91,7 +140,7 @@ export function CommercialAccess({
     requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus())
     const handleKeyboard = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy && !subscriptionRequired) {
-        onClose()
+        closeDialog()
         return
       }
       if (event.key !== 'Tab' || !dialogRef.current) return
@@ -114,7 +163,7 @@ export function CommercialAccess({
       window.removeEventListener('keydown', handleKeyboard)
       previousFocus?.focus()
     }
-  }, [busy, onClose, open, subscriptionRequired])
+  }, [busy, closeDialog, open, subscriptionRequired])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -128,8 +177,12 @@ export function CommercialAccess({
     ? 'Sua licença vitalícia concedida durante a fase inicial permanece ativa.'
     : access.state === 'launch_free'
       ? 'Seu acesso promocional continua ativo nesta conta.'
-      : access.state === 'trialing' && access.expiresAt
+    : access.state === 'trialing' && access.expiresAt
     ? `Gratuito até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
+    : access.state === 'active' && access.expiresAt
+      ? `Assinatura válida até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
+      : access.state === 'grace' && access.expiresAt
+        ? `Pagamento em regularização até ${new Date(access.expiresAt).toLocaleDateString('pt-BR')}`
     : access.state === 'expired'
       ? 'Seus documentos continuam disponíveis para leitura, backup e exportação.'
       : access.offline && fullAccess
@@ -174,7 +227,7 @@ export function CommercialAccess({
       </section>
 
       {open && (
-        <div className="dialog-layer" role="presentation" onMouseDown={subscriptionRequired ? undefined : onClose}>
+        <div className="dialog-layer" role="presentation" onMouseDown={subscriptionRequired ? undefined : closeDialog}>
           <div
             ref={dialogRef}
             className={`app-dialog access-dialog${subscriptionRequired ? ' is-blocking' : ''}`}
@@ -185,13 +238,13 @@ export function CommercialAccess({
           >
             <div className="dialog-header">
               <div className="access-dialog-title">
-                <span className="access-dialog-mark" aria-hidden="true"><ShieldCheck size={22} weight="duotone" /></span>
+                <img className="access-dialog-logo" src="/app-icon.png" alt="" width="46" height="46" />
                 <div>
                 <span className="dialog-kicker">ResumoSelect Pro</span>
                 <h2 id="access-title">{dialogTitle}</h2>
                 </div>
               </div>
-              {!subscriptionRequired && <button className="icon-button" onClick={onClose} aria-label="Fechar"><X aria-hidden="true" size={17} weight="bold" /></button>}
+              {!subscriptionRequired && <button className="icon-button" onClick={closeDialog} aria-label="Fechar"><X aria-hidden="true" size={17} weight="bold" /></button>}
             </div>
 
             <p className={`dialog-copy${subscriptionRequired ? ' access-blocking-copy' : ''}`}>{dialogCopy}</p>
@@ -201,39 +254,99 @@ export function CommercialAccess({
               </p>
             )}
 
-            {subscriptionRequired && (
-              <section className="access-plan-section" aria-labelledby="access-plan-title">
+            {(subscriptionRequired || (canManageSubscription && showPlans)) && (
+              <section className="access-plan-section" aria-labelledby="access-plan-title" data-checkout-layout>
                 <div className="access-plan-heading">
-                  <span>Escolha uma assinatura</span>
+                  <div className="access-plan-heading-row">
+                    <span>Planos e assinatura</span>
+                    <span className="access-plan-secure"><ShieldCheck aria-hidden="true" size={14} weight="duotone" /> Compra protegida</span>
+                  </div>
                   <strong id="access-plan-title">Selecione o melhor período para você</strong>
-                  <p>O checkout seguro do Mercado Pago será aberto no navegador externo.</p>
+                  <p>Assine mensalmente sem sair do aplicativo ou escolha o plano anual no checkout seguro do Mercado Pago.</p>
                 </div>
-                <div className="access-plan-grid">
-                  <article>
-                    <span>Mensal</span>
+                {managedSubscription ? (
+                  <SubscriptionAccountCard
+                    busy={subscriptionBusy}
+                    onCancel={onCancelSubscription}
+                    subscription={managedSubscription}
+                  />
+                ) : monthlyCardVisible ? (
+                  <MonthlyCardCheckout
+                    authorizing={checkoutState.phase === 'authorizing'}
+                    environment={monthlyIntent.environment}
+                    onAuthorize={onAuthorizeMonthly}
+                    onCancel={onCancelMonthly}
+                    payerEmail={monthlyIntent.payerEmail}
+                    publicKey={monthlyIntent.publicKey}
+                  />
+                ) : <div className="access-plan-grid">
+                  <article className="access-plan-card">
+                    <div className="access-plan-card-top">
+                      <span>Mensal</span>
+                      <span className="access-plan-fit">Flexível</span>
+                    </div>
                     <strong><small>R$</small> 19,90</strong>
-                    <small>30 dias de acesso</small>
-                    <button disabled={checkoutBusy} onClick={() => { void onPurchase('monthly') }} type="button">
-                      Assinar plano mensal
+                    <small className="access-plan-period">por mês <span>·</span> cobrança recorrente no cartão</small>
+                    <ul className="access-plan-benefits">
+                      <li><Check aria-hidden="true" size={14} weight="bold" /> Acesso contínuo enquanto assinar</li>
+                      <li><Check aria-hidden="true" size={14} weight="bold" /> Cancele quando quiser</li>
+                    </ul>
+                    <button disabled={checkoutInFlight} onClick={() => { void onPurchase('monthly') }} type="button">
+                      {monthlyPreparing ? <><CircleNotch className="access-button-spinner" aria-hidden="true" size={15} weight="bold" /> Preparando pagamento…</> : 'Assinar plano mensal'}
                     </button>
                   </article>
                   <article className="is-featured">
-                    <span>Melhor valor</span>
+                    <div className="access-plan-card-top">
+                      <span className="access-plan-recommendation">Recomendado</span>
+                      <span className="access-plan-fit">12 meses</span>
+                    </div>
                     <strong><small>R$</small> 159,90</strong>
-                    <small>12 meses, em até 12x no cartão</small>
-                    <button disabled={checkoutBusy} onClick={() => { void onPurchase('annual') }} type="button">
-                      Comprar plano anual
+                    <small className="access-plan-period">pagamento único <span>·</span> em até 12x no cartão</small>
+                    <div className="access-plan-saving">Economize R$ 78,90 no ano</div>
+                    <ul className="access-plan-benefits">
+                      <li><Check aria-hidden="true" size={14} weight="bold" /> 365 dias de acesso</li>
+                      <li><Check aria-hidden="true" size={14} weight="bold" /> Sem renovação automática.</li>
+                    </ul>
+                    <button disabled={checkoutInFlight} onClick={() => { void onPurchase('annual') }} type="button">
+                      {annualPreparing ? <><CircleNotch className="access-button-spinner" aria-hidden="true" size={15} weight="bold" /> Abrindo checkout…</> : 'Comprar plano anual'}
                     </button>
                   </article>
-                </div>
-                {hasPendingCheckout && (
+                </div>}
+                {!managedSubscription && <div className="access-plan-trust">
+                  <span className="access-plan-trust-icon" aria-hidden="true"><CreditCard size={17} weight="duotone" /></span>
+                  <span><strong>Você paga no ambiente seguro do Mercado Pago.</strong><small>O ResumoSelect não recebe nem armazena os dados do cartão.</small></span>
+                </div>}
+                {!managedSubscription && showPaymentStatus && (
+                  <div className={`payment-status-panel is-${checkoutState.phase}`} role="status" aria-live="polite">
+                    <span className="payment-status-icon" aria-hidden="true">
+                      {checkoutState.phase === 'approved'
+                        ? <CheckCircle size={24} weight="duotone" />
+                        : checkoutState.phase === 'payment_pending'
+                          ? <ClockCountdown size={24} weight="duotone" />
+                          : <WarningCircle size={24} weight="duotone" />}
+                    </span>
+                    <div>
+                      <strong>
+                        {checkoutState.phase === 'approved'
+                          ? 'Pagamento aprovado'
+                          : checkoutState.phase === 'payment_pending'
+                            ? 'Assinatura autorizada'
+                            : checkoutState.phase === 'rejected'
+                              ? 'Pagamento não aprovado'
+                              : 'Não foi possível concluir agora'}
+                      </strong>
+                      <p>{checkoutState.message}</p>
+                    </div>
+                  </div>
+                )}
+                {hasPendingCheckout && (!managedSubscription || managedSubscription.lifecycle === 'awaiting_first_charge') && (
                   <button
                     className="secondary-button access-check-payment"
-                    disabled={checkoutBusy}
+                    disabled={checkoutState.phase === 'verifying'}
                     onClick={() => { void onCheckPayment() }}
                     type="button"
                   >
-                    {checkoutBusy ? 'Verificando pagamento…' : 'Confirmar pagamento'}
+                    {checkoutState.phase === 'verifying' ? 'Verificando pagamento…' : 'Verificar agora'}
                   </button>
                 )}
               </section>
@@ -241,7 +354,7 @@ export function CommercialAccess({
 
             {localOfflineMode ? (
               <div className="access-account-actions">
-                <button className="confirm-button" onClick={onClose} type="button">
+                <button className="confirm-button" onClick={closeDialog} type="button">
                   Continuar no aplicativo
                 </button>
               </div>
@@ -293,8 +406,13 @@ export function CommercialAccess({
                 <button className="confirm-button" disabled={busy} onClick={() => { void onRefresh() }}>
                   Verificar novamente
                 </button>
+                {canManageSubscription && !subscriptionRequired && (
+                  <button className="secondary-button" disabled={busy} onClick={() => setShowPlans((current) => !current)}>
+                    {showPlans ? 'Voltar ao perfil' : 'Gerenciar assinatura'}
+                  </button>
+                )}
                 {!subscriptionRequired && (
-                  <button className="secondary-button" disabled={busy} onClick={() => { void onSignOut() }}>
+                  <button className="secondary-button" disabled={busy} onClick={signOut}>
                     Sair desta conta
                   </button>
                 )}

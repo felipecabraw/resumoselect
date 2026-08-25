@@ -11,18 +11,70 @@ export type PaymentClient = {
   functions: {
     invoke: (
       name: 'create-checkout' | 'checkout-status',
-      options: { body: { requestId: string; plan?: PaymentPlan } },
+      options: {
+        body: {
+          requestId: string
+          plan?: PaymentPlan
+          cardTokenId?: string
+        }
+      },
     ) => Promise<{ data: unknown; error: ServiceError | null }>
   }
 }
 
 export type PaymentPlan = 'monthly' | 'annual'
 
+export type CheckoutPhase =
+  | 'idle'
+  | 'preparing'
+  | 'collecting_card'
+  | 'authorizing'
+  | 'verifying'
+  | 'payment_pending'
+  | 'approved'
+  | 'rejected'
+  | 'error'
+
+export type CheckoutUiState = {
+  plan: PaymentPlan | null
+  phase: CheckoutPhase
+  message: string | null
+}
+
+export function checkoutCanReconcile(phase: CheckoutPhase): boolean {
+  return phase !== 'collecting_card' && phase !== 'authorizing'
+}
+
+export type CheckoutType = 'preference' | 'subscription'
+
 export type CheckoutCreated = {
   orderId: string
-  preferenceId: string
+  checkoutId: string
+  checkoutType: CheckoutType
   checkoutUrl: string
-  status: 'preference_created'
+  status: 'checkout_created'
+}
+
+export type MonthlyCheckoutIntent = {
+  orderId: string
+  publicKey: string
+  environment: 'test' | 'production'
+  payerEmail: string | null
+  status: 'card_required'
+}
+
+export type MonthlyAuthorization = {
+  orderId: string
+  subscriptionId: string
+  status: 'payment_pending'
+}
+
+type CheckoutResponse = Record<string, unknown> & {
+  order_id?: unknown
+  checkout_id?: unknown
+  checkout_type?: unknown
+  preference_id?: unknown
+  status?: unknown
 }
 
 export type CheckoutStatus =
@@ -107,6 +159,8 @@ function serviceError(error: ServiceError, fallback: string): PaymentServiceErro
     checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',
     checkout_order_not_found: 'Não encontramos essa tentativa de pagamento. Inicie uma nova compra.',
     invalid_user_token: 'Sua sessão expirou. Entre novamente para continuar.',
+    invalid_card_token: 'Preencha novamente os dados seguros do cartão.',
+    active_subscription_exists: 'Sua assinatura mensal já está ativa nesta conta.',
   }
   return new PaymentServiceError(
     code,
@@ -130,19 +184,95 @@ export class PaymentService {
       { body: { requestId, plan } },
     )
     if (error) throw serviceError(error, 'checkout_creation_failed')
-    const response = object(data)
+    const response = object(data) as CheckoutResponse
+    const checkoutId = typeof response.checkout_id === 'string'
+      ? response.checkout_id
+      : response.preference_id
+    const checkoutType = response.checkout_type === 'subscription'
+      ? 'subscription'
+      : response.checkout_type === 'preference'
+        ? 'preference'
+        : typeof response.preference_id === 'string'
+          ? 'preference'
+          : null
+    const status = response.status === 'checkout_created'
+      ? 'checkout_created'
+      : response.status === 'preference_created'
+        ? 'checkout_created'
+        : null
     if (
       typeof response.order_id !== 'string'
-      || typeof response.preference_id !== 'string'
-      || response.status !== 'preference_created'
+      || typeof checkoutId !== 'string'
+      || !checkoutType
+      || !status
     ) {
       throw new PaymentServiceError('invalid_server_response', 'Resposta de pagamento inválida.')
     }
     return {
       orderId: response.order_id,
-      preferenceId: response.preference_id,
+      checkoutId,
+      checkoutType,
       checkoutUrl: providerCheckoutUrl(response.checkout_url),
-      status: response.status,
+      status,
+    }
+  }
+
+  async prepareMonthly(requestId = uuid()): Promise<MonthlyCheckoutIntent> {
+    const { data, error } = await this.client.functions.invoke(
+      'create-checkout',
+      { body: { requestId, plan: 'monthly' } },
+    )
+    if (error) throw serviceError(error, 'checkout_creation_failed')
+    const response = object(data)
+    const publicKey = response.public_key
+    const payerEmail = typeof response.payer_email === 'string' && response.payer_email.includes('@')
+      ? response.payer_email
+      : null
+    if (
+      typeof response.order_id !== 'string'
+      || response.checkout_type !== 'card'
+      || typeof publicKey !== 'string'
+      || !/^[A-Za-z0-9_-]{16,200}$/.test(publicKey)
+      || (response.environment !== 'test' && response.environment !== 'production')
+      || (response.environment === 'test' && !payerEmail)
+      || response.status !== 'card_required'
+    ) {
+      throw new PaymentServiceError('invalid_server_response', 'Configuração de pagamento inválida.')
+    }
+    return {
+      orderId: response.order_id,
+      publicKey,
+      environment: response.environment,
+      payerEmail,
+      status: 'card_required',
+    }
+  }
+
+  async authorizeMonthly(
+    requestId: string,
+    cardTokenId: string,
+  ): Promise<MonthlyAuthorization> {
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(cardTokenId)) {
+      throw new PaymentServiceError('invalid_card_token', 'Preencha novamente os dados seguros do cartão.')
+    }
+    const { data, error } = await this.client.functions.invoke(
+      'create-checkout',
+      { body: { requestId, plan: 'monthly', cardTokenId } },
+    )
+    if (error) throw serviceError(error, 'checkout_creation_failed')
+    const response = object(data)
+    if (
+      typeof response.order_id !== 'string'
+      || typeof response.checkout_id !== 'string'
+      || response.checkout_type !== 'subscription'
+      || response.status !== 'payment_pending'
+    ) {
+      throw new PaymentServiceError('invalid_server_response', 'Resposta da assinatura inválida.')
+    }
+    return {
+      orderId: response.order_id,
+      subscriptionId: response.checkout_id,
+      status: 'payment_pending',
     }
   }
 

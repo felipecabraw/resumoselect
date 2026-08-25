@@ -10,6 +10,7 @@ import { Inspector } from './components/Inspector'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { TrashDialog } from './components/TrashDialog'
+import { ShortcutRecorder } from './components/ShortcutRecorder'
 import {
   type DeletedDocumentMetadata,
   type CapturedImage,
@@ -43,11 +44,30 @@ import {
   INITIAL_COMMERCIAL_ACCESS,
 } from './lib/commercialAccess'
 import { capabilitiesFor } from './lib/entitlement'
-import { PaymentService, type PaymentPlan } from './lib/payments'
+import {
+  checkoutCanReconcile,
+  PaymentService,
+  type CheckoutUiState,
+  type MonthlyCheckoutIntent,
+  type PaymentPlan,
+} from './lib/payments'
+import {
+  SubscriptionService,
+  subscriptionSupersedesPendingCheckout,
+  type SubscriptionSummary,
+} from './lib/subscriptions'
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
-import { loadLocalDocuments, loadLocalPreferences, saveLocalDocuments, saveLocalPreferences } from './lib/storage'
+import {
+  clearPendingCheckoutId,
+  loadLocalDocuments,
+  loadLocalPreferences,
+  loadPendingCheckoutId,
+  saveLocalDocuments,
+  saveLocalPreferences,
+  savePendingCheckoutId,
+} from './lib/storage'
 import {
   checkForAppUpdate,
   type AvailableUpdate,
@@ -55,7 +75,7 @@ import {
   type UpdateStatus,
 } from './lib/updater'
 import { prepareForUpdate } from './lib/updateSafety'
-import type { AppPreferences, CaptureBlock, SaveState, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
+import type { AppPreferences, CaptureBlock, SaveState, ShortcutAction, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
 
 async function playRequiredCaptureSound(kind: 'text' | 'image' | 'undo') {
@@ -87,6 +107,12 @@ const defaultPreferences: AppPreferences = {
     image: 'Alt + S',
     topic: 'Alt + Q',
     undo: 'Alt + Z',
+    alternatives: {
+      text: 'Mouse: Middle',
+      image: null,
+      topic: null,
+      undo: null,
+    },
   },
   shortcutsEnabled: true,
   topicStyle: 'numeric',
@@ -110,6 +136,12 @@ type UpdateNotice = {
   tone: 'success' | 'info' | 'error'
   title: string
   message: string
+}
+
+const IDLE_CHECKOUT_STATE: CheckoutUiState = {
+  plan: null,
+  phase: 'idle',
+  message: null,
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -203,8 +235,11 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(INITIAL_COMMERCIAL_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isAccessBusy, setIsAccessBusy] = useState(false)
-  const [isCheckoutBusy, setIsCheckoutBusy] = useState(false)
-  const [pendingCheckoutId, setPendingCheckoutId] = useState<string | null>(null)
+  const [checkoutState, setCheckoutState] = useState<CheckoutUiState>(IDLE_CHECKOUT_STATE)
+  const [monthlyCheckoutIntent, setMonthlyCheckoutIntent] = useState<MonthlyCheckoutIntent | null>(null)
+  const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
+  const [isSubscriptionBusy, setIsSubscriptionBusy] = useState(false)
+  const [pendingCheckoutId, setPendingCheckoutId] = useState<string | null>(() => loadPendingCheckoutId())
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
   const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
@@ -216,11 +251,45 @@ function App() {
   const closingRef = useRef(false)
   const selectionRequestRef = useRef(0)
   const shortcutsAutoStartRef = useRef(false)
+  const shortcutOperationQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const shortcutRecordingRef = useRef(false)
+  const checkoutGenerationRef = useRef(0)
+  const pendingCheckoutAutoCheckedRef = useRef<string | null>(null)
   const commercialServiceRef = useRef<CommercialAccessController>(createCommercialAccessController())
   const paymentServiceRef = useRef(new PaymentService())
+  const subscriptionServiceRef = useRef(new SubscriptionService())
   const commercialInitializationRef = useRef<ReturnType<CommercialAccessController['initialize']> | null>(null)
   const capabilitiesRef = useRef(commercialAccess.capabilities)
   const editorHistoryRef = useRef(new Map<string, EditorHistory>())
+
+  const updatePendingCheckout = useCallback((orderId: string | null) => {
+    setPendingCheckoutId(orderId)
+    if (orderId) savePendingCheckoutId(orderId)
+    else clearPendingCheckoutId()
+  }, [])
+
+  const refreshSubscription = useCallback(async (userId: string | null) => {
+    if (!userId) {
+      setSubscription(null)
+      updatePendingCheckout(null)
+      return null
+    }
+    const next = await subscriptionServiceRef.current.status()
+    setSubscription(next)
+    if (subscriptionSupersedesPendingCheckout(next)) {
+      checkoutGenerationRef.current += 1
+      updatePendingCheckout(null)
+      setMonthlyCheckoutIntent(null)
+      setCheckoutState({
+        plan: 'monthly',
+        phase: 'approved',
+        message: next?.lifecycle === 'cancellation_scheduled'
+          ? 'A renovação foi cancelada e seu acesso permanece ativo até o fim do período pago.'
+          : 'Sua assinatura mensal está confirmada.',
+      })
+    }
+    return next
+  }, [updatePendingCheckout])
 
   const syncEditorHistoryState = useCallback((documentId: string | null) => {
     const history = documentId ? editorHistoryRef.current.get(documentId) : undefined
@@ -233,6 +302,12 @@ function App() {
   const enqueueSave = useCallback((task: () => Promise<void>) => {
     const queued = saveQueueRef.current.catch(() => undefined).then(task)
     saveQueueRef.current = queued
+    return queued
+  }, [])
+
+  const enqueueShortcutOperation = useCallback((task: () => Promise<void>) => {
+    const queued = shortcutOperationQueueRef.current.catch(() => undefined).then(task)
+    shortcutOperationQueueRef.current = queued.catch(() => undefined)
     return queued
   }, [])
 
@@ -346,6 +421,7 @@ function App() {
       .then((access) => {
         if (cancelled) return
         setCommercialAccess(access)
+        if (access.userId) void refreshSubscription(access.userId).catch(() => undefined)
         if (!access.capabilities.edit && access.errorCode === 'authentication_required') {
           setIsAccessOpen(true)
         }
@@ -364,7 +440,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [refreshSubscription])
 
   const runAccessAction = useCallback(async (
     task: () => Promise<{
@@ -384,6 +460,12 @@ function App() {
         setAccessMessage('Digite o código de 6 dígitos enviado ao seu e-mail.')
       } else {
         setConfirmationEmail(null)
+        if (!next.userId) {
+          setSubscription(null)
+          updatePendingCheckout(null)
+        } else {
+          void refreshSubscription(next.userId).catch(() => undefined)
+        }
         setAccessMessage('Acesso atualizado com segurança.')
         if (next.capabilities.edit) setIsAccessOpen(false)
       }
@@ -395,7 +477,7 @@ function App() {
     } finally {
       setIsAccessBusy(false)
     }
-  }, [])
+  }, [refreshSubscription, updatePendingCheckout])
 
   useEffect(() => {
     let cancelled = false
@@ -810,14 +892,28 @@ function App() {
     }
   }, [preferences.shortcuts, shortcutsEnabled])
 
+  const handleShortcutRecordingChange = useCallback(
+    (recording: boolean) => {
+      if (shortcutRecordingRef.current === recording) return
+      shortcutRecordingRef.current = recording
+      if (!isTauri() || !shortcutsEnabled) return
+
+      void enqueueShortcutOperation(() => setShortcutsEnabled(!recording, preferences.shortcuts)).catch(() => undefined)
+    },
+    [enqueueShortcutOperation, preferences.shortcuts, shortcutsEnabled],
+  )
+
   const handleSavePreferences = useCallback(
     async (next: AppPreferences) => {
       try {
-        if (next.shortcutsEnabled && capabilitiesRef.current.capture) {
-          await setShortcutsEnabled(true, next.shortcuts)
-        } else if (isTauri()) {
-          await setShortcutsEnabled(false, next.shortcuts)
-        }
+        shortcutRecordingRef.current = false
+        await enqueueShortcutOperation(async () => {
+          if (next.shortcutsEnabled && capabilitiesRef.current.capture) {
+            await setShortcutsEnabled(true, next.shortcuts)
+          } else if (isTauri()) {
+            await setShortcutsEnabled(false, next.shortcuts)
+          }
+        })
         setShortcutsEnabledState(Boolean(isTauri() && next.shortcutsEnabled && capabilitiesRef.current.capture))
         setPreferences(next)
         setStatus('Preferências atualizadas')
@@ -827,7 +923,7 @@ function App() {
         return false
       }
     },
-    [],
+    [enqueueShortcutOperation],
   )
 
   const handleCaptureText = useCallback(async () => {
@@ -1579,10 +1675,26 @@ function App() {
   }
 
   const handlePurchase = async (plan: PaymentPlan) => {
-    if (!commercialAccess.userId || isCheckoutBusy) return
-    setIsCheckoutBusy(true)
+    if (
+      !commercialAccess.userId
+      || ['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)
+    ) return
+    checkoutGenerationRef.current += 1
+    setCheckoutState({ plan, phase: 'preparing', message: null })
     setAccessMessage(null)
     try {
+      if (plan === 'monthly') {
+        const intent = await paymentServiceRef.current.prepareMonthly()
+        setMonthlyCheckoutIntent(intent)
+        updatePendingCheckout(intent.orderId)
+        setCheckoutState({
+          plan: 'monthly',
+          phase: 'collecting_card',
+          message: null,
+        })
+        return
+      }
+
       const landingUrl = configuredLandingPurchaseUrl(plan)
       if (landingUrl) {
         if (isTauri()) {
@@ -1591,51 +1703,199 @@ function App() {
         } else {
           window.open(landingUrl, '_blank', 'noopener,noreferrer')
         }
-        setPendingCheckoutId(null)
-        setAccessMessage('A página de assinatura foi aberta no site. Depois do pagamento, volte aqui e atualize o status da conta.')
+        updatePendingCheckout(null)
+        setCheckoutState({
+          plan: 'annual',
+          phase: 'payment_pending',
+          message: 'O checkout anual foi aberto. Ao retornar, atualize o status da sua conta.',
+        })
+        setAccessMessage('A página de assinatura foi aberta no site. Ao retornar, o app atualizará o status da conta automaticamente.')
         return
       }
 
-      const checkout = await paymentServiceRef.current.createCheckout(plan)
-      setPendingCheckoutId(checkout.orderId)
+      const checkout = await paymentServiceRef.current.createCheckout('annual')
+      updatePendingCheckout(checkout.orderId)
       if (isTauri()) {
         const { openUrl } = await import('@tauri-apps/plugin-opener')
         await openUrl(checkout.checkoutUrl)
       } else {
         window.open(checkout.checkoutUrl, '_blank', 'noopener,noreferrer')
       }
-      setAccessMessage('Checkout aberto no Mercado Pago. Depois do pagamento, volte aqui e confirme a compra.')
+      setCheckoutState({
+        plan: 'annual',
+        phase: 'payment_pending',
+        message: 'Finalize o pagamento no Mercado Pago. O acesso será atualizado após a aprovação.',
+      })
+      setAccessMessage('Checkout aberto no Mercado Pago. Ao retornar ao aplicativo, o pagamento será verificado automaticamente.')
     } catch (error) {
-      setAccessMessage(errorMessage(error, 'Não foi possível iniciar o pagamento.'))
-    } finally {
-      setIsCheckoutBusy(false)
+      const message = errorMessage(error, 'Não foi possível iniciar o pagamento.')
+      setCheckoutState({ plan, phase: 'error', message })
+      setAccessMessage(message)
     }
   }
 
-  const handleCheckPayment = async () => {
-    if (!pendingCheckoutId || isCheckoutBusy) return
-    setIsCheckoutBusy(true)
+  const handleAuthorizeMonthly = useCallback(async (cardTokenId: string) => {
+    if (!monthlyCheckoutIntent || checkoutState.phase === 'authorizing') return
+    setCheckoutState({
+      plan: 'monthly',
+      phase: 'authorizing',
+      message: 'Não feche esta tela enquanto o Mercado Pago valida o cartão.',
+    })
+    setAccessMessage(null)
+    try {
+      const authorization = await paymentServiceRef.current.authorizeMonthly(
+        monthlyCheckoutIntent.orderId,
+        cardTokenId,
+      )
+      updatePendingCheckout(authorization.orderId)
+      setMonthlyCheckoutIntent(null)
+      setCheckoutState({
+        plan: 'monthly',
+        phase: 'payment_pending',
+        message: 'Seu cartão foi validado. A primeira cobrança pode levar aproximadamente uma hora; o acesso será liberado automaticamente após a aprovação.',
+      })
+    } catch (error) {
+      const message = errorMessage(error, 'Não foi possível autorizar a assinatura agora.')
+      setCheckoutState({ plan: 'monthly', phase: 'error', message })
+      throw error
+    }
+  }, [checkoutState.phase, monthlyCheckoutIntent, updatePendingCheckout])
+
+  const handleCancelMonthly = useCallback(() => {
+    if (checkoutState.phase === 'authorizing') return
+    checkoutGenerationRef.current += 1
+    setMonthlyCheckoutIntent(null)
+    updatePendingCheckout(null)
+    setCheckoutState(IDLE_CHECKOUT_STATE)
+  }, [checkoutState.phase, updatePendingCheckout])
+
+  const handleCheckPayment = useCallback(async (quiet = false) => {
+    if (
+      !pendingCheckoutId
+      || checkoutState.phase === 'verifying'
+      || !checkoutCanReconcile(checkoutState.phase)
+    ) return
+    const generation = checkoutGenerationRef.current
+    const activePlan = checkoutState.plan
+    setCheckoutState((current) => ({
+      plan: current.plan,
+      phase: 'verifying',
+      message: quiet ? current.message : 'Consultando o pagamento no Mercado Pago…',
+    }))
     setAccessMessage(null)
     try {
       const order = await paymentServiceRef.current.status(pendingCheckoutId)
+      if (generation !== checkoutGenerationRef.current) return
+      const orderPlan: PaymentPlan = order.productCode === 'resumoselect_pro_30d'
+        ? 'monthly'
+        : 'annual'
       if (order.status === 'approved') {
         const nextAccess = await commercialServiceRef.current.refresh()
         setCommercialAccess(nextAccess)
-        setPendingCheckoutId(null)
-        setIsAccessOpen(false)
-        setAccessMessage('Pagamento aprovado e licença atualizada neste computador.')
+        await refreshSubscription(nextAccess.userId)
+        updatePendingCheckout(null)
+        setMonthlyCheckoutIntent(null)
+        setCheckoutState({
+          plan: orderPlan,
+          phase: 'approved',
+          message: 'Seu ResumoSelect Pro está ativo. Você já pode continuar criando e editando seus resumos.',
+        })
       } else if (['rejected', 'cancelled', 'expired', 'failed'].includes(order.status)) {
-        setPendingCheckoutId(null)
-        setAccessMessage('O pagamento não foi concluído. Você pode iniciar uma nova tentativa.')
+        updatePendingCheckout(null)
+        setCheckoutState({
+          plan: orderPlan,
+          phase: order.status === 'rejected' ? 'rejected' : 'error',
+          message: order.status === 'rejected'
+            ? 'O Mercado Pago não aprovou esta cobrança. Nenhum acesso foi alterado.'
+            : 'O pagamento não foi concluído. Você pode iniciar uma nova tentativa.',
+        })
       } else {
-        setAccessMessage('O Mercado Pago ainda está processando o pagamento. Tente novamente em alguns instantes.')
+        setCheckoutState({
+          plan: orderPlan,
+          phase: 'payment_pending',
+          message: orderPlan === 'monthly'
+            ? 'Seu cartão foi validado. O Mercado Pago está processando a primeira cobrança, o que pode levar aproximadamente uma hora.'
+            : 'O Mercado Pago ainda está processando o pagamento anual.',
+        })
       }
     } catch (error) {
-      setAccessMessage(errorMessage(error, 'Não foi possível confirmar o pagamento.'))
-    } finally {
-      setIsCheckoutBusy(false)
+      if (generation !== checkoutGenerationRef.current) return
+      const code = error && typeof error === 'object' && 'code' in error
+        ? (error as { code?: unknown }).code
+        : null
+      if (code === 'checkout_order_not_found') updatePendingCheckout(null)
+      const message = errorMessage(error, 'Não foi possível confirmar o pagamento.')
+      setCheckoutState({ plan: activePlan, phase: 'error', message })
+      if (!quiet) setAccessMessage(message)
     }
-  }
+  }, [checkoutState.phase, checkoutState.plan, pendingCheckoutId, refreshSubscription, updatePendingCheckout])
+
+  const handleCancelSubscription = useCallback(async () => {
+    if (!subscription?.canCancel || isSubscriptionBusy) return
+    setIsSubscriptionBusy(true)
+    setAccessMessage(null)
+    try {
+      const next = await subscriptionServiceRef.current.cancel()
+      setSubscription(next)
+      updatePendingCheckout(null)
+      setCheckoutState({
+        plan: 'monthly',
+        phase: 'approved',
+        message: 'A renovação foi cancelada. Seu acesso continua até o fim do período pago.',
+      })
+      setAccessMessage('Renovação cancelada. Não haverá uma nova cobrança automática.')
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível cancelar a renovação agora.'))
+    } finally {
+      setIsSubscriptionBusy(false)
+    }
+  }, [isSubscriptionBusy, subscription?.canCancel, updatePendingCheckout])
+
+  useEffect(() => {
+    if (!commercialAccess.userId) return
+    let lastReconciledAt = 0
+
+    const reconcile = () => {
+      if (document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (now - lastReconciledAt < 4_000) return
+      lastReconciledAt = now
+
+      if (pendingCheckoutId) {
+        void handleCheckPayment(true)
+        return
+      }
+
+      void commercialServiceRef.current.refresh()
+        .then(async (nextAccess) => {
+          setCommercialAccess(nextAccess)
+          await refreshSubscription(nextAccess.userId).catch(() => undefined)
+        })
+        .catch(() => undefined)
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') reconcile()
+    }
+    window.addEventListener('focus', reconcile)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    const shouldScheduleOneCheck = Boolean(
+      pendingCheckoutId
+      && checkoutState.phase === 'payment_pending'
+      && pendingCheckoutAutoCheckedRef.current !== pendingCheckoutId,
+    )
+    if (shouldScheduleOneCheck) pendingCheckoutAutoCheckedRef.current = pendingCheckoutId
+    if (!pendingCheckoutId) pendingCheckoutAutoCheckedRef.current = null
+    const timeout = shouldScheduleOneCheck
+      ? window.setTimeout(reconcile, 30_000)
+      : null
+
+    return () => {
+      window.removeEventListener('focus', reconcile)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      if (timeout !== null) window.clearTimeout(timeout)
+    }
+  }, [checkoutState.phase, commercialAccess.userId, handleCheckPayment, pendingCheckoutId, refreshSubscription])
 
   const menuGroups = [
     { label: 'Arquivo', actions: [
@@ -1688,14 +1948,21 @@ function App() {
       <CommercialAccess
         access={commercialAccess}
         busy={isAccessBusy}
-        checkoutBusy={isCheckoutBusy}
+        checkoutBusy={['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)}
+        checkoutState={checkoutState}
         hasPendingCheckout={Boolean(pendingCheckoutId)}
+        monthlyIntent={monthlyCheckoutIntent}
+        subscription={subscription}
+        subscriptionBusy={isSubscriptionBusy}
         message={accessMessage}
         open={isAccessOpen}
         onClose={() => setIsAccessOpen(false)}
         onOpen={() => setIsAccessOpen(true)}
         onRefresh={() => runAccessAction(() => commercialServiceRef.current.refresh())}
         onPurchase={handlePurchase}
+        onAuthorizeMonthly={handleAuthorizeMonthly}
+        onCancelMonthly={handleCancelMonthly}
+        onCancelSubscription={handleCancelSubscription}
         onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
@@ -1799,6 +2066,7 @@ function App() {
             setIsPreferencesOpen(false)
           }}
           onPreviewTheme={setPreviewTheme}
+          onShortcutRecordingChange={handleShortcutRecordingChange}
           onSave={async (next) => {
             const saved = await handleSavePreferences(next)
             if (saved) {
@@ -1925,7 +2193,7 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
         { label: 'Versão', value: __APP_VERSION__ },
         { label: 'Plataforma', value: 'Windows' },
         { label: 'Conteúdo', value: 'Armazenamento local' },
-        { label: 'Desenvolvido por', value: '@projetoddp' },
+        { label: 'Desenvolvido por', value: '@felipecabraw' },
       ],
       sections: [
         { title: 'Um fluxo direto', body: 'Capture textos e imagens, agrupe o conteúdo em tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
@@ -1961,7 +2229,7 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
         { label: 'Contato', value: 'felipecabraw@gmail.com' },
       ],
       sections: [
-        { title: 'Conta e acesso', body: 'O cadastro usa e-mail e senha. Novas contas elegíveis recebem sete dias gratuitos, sem cartão. O plano mensal custa R$ 19,90 por 30 dias e o anual R$ 159,90 por 365 dias; nesta beta não há renovação automática.' },
+        { title: 'Conta e acesso', body: 'O cadastro usa e-mail e senha. Novas contas elegíveis recebem sete dias gratuitos, sem cartão. O plano mensal custa R$ 19,90 por mês, com cobrança recorrente no cartão. O anual custa R$ 159,90 em pagamento único por 365 dias, sem renovação automática.' },
         { title: 'Dados e armazenamento', body: 'Textos, imagens, títulos, histórico e preferências permanecem no computador e não são enviados ao Supabase. O serviço remoto trata dados de conta, acesso, licença, dispositivos e um identificador não reversível da instalação. Backups podem conter material confidencial e não têm criptografia própria.' },
         { title: 'Pagamentos e atualizações', body: 'O checkout ocorre no ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena o número completo do cartão ou o CVV. O aplicativo consulta a internet para autenticação, acesso, licenças, pagamento e atualizações.' },
         { title: 'Direitos e contato', body: `Solicitações sobre conta, privacidade, correção, exclusão ou informações sobre o tratamento podem ser enviadas para felipecabraw@gmail.com. Este documento acompanha a versão ${__APP_VERSION__} e poderá ser atualizado quando o serviço evoluir.` },
@@ -2013,18 +2281,20 @@ function PreferencesDialog({
   initial,
   onClose,
   onPreviewTheme,
+  onShortcutRecordingChange,
   onSave,
 }: {
   initial: AppPreferences
   onClose: () => void
   onPreviewTheme: (theme: AppPreferences['theme']) => void
+  onShortcutRecordingChange: (recording: boolean) => void
   onSave: (preferences: AppPreferences) => void
 }) {
   const [draft, setDraft] = useState(initial)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)
 
-  const updateShortcut = (key: keyof ShortcutSettings, value: string) => {
+  const updateShortcut = (key: Exclude<keyof ShortcutSettings, 'alternatives'>, value: string) => {
     setDraft((current) => ({
       ...current,
       shortcuts: {
@@ -2033,6 +2303,26 @@ function PreferencesDialog({
       },
     }))
   }
+
+  const updateAlternative = (key: ShortcutAction, value: string | null) => {
+    setDraft((current) => ({
+      ...current,
+      shortcuts: {
+        ...current.shortcuts,
+        alternatives: {
+          ...current.shortcuts.alternatives,
+          [key]: value,
+        },
+      },
+    }))
+  }
+
+  const shortcutFields: Array<{ key: ShortcutAction; label: string; description: string }> = [
+    { key: 'text', label: 'Capturar texto selecionado', description: 'A captura respeita o texto que estiver selecionado na outra janela.' },
+    { key: 'image', label: 'Capturar área da tela', description: 'Inicia a seleção de uma região da tela.' },
+    { key: 'topic', label: 'Novo tópico', description: 'Captura o texto e cria um tópico no documento.' },
+    { key: 'undo', label: 'Desfazer último bloco', description: 'Remove a última captura adicionada.' },
+  ]
 
   return (
     <div className="dialog-layer" role="presentation" onMouseDown={onClose}>
@@ -2072,28 +2362,36 @@ function PreferencesDialog({
           {draft.lastAutoBackupAt && <small>Último backup: {new Date(draft.lastAutoBackupAt).toLocaleString('pt-BR')}</small>}
         </div>
 
+        <div className="shortcut-settings-intro" role="note">
+          <strong>Dois atalhos por comando</strong>
+          <span>O primeiro é o padrão e continua ativo. O segundo é opcional: clique no campo e pressione uma combinação de teclas ou um botão do mouse. A rodinha já vem configurada para capturar texto.</span>
+          <span>Enquanto você grava, os atalhos ativos ficam pausados para registrar combinações como Alt + Q corretamente e voltam ao terminar. Cada combinação precisa ser exclusiva no aplicativo.</span>
+        </div>
+
         <div className="settings-grid">
-          <label className="field-group">
-            <span>Capturar texto</span>
-            <input value={draft.shortcuts.text} onChange={(event) => updateShortcut('text', event.target.value)} />
-            <small>O Alt + A permanece como atalho principal.</small>
-          </label>
-          <div className="alternative-shortcut" role="note">
-            <strong>Atalho alternativo</strong>
-            <span>Selecione o texto e pressione a rodinha do mouse. A ação é a mesma do Alt + A e funciona enquanto os atalhos estiverem ativos.</span>
-          </div>
-          <label className="field-group">
-            <span>Capturar imagem</span>
-            <input value={draft.shortcuts.image} onChange={(event) => updateShortcut('image', event.target.value)} />
-          </label>
-          <label className="field-group">
-            <span>Novo tópico</span>
-            <input value={draft.shortcuts.topic} onChange={(event) => updateShortcut('topic', event.target.value)} />
-          </label>
-          <label className="field-group">
-            <span>Desfazer último bloco</span>
-            <input value={draft.shortcuts.undo} onChange={(event) => updateShortcut('undo', event.target.value)} />
-          </label>
+          {shortcutFields.map(({ key, label, description }) => (
+            <section className="shortcut-setting" key={key}>
+              <div className="shortcut-setting-heading">
+                <strong>{label}</strong>
+                <small>{description}</small>
+              </div>
+              <div className="shortcut-binding-grid">
+                <ShortcutRecorder
+                  label="Atalho principal"
+                  value={draft.shortcuts[key]}
+                  onChange={(value) => updateShortcut(key, value ?? '')}
+                  onRecordingChange={onShortcutRecordingChange}
+                />
+                <ShortcutRecorder
+                  label="Segundo atalho"
+                  value={draft.shortcuts.alternatives[key]}
+                  allowClear
+                  onChange={(value) => updateAlternative(key, value)}
+                  onRecordingChange={onShortcutRecordingChange}
+                />
+              </div>
+            </section>
+          ))}
         </div>
 
         <div className="segmented-field">
@@ -2191,7 +2489,12 @@ function UpdateDialog({ update, progress, installing, ready, onClose, onInstall,
   return (
     <div className="dialog-layer">
       <div ref={dialogRef} className="app-dialog" role="dialog" aria-modal="true" aria-labelledby="update-title">
-        <div className="dialog-header"><div><span className="dialog-kicker">Atualização disponível</span><h2 id="update-title">ResumoSelect {update.version}</h2></div></div>
+        <div className="dialog-header">
+          <div className="update-dialog-brand">
+            <img className="update-dialog-logo" src="/app-icon.png" alt="" width="38" height="38" />
+            <div><span className="dialog-kicker">Atualização disponível</span><h2 id="update-title">ResumoSelect {update.version}</h2></div>
+          </div>
+        </div>
         <p className="dialog-copy">{update.notes}</p>
         {update.date && <p className="update-date">Publicada em {new Date(update.date).toLocaleDateString('pt-BR')}</p>}
         {progress && <div className="update-progress" role="status" aria-live="polite"><progress max={100} value={progress.percent ?? undefined} /><span>{ready ? 'Atualização pronta. Reinicie quando concluir seu trabalho.' : progress.percent === undefined ? 'Baixando atualização…' : `${progress.percent}% baixado`}</span></div>}
