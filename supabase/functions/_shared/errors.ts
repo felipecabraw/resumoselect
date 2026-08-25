@@ -26,9 +26,58 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
     503,
     "Os pagamentos ainda não estão disponíveis.",
   ]],
+  ["mercado_pago_monthly_plan_not_configured", [
+    503,
+    "O plano mensal ainda está sendo configurado para homologação.",
+  ]],
+  ["mercado_pago_monthly_plan_failed", [
+    503,
+    "O Mercado Pago não autorizou a preparação do plano mensal de homologação.",
+  ]],
+  ["mercado_pago_preference_failed", [
+    502,
+    "O Mercado Pago não autorizou a criação do checkout anual.",
+  ]],
+  ["mercado_pago_subscription_failed", [
+    502,
+    "O Mercado Pago não autorizou a criação da assinatura mensal.",
+  ]],
+  ["mercado_pago_subscription_fetch_failed", [
+    502,
+    "Não foi possível consultar a assinatura no Mercado Pago.",
+  ]],
+  ["mercado_pago_subscription_cancel_failed", [
+    502,
+    "O Mercado Pago não confirmou o cancelamento da renovação.",
+  ]],
+  ["mercado_pago_test_payer_email_not_configured", [
+    503,
+    "O e-mail do comprador de teste ainda não foi configurado.",
+  ]],
+  ["mercado_pago_public_key_not_configured", [
+    503,
+    "A chave pública do Mercado Pago ainda não foi configurada.",
+  ]],
+  ["invalid_card_token", [
+    400,
+    "Os dados seguros do cartão precisam ser preenchidos novamente.",
+  ]],
   ["lifetime_access_already_granted", [
     409,
     "Esta conta já possui acesso vitalício.",
+  ]],
+  ["active_subscription_exists", [
+    409,
+    "Esta conta já possui uma assinatura mensal ativa.",
+  ]],
+  ["subscription_not_found", [404, "Assinatura mensal não encontrada."]],
+  ["subscription_not_cancellable", [
+    409,
+    "Esta assinatura não pode mais ser cancelada.",
+  ]],
+  ["subscription_provider_mismatch", [
+    502,
+    "Os dados da assinatura não coincidem com o plano contratado.",
   ]],
   ["checkout_order_not_found", [404, "Pedido de pagamento não encontrado."]],
   ["invalid_webhook_signature", [401, "Assinatura do webhook inválida."]],
