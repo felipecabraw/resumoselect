@@ -6,27 +6,70 @@ import {
 const API_BASE = "https://api.mercadopago.com";
 const HEX_64 = /^[0-9a-f]{64}$/;
 
+function providerHeaders(config: MercadoPagoConfig): HeadersInit {
+  return {
+    authorization: `Bearer ${config.accessToken}`,
+    "content-type": "application/json",
+    ...(config.environment === "test" && config.accessToken.startsWith("TEST-")
+      ? { "x-scope": "stage" }
+      : {}),
+  };
+}
+
+function providerFailure(
+  operation: string,
+  status: number,
+  body: Record<string, unknown> | null,
+): Error {
+  const cause = Array.isArray(body?.cause)
+    ? body.cause
+      .map((item) => {
+        if (!item || typeof item !== "object") return "";
+        const value = item as Record<string, unknown>;
+        return [value.code, value.description]
+          .filter((part): part is string => typeof part === "string")
+          .join(" ");
+      })
+      .filter(Boolean)
+      .join(";")
+    : "";
+  const detail = [body?.error, body?.message, cause]
+    .filter((part): part is string => typeof part === "string")
+    .join(" ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 150);
+  return new Error(`${operation}:${status}${detail ? `:${detail}` : ""}`);
+}
+
 export interface MercadoPagoConfig {
   enabled: boolean;
   accessToken: string;
+  publicKey: string;
   webhookSecret: string;
   environment: "test" | "production";
+  monthlyPlanId: string;
   returnBaseUrl: string;
   notificationUrl: string;
+  testPayerEmail: string;
 }
+
+export type BillingMode = "one_time" | "recurring";
 
 export const COMMERCIAL_PLANS = {
   monthly: {
     productCode: "resumoselect_pro_30d",
     amountCents: 1990,
     accessDays: 30,
+    billingMode: "recurring" as BillingMode,
     installments: 1,
-    title: "ResumoSelect Pro - 30 dias",
+    title: "ResumoSelect Pro - mensal",
   },
   annual: {
     productCode: "resumoselect_pro_365d",
     amountCents: 15990,
     accessDays: 365,
+    billingMode: "one_time" as BillingMode,
     installments: 12,
     title: "ResumoSelect Pro - 12 meses",
   },
@@ -38,6 +81,7 @@ export interface CheckoutOrder {
   amount_cents: number;
   product_code: string;
   access_days: number;
+  billing_mode: BillingMode;
   currency: "BRL";
   environment: "test" | "production";
   status: string;
@@ -46,6 +90,31 @@ export interface CheckoutOrder {
 export interface PreferenceResult {
   id: string;
   checkoutUrl: string;
+}
+
+export interface SubscriptionResult {
+  id: string;
+  status: "authorized";
+}
+
+export type MercadoPagoSubscriptionStatus =
+  | "pending"
+  | "authorized"
+  | "paused"
+  | "cancelled";
+
+export interface MercadoPagoSubscription {
+  id: string;
+  status: MercadoPagoSubscriptionStatus;
+  nextPaymentDate: string | null;
+  transactionAmount: number;
+  currencyId: "BRL";
+  dateCreated: string | null;
+  lastModified: string | null;
+}
+
+export interface SubscriptionPlanResult {
+  id: string;
 }
 
 export interface MercadoPagoPayment {
@@ -60,18 +129,73 @@ export interface MercadoPagoPayment {
   date_last_updated?: string | null;
 }
 
+export type MercadoPagoNotificationType =
+  | "payment"
+  | "subscription_preapproval"
+  | "subscription_authorized_payment"
+  | "subscription_preapproval_plan";
+
 export interface PaymentNotification {
   id: string | number;
   action: string;
-  type: string;
+  type: MercadoPagoNotificationType;
   live_mode: boolean;
   date_created?: string;
   data: { id: string | number };
 }
 
+export interface MercadoPagoAuthorizedPayment {
+  id: string;
+  paymentId: string;
+  externalReference: string | null;
+}
+
+export interface MercadoPagoAuthorizedInvoiceSummary {
+  id: string;
+  externalReference: string | null;
+  transactionAmount: number | null;
+  currencyId: string | null;
+  paymentId: string | null;
+  paymentStatus: string | null;
+  providerUpdatedAt: string | null;
+}
+
+export function isWebhookSimulation(input: {
+  notificationId: string;
+  dataId: string;
+  queryType: string | null;
+  notificationType: MercadoPagoNotificationType;
+  liveMode: boolean;
+}): boolean {
+  // O simulador oficial usa o ID fixo 123456 no envelope e envia o ID
+  // informado pelo integrador somente em data.id.
+  const isOfficialSimulatorEnvelope = input.notificationId === "123456";
+  return !input.liveMode &&
+    input.queryType === input.notificationType &&
+    (input.notificationId === input.dataId || isOfficialSimulatorEnvelope);
+}
+
+export function providerPaymentEnvironmentMatches(
+  environment: "test" | "production",
+  providerLiveMode: boolean,
+): boolean {
+  // Seller test accounts may report live_mode=true even though the request
+  // was created with test credentials. Production still requires live_mode.
+  return environment === "test" || providerLiveMode;
+}
+
+export function providerSearchDate(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error("invalid_payment_order_date");
+  }
+  return date.toISOString();
+}
+
 export interface MercadoPagoWebhookConfig {
   accessToken: string;
   webhookSecret: string;
+  environment: "test" | "production";
 }
 
 export function mercadoPagoConfig(): MercadoPagoConfig {
@@ -80,10 +204,13 @@ export function mercadoPagoConfig(): MercadoPagoConfig {
     return {
       enabled: false,
       accessToken: "",
+      publicKey: "",
       webhookSecret: "",
       environment: "test",
+      monthlyPlanId: "",
       returnBaseUrl: "",
       notificationUrl: "",
+      testPayerEmail: "",
     };
   }
 
@@ -101,21 +228,71 @@ export function mercadoPagoConfig(): MercadoPagoConfig {
       `${requiredEnv("SUPABASE_URL")}/functions/v1/mercado-pago-webhook`,
     "MERCADO_PAGO_NOTIFICATION_URL",
   );
+  const testPayerEmail = Deno.env.get("MERCADO_PAGO_TEST_PAYER_EMAIL")?.trim() ?? "";
 
   return {
     enabled: true,
     accessToken: requiredEnv("MERCADO_PAGO_ACCESS_TOKEN"),
+    publicKey: requiredEnv("MERCADO_PAGO_PUBLIC_KEY"),
     webhookSecret: requiredEnv("MERCADO_PAGO_WEBHOOK_SECRET"),
     environment,
+    monthlyPlanId: Deno.env.get("MERCADO_PAGO_MONTHLY_PLAN_ID")?.trim() ?? "",
     returnBaseUrl,
     notificationUrl,
+    testPayerEmail,
   };
 }
 
+export function monthlyCheckoutIntent(
+  order: CheckoutOrder,
+  config: MercadoPagoConfig,
+): Record<string, unknown> {
+  if (
+    order.billing_mode !== "recurring" ||
+    order.product_code !== COMMERCIAL_PLANS.monthly.productCode ||
+    order.amount_cents !== COMMERCIAL_PLANS.monthly.amountCents ||
+    order.access_days !== COMMERCIAL_PLANS.monthly.accessDays
+  ) {
+    throw new Error("invalid_commercial_plan");
+  }
+  if (!/^[A-Za-z0-9_-]{16,200}$/.test(config.publicKey)) {
+    throw new Error("mercado_pago_public_key_not_configured");
+  }
+  const intent: Record<string, unknown> = {
+    order_id: order.order_id,
+    checkout_type: "card",
+    public_key: config.publicKey,
+    environment: config.environment,
+    status: "card_required",
+  };
+  if (config.environment === "test") {
+    intent.payer_email = config.testPayerEmail;
+  }
+  return intent;
+}
+
+export function payerEmailForCheckout(
+  config: MercadoPagoConfig,
+  userEmail: string,
+): string {
+  const payerEmail = config.environment === "test"
+    ? config.testPayerEmail.trim()
+    : userEmail.trim();
+  if (!payerEmail || !payerEmail.includes("@")) {
+    throw new Error("mercado_pago_test_payer_email_not_configured");
+  }
+  return payerEmail;
+}
+
 export function mercadoPagoWebhookConfig(): MercadoPagoWebhookConfig {
+  const environment = requiredEnv("MERCADO_PAGO_ENVIRONMENT");
+  if (environment !== "test" && environment !== "production") {
+    throw new Error("invalid_payment_environment");
+  }
   return {
     accessToken: requiredEnv("MERCADO_PAGO_ACCESS_TOKEN"),
     webhookSecret: requiredEnv("MERCADO_PAGO_WEBHOOK_SECRET"),
+    environment,
   };
 }
 
@@ -136,7 +313,8 @@ export function buildPreferenceBody(
     (candidate) => candidate.productCode === order.product_code,
   );
   if (
-    !plan || plan.amountCents !== order.amount_cents ||
+    !plan || plan.billingMode !== "one_time" || order.billing_mode !== "one_time" ||
+    plan.amountCents !== order.amount_cents ||
     plan.accessDays !== order.access_days
   ) {
     throw new Error("invalid_commercial_plan");
@@ -149,7 +327,6 @@ export function buildPreferenceBody(
       currency_id: "BRL",
       unit_price: order.amount_cents / 100,
     }],
-    payer: { email: payerEmail },
     payment_methods: {
       installments: plan.installments,
       excluded_payment_types: [
@@ -173,6 +350,64 @@ export function buildPreferenceBody(
   };
 }
 
+export function buildSubscriptionBody(
+  order: CheckoutOrder,
+  payerEmail: string,
+  config: MercadoPagoConfig,
+  cardTokenId: string,
+): Record<string, unknown> {
+  const plan = Object.values(COMMERCIAL_PLANS).find(
+    (candidate) => candidate.productCode === order.product_code,
+  );
+  if (
+    !plan || plan.billingMode !== "recurring" || order.billing_mode !== "recurring" ||
+    plan.amountCents !== order.amount_cents || plan.accessDays !== order.access_days
+  ) {
+    throw new Error("invalid_commercial_plan");
+  }
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(cardTokenId)) {
+    throw new Error("invalid_card_token");
+  }
+  const monthlyPlanId = config.monthlyPlanId.trim();
+  const body: Record<string, unknown> = {
+    reason: plan.title,
+    external_reference: order.external_reference,
+    payer_email: payerEmail,
+    card_token_id: cardTokenId,
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: "months",
+      transaction_amount: order.amount_cents / 100,
+      currency_id: "BRL",
+    },
+    notification_url: config.notificationUrl,
+    back_url: `${config.returnBaseUrl}/pagamento/sucesso`,
+    status: "authorized",
+  };
+  if (monthlyPlanId) body.preapproval_plan_id = monthlyPlanId;
+  return body;
+}
+
+export function buildSubscriptionPlanBody(
+  config: MercadoPagoConfig,
+): Record<string, unknown> {
+  if (!config.enabled) throw new Error("payments_disabled");
+  return {
+    reason: COMMERCIAL_PLANS.monthly.title,
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: "months",
+      transaction_amount: COMMERCIAL_PLANS.monthly.amountCents / 100,
+      currency_id: "BRL",
+    },
+    payment_methods_allowed: {
+      payment_types: [{ id: "credit_card" }],
+      payment_methods: [],
+    },
+    back_url: `${config.returnBaseUrl}/pagamento/sucesso`,
+  };
+}
+
 export async function createPreference(
   order: CheckoutOrder,
   payerEmail: string,
@@ -193,7 +428,7 @@ export async function createPreference(
     | Record<string, unknown>
     | null;
   if (!response.ok) {
-    throw new Error(`mercado_pago_preference_failed:${response.status}`);
+    throw providerFailure("mercado_pago_preference_failed", response.status, body);
   }
 
   const id = typeof body?.id === "string" ? body.id : "";
@@ -207,14 +442,189 @@ export async function createPreference(
   return { id, checkoutUrl };
 }
 
+export async function createSubscription(
+  order: CheckoutOrder,
+  payerEmail: string,
+  config: MercadoPagoConfig,
+  cardTokenId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<SubscriptionResult> {
+  if (!config.enabled) throw new Error("payments_disabled");
+  const response = await fetcher(`${API_BASE}/preapproval`, {
+    method: "POST",
+    headers: {
+      ...providerHeaders(config),
+      "x-idempotency-key": order.order_id,
+    },
+    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify(
+      buildSubscriptionBody(order, payerEmail, config, cardTokenId),
+    ),
+  });
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure("mercado_pago_subscription_failed", response.status, body);
+  }
+
+  const id = typeof body?.id === "string" ? body.id : "";
+  const status = body?.status;
+  if (!id || status !== "authorized") {
+    throw new Error("mercado_pago_invalid_subscription");
+  }
+  return { id, status };
+}
+
+function validSubscriptionId(subscriptionId: string): boolean {
+  return /^[A-Za-z0-9_-]{1,100}$/.test(subscriptionId);
+}
+
+function providerDate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+    throw new Error("mercado_pago_invalid_subscription");
+  }
+  return value;
+}
+
+function parseSubscription(
+  body: Record<string, unknown> | null,
+  subscriptionId: string,
+): MercadoPagoSubscription {
+  const autoRecurring = body?.auto_recurring;
+  const recurring = autoRecurring && typeof autoRecurring === "object"
+    ? autoRecurring as Record<string, unknown>
+    : null;
+  const rawAmount = recurring?.transaction_amount;
+  const transactionAmount = typeof rawAmount === "number"
+    ? rawAmount
+    : typeof rawAmount === "string" && rawAmount.trim()
+      ? Number(rawAmount)
+      : Number.NaN;
+  const status = body?.status;
+  if (
+    body?.id !== subscriptionId ||
+    !(status === "pending" || status === "authorized" ||
+      status === "paused" || status === "cancelled") ||
+    !Number.isFinite(transactionAmount) || transactionAmount <= 0 ||
+    recurring?.currency_id !== "BRL"
+  ) {
+    throw new Error("mercado_pago_invalid_subscription");
+  }
+  return {
+    id: subscriptionId,
+    status,
+    nextPaymentDate: providerDate(body.next_payment_date),
+    transactionAmount,
+    currencyId: "BRL",
+    dateCreated: providerDate(body.date_created),
+    lastModified: providerDate(body.last_modified),
+  };
+}
+
+export async function fetchSubscription(
+  subscriptionId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+): Promise<MercadoPagoSubscription> {
+  if (!validSubscriptionId(subscriptionId)) {
+    throw new Error("invalid_subscription_id");
+  }
+  const response = await fetcher(
+    `${API_BASE}/preapproval/${encodeURIComponent(subscriptionId)}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure(
+      "mercado_pago_subscription_fetch_failed",
+      response.status,
+      body,
+    );
+  }
+  return parseSubscription(body, subscriptionId);
+}
+
+export async function cancelSubscription(
+  subscriptionId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+): Promise<MercadoPagoSubscription> {
+  if (!validSubscriptionId(subscriptionId)) {
+    throw new Error("invalid_subscription_id");
+  }
+  const response = await fetcher(
+    `${API_BASE}/preapproval/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json",
+      },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ status: "cancelled" }),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure(
+      "mercado_pago_subscription_cancel_failed",
+      response.status,
+      body,
+    );
+  }
+  const subscription = parseSubscription(body, subscriptionId);
+  if (subscription.status !== "cancelled") {
+    throw new Error("mercado_pago_invalid_subscription");
+  }
+  return subscription;
+}
+
+export async function createSubscriptionPlan(
+  config: MercadoPagoConfig,
+  fetcher: typeof fetch = fetch,
+): Promise<SubscriptionPlanResult> {
+  if (!config.enabled) throw new Error("payments_disabled");
+  const response = await fetcher(`${API_BASE}/preapproval_plan`, {
+    method: "POST",
+    headers: providerHeaders(config),
+    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify(buildSubscriptionPlanBody(config)),
+  });
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure("mercado_pago_monthly_plan_failed", response.status, body);
+  }
+
+  const id = typeof body?.id === "string" ? body.id.trim() : "";
+  if (!id) throw new Error("mercado_pago_invalid_monthly_plan");
+  return { id };
+}
+
 export function parseNotification(value: unknown): PaymentNotification {
   if (!value || typeof value !== "object") {
     throw new Error("invalid_payment_notification");
   }
   const body = value as Record<string, unknown>;
   const data = body.data as Record<string, unknown> | undefined;
+  const type = body.type;
   if (
-    body.type !== "payment" ||
+    !(
+      type === "payment" ||
+      type === "subscription_preapproval" ||
+      type === "subscription_authorized_payment" ||
+      type === "subscription_preapproval_plan"
+    ) ||
     (typeof body.id !== "string" && typeof body.id !== "number") ||
     typeof body.action !== "string" ||
     typeof body.live_mode !== "boolean" ||
@@ -304,7 +714,16 @@ export async function fetchPayment(
   if (!response.ok) {
     throw new Error(`mercado_pago_payment_fetch_failed:${response.status}`);
   }
-  const payment = await response.json() as MercadoPagoPayment;
+  const body = await response.json() as Record<string, unknown>;
+  const transactionAmount = typeof body.transaction_amount === "number"
+    ? body.transaction_amount
+    : typeof body.transaction_amount === "string"
+    ? Number(body.transaction_amount)
+    : Number.NaN;
+  const payment = {
+    ...body,
+    transaction_amount: transactionAmount,
+  } as unknown as MercadoPagoPayment;
   if (
     String(payment.id) !== paymentId ||
     typeof payment.status !== "string" ||
@@ -316,6 +735,177 @@ export async function fetchPayment(
     throw new Error("mercado_pago_invalid_payment");
   }
   return payment;
+}
+
+export async function searchPaymentsByExternalReference(
+  externalReference: string,
+  accessToken: string,
+  beginDate: string,
+  endDate: string,
+  fetcher: typeof fetch = fetch,
+): Promise<string[]> {
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(externalReference)) {
+    throw new Error("invalid_payment_notification");
+  }
+  const query = new URLSearchParams({
+    sort: "date_created",
+    criteria: "desc",
+    external_reference: externalReference,
+    range: "date_created",
+    begin_date: beginDate,
+    end_date: endDate,
+  });
+  const response = await fetcher(
+    `${API_BASE}/v1/payments/search?${query.toString()}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw new Error(`mercado_pago_payment_search_failed:${response.status}`);
+  }
+  if (!Array.isArray(body?.results)) return [];
+
+  return body.results.flatMap((item): string[] => {
+    if (!item || typeof item !== "object") return [];
+    const rawId = (item as Record<string, unknown>).id;
+    if (
+      (typeof rawId !== "string" && typeof rawId !== "number") ||
+      !/^[0-9]{1,40}$/.test(String(rawId))
+    ) return [];
+    return [String(rawId)];
+  });
+}
+
+export async function fetchAuthorizedPayment(
+  invoiceId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+): Promise<MercadoPagoAuthorizedPayment> {
+  if (!/^[0-9]{1,40}$/.test(invoiceId)) {
+    throw new Error("invalid_payment_notification");
+  }
+  const response = await fetcher(
+    `${API_BASE}/authorized_payments/${encodeURIComponent(invoiceId)}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw new Error(
+      `mercado_pago_authorized_payment_fetch_failed:${response.status}`,
+    );
+  }
+
+  const nestedPayment = body?.payment;
+  const paymentId = nestedPayment && typeof nestedPayment === "object"
+    ? (nestedPayment as Record<string, unknown>).id
+    : null;
+  const id = body?.id;
+  const externalReference = typeof body?.external_reference === "string" ||
+      typeof body?.external_reference === "number"
+    ? String(body.external_reference)
+    : null;
+  if (
+    (typeof id !== "string" && typeof id !== "number") ||
+    String(id) !== invoiceId ||
+    (typeof paymentId !== "string" && typeof paymentId !== "number") ||
+    !/^[0-9]{1,40}$/.test(String(paymentId))
+  ) {
+    throw new Error("mercado_pago_invalid_authorized_payment");
+  }
+  return {
+    id: invoiceId,
+    paymentId: String(paymentId),
+    externalReference,
+  };
+}
+
+export async function searchAuthorizedPayments(
+  subscriptionId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+): Promise<MercadoPagoAuthorizedInvoiceSummary[]> {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(subscriptionId)) {
+    throw new Error("invalid_payment_notification");
+  }
+  const query = new URLSearchParams({ preapproval_id: subscriptionId });
+  const response = await fetcher(
+    `${API_BASE}/authorized_payments/search?${query.toString()}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw new Error(
+      `mercado_pago_authorized_payments_search_failed:${response.status}`,
+    );
+  }
+  if (!Array.isArray(body?.results)) return [];
+
+  return body.results.flatMap((item): MercadoPagoAuthorizedInvoiceSummary[] => {
+    if (!item || typeof item !== "object") return [];
+    const invoice = item as Record<string, unknown>;
+    const rawId = invoice.id;
+    if (
+      (typeof rawId !== "string" && typeof rawId !== "number") ||
+      !/^[0-9]{1,40}$/.test(String(rawId))
+    ) return [];
+
+    const nestedPayment = invoice.payment;
+    const payment = nestedPayment && typeof nestedPayment === "object"
+      ? nestedPayment as Record<string, unknown>
+      : null;
+    const rawPaymentId = payment?.id;
+    const paymentId = (typeof rawPaymentId === "string" ||
+        typeof rawPaymentId === "number") &&
+        /^[0-9]{1,40}$/.test(String(rawPaymentId))
+      ? String(rawPaymentId)
+      : null;
+    const rawAmount = invoice.transaction_amount;
+    const transactionAmount = typeof rawAmount === "number"
+      ? rawAmount
+      : typeof rawAmount === "string" && Number.isFinite(Number(rawAmount))
+      ? Number(rawAmount)
+      : null;
+    const externalReference = typeof invoice.external_reference === "string" ||
+        typeof invoice.external_reference === "number"
+      ? String(invoice.external_reference)
+      : null;
+    const currencyId = typeof invoice.currency_id === "string"
+      ? invoice.currency_id
+      : null;
+    const paymentStatus = typeof payment?.status === "string"
+      ? payment.status
+      : null;
+    const providerUpdatedAt = typeof invoice.last_modified === "string"
+      ? invoice.last_modified
+      : typeof invoice.date_created === "string"
+      ? invoice.date_created
+      : null;
+
+    return [{
+      id: String(rawId),
+      externalReference,
+      transactionAmount,
+      currencyId,
+      paymentId,
+      paymentStatus,
+      providerUpdatedAt,
+    }];
+  });
 }
 
 export function amountInCents(amount: number): number {
