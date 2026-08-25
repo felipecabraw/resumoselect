@@ -3974,6 +3974,10 @@ textarea {
   gap: 10px;
 }
 
+.subscription-account-actions > :only-child {
+  grid-column: 1 / -1;
+}
+
 .subscription-resume-action,
 .subscription-annual-action,
 .subscription-cancel-start,
