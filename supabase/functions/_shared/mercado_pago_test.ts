@@ -721,6 +721,38 @@ Deno.test("cancels only the requested recurring subscription", async () => {
   assertEquals(subscription.nextPaymentDate, null);
 });
 
+Deno.test("fills omitted cancellation response fields from the canonical subscription", async () => {
+  const subscription = await cancelSubscription(
+    "preapproval-1",
+    "TEST-token",
+    (_request, init) => {
+      assertEquals(init?.method, "PUT");
+      return Promise.resolve(Response.json({
+        id: "preapproval-1",
+        status: "cancelled",
+      }));
+    },
+    {
+      id: "preapproval-1",
+      status: "authorized",
+      nextPaymentDate: "2026-09-25T13:01:48.000Z",
+      transactionAmount: 19.9,
+      currencyId: "BRL",
+      dateCreated: "2026-08-25T12:48:47.000Z",
+      lastModified: "2026-08-25T13:01:48.000Z",
+    },
+  );
+  assertEquals(subscription, {
+    id: "preapproval-1",
+    status: "cancelled",
+    nextPaymentDate: null,
+    transactionAmount: 19.9,
+    currencyId: "BRL",
+    dateCreated: "2026-08-25T12:48:47.000Z",
+    lastModified: "2026-08-25T13:01:48.000Z",
+  });
+});
+
 Deno.test("treats repeated cancellation as an idempotent success", async () => {
   let requests = 0;
   const subscription = await cancelSubscription(

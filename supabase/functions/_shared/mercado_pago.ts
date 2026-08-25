@@ -555,6 +555,7 @@ export async function cancelSubscription(
   subscriptionId: string,
   accessToken: string,
   fetcher: typeof fetch = fetch,
+  fallback: MercadoPagoSubscription | null = null,
 ): Promise<MercadoPagoSubscription> {
   if (!validSubscriptionId(subscriptionId)) {
     throw new Error("invalid_subscription_id");
@@ -581,11 +582,20 @@ export async function cancelSubscription(
       body,
     );
   }
-  const subscription = parseSubscription(body, subscriptionId);
-  if (subscription.status !== "cancelled") {
+  if (body?.id !== subscriptionId || body?.status !== "cancelled") {
     throw new Error("mercado_pago_invalid_subscription");
   }
-  return subscription;
+  try {
+    return parseSubscription(body, subscriptionId);
+  } catch (error) {
+    if (!fallback || fallback.id !== subscriptionId) throw error;
+    return {
+      ...fallback,
+      status: "cancelled",
+      nextPaymentDate: null,
+      lastModified: providerDate(body.last_modified) ?? fallback.lastModified,
+    };
+  }
 }
 
 export async function createSubscriptionPlan(

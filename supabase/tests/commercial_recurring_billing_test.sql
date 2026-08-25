@@ -1,5 +1,5 @@
 begin;
-select plan(39);
+select plan(40);
 
 select has_column(
   'commercial', 'launch_settings', 'mercado_pago_monthly_plan_id',
@@ -71,6 +71,14 @@ select ok(
     'EXECUTE'
   ),
   'clients cannot change subscription lifecycle directly'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'commercial.cancellable_subscription_candidates(uuid)',
+    'EXECUTE'
+  ),
+  'clients cannot list cancellable subscriptions directly'
 );
 
 insert into auth.users (

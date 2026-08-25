@@ -3,6 +3,7 @@ import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.14";
 import {
   parseStoredSubscription,
   publicSubscriptionSummary,
+  selectCancellableSubscriptionOrders,
   subscriptionSyncInput,
 } from "./subscription.ts";
 
@@ -97,4 +98,52 @@ Deno.test("maps provider cancellation to a stable cancellation timestamp", () =>
   });
   assertEquals(input.p_cancelled_at, "2026-08-26T10:00:00.000Z");
   assertEquals(input.p_next_payment_at, null);
+});
+
+Deno.test("selects every active legacy renewal when cancelling an account", () => {
+  assertEquals(
+    selectCancellableSubscriptionOrders([
+      {
+        id: "54000000-0000-4000-8000-000000000001",
+        provider_subscription_id: "preapproval-test-1",
+        provider_subscription_status: "authorized",
+        status: "approved",
+        expected_amount_cents: 1990,
+        currency: "BRL",
+        access_until: "2026-10-01T12:00:37.000Z",
+      },
+      {
+        id: "54000000-0000-4000-8000-000000000002",
+        provider_subscription_id: "preapproval-test-2",
+        provider_subscription_status: "authorized",
+        status: "approved",
+        expected_amount_cents: 1990,
+        currency: "BRL",
+        access_until: "2026-10-31T12:00:37.000Z",
+      },
+      {
+        id: "54000000-0000-4000-8000-000000000003",
+        provider_subscription_id: "preapproval-ended",
+        provider_subscription_status: "authorized",
+        status: "approved",
+        expected_amount_cents: 1990,
+        currency: "BRL",
+        access_until: "2026-08-01T12:00:37.000Z",
+      },
+    ], "2026-08-25T15:00:00.000Z"),
+    [
+      {
+        orderId: "54000000-0000-4000-8000-000000000001",
+        subscriptionId: "preapproval-test-1",
+        amountCents: 1990,
+        currency: "BRL",
+      },
+      {
+        orderId: "54000000-0000-4000-8000-000000000002",
+        subscriptionId: "preapproval-test-2",
+        amountCents: 1990,
+        currency: "BRL",
+      },
+    ],
+  );
 });

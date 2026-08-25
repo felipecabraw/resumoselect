@@ -3,11 +3,14 @@
 Checklist de teste controlado para o projeto Supabase externo
 `oembaepwgmpvonoxstdl`. Não ativa cobrança pública.
 
-## Estado verificado
+## Estado da última consulta somente leitura
 
 - Projeto: `oembaepwgmpvonoxstdl` — ativo e saudável.
 - Functions de trial, licença, checkout, status, webhook e retorno estão ativas.
-- `billing_enabled=false` e `free_access_enabled=true` permanecem preservados.
+- Na consulta de 21/08/2026, `billing_enabled=true`,
+  `free_access_enabled=true` e `founder_limit=50`. O checkout mensal agora usa
+  assinatura pendente sem depender de um plano previamente cacheado. Isso não
+  é prova de homologação e não autoriza divulgação.
 - O checkout não deve ser aberto para clientes enquanto os testes não forem
   concluídos.
 
@@ -17,8 +20,12 @@ Crie uma aplicação de teste no Mercado Pago e salve somente nos Secrets das
 Edge Functions do projeto externo:
 
 - `MERCADO_PAGO_ACCESS_TOKEN` — credencial de teste;
+- `MERCADO_PAGO_PUBLIC_KEY` — chave pública de teste usada pelo formulário seguro;
 - `MERCADO_PAGO_WEBHOOK_SECRET` — segredo gerado para o webhook;
 - `MERCADO_PAGO_ENVIRONMENT=test`;
+- `MERCADO_PAGO_TEST_PAYER_EMAIL` — e-mail do pagador de teste usado no
+  checkout mensal (na documentação de homologação do Mercado Pago, use
+  `test@testuser.com`);
 - `MERCADO_PAGO_RETURN_BASE_URL` — domínio HTTPS que recebe os retornos;
 - `MERCADO_PAGO_NOTIFICATION_URL` — endpoint HTTPS da Function
   `mercado-pago-webhook`;
@@ -33,10 +40,14 @@ frontend, em `.env` versionado ou no instalador.
 2. Iniciar checkout mensal e conferir produto, valor e 1 parcela.
 3. Iniciar checkout anual e conferir produto, valor e até 12 parcelas.
 4. Testar pagamento aprovado, pendente e recusado com credenciais de teste.
-5. Simular a entrega do Webhook e conferir assinatura, `data.id` e resposta.
-6. Reenviar a mesma notificação; o resultado deve ser idempotente.
+5. Simular `payment`, `subscription_preapproval`,
+   `subscription_authorized_payment` e `subscription_preapproval_plan`; conferir
+   assinatura, `data.id` e resposta.
+6. Reenviar a mesma notificação; o pagamento deve ser idempotente e os eventos
+   de assinatura não podem conceder acesso sozinhos.
 7. Voltar ao aplicativo e confirmar o status da compra.
-8. Testar estorno e chargeback no ambiente permitido pelo provedor.
+8. Testar renovação mensal, cancelamento, estorno e chargeback no ambiente
+   permitido pelo provedor.
 9. Confirmar que uma aprovação atualiza somente a conta e o dispositivo
    corretos.
 10. Desligar `MERCADO_PAGO_ENABLED` ao terminar a janela de teste.
@@ -47,3 +58,22 @@ Só considerar o checkout pronto quando todos os estados acima tiverem evidênci
 registrada e o webhook não aceitar notificação sem assinatura válida. A abertura
 comercial exige uma decisão separada para `billing_enabled` e
 `free_access_enabled`; esta checklist não executa essa mudança.
+
+## Evidência de 25/08/2026 — assinatura mensal
+
+- A consulta autenticada da assinatura retornou `active`, R$ 19,90, próxima
+  cobrança em 25/09/2026 e acesso garantido até 31/10/2026.
+- Uma nova tentativa mensal na mesma conta foi rejeitada antes da chamada ao
+  provedor com `409 active_subscription_exists`.
+- `subscription-status` v1 e `cancel-subscription` v4 estão `ACTIVE` com JWT
+  obrigatório; `create-checkout` v33 contém o bloqueio de duplicidade.
+- A interface diferencia autorização da confirmação, descarta a tentativa
+  pendente quando existe assinatura paga e não usa mais consultas permanentes
+  a cada dez segundos.
+- O cancelamento possui testes de duas confirmações e preservação do período
+  pago. A conta de teste tinha duas assinaturas aprovadas durante o looping;
+  o cancelamento v4 encerrou ambas as renovações e preservou o acesso até
+  31/10/2026.
+- Validação local: 134 testes Vitest, 46 testes Deno, lint e build aprovados.
+
+Esta evidência é de sandbox. Não comprova cobrança real em produção.

@@ -113,3 +113,48 @@ export function subscriptionSyncInput(
       : null,
   };
 }
+
+export type CancellableSubscriptionOrder = {
+  orderId: string;
+  subscriptionId: string;
+  amountCents: number;
+  currency: "BRL";
+};
+
+export function selectCancellableSubscriptionOrders(
+  value: unknown,
+  now = new Date().toISOString(),
+): CancellableSubscriptionOrder[] {
+  if (!Array.isArray(value) || Number.isNaN(Date.parse(now))) {
+    throw new Error("invalid_subscription_orders");
+  }
+  const nowMs = Date.parse(now);
+  return value.flatMap((item): CancellableSubscriptionOrder[] => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    const accessUntil = row.access_until;
+    const accessUntilMs = typeof accessUntil === "string"
+      ? Date.parse(accessUntil)
+      : Number.NaN;
+    const pending = row.status === "pending";
+    const paidActive = row.status === "approved"
+      && Number.isFinite(accessUntilMs)
+      && accessUntilMs > nowMs;
+    if (
+      row.provider_subscription_status === "cancelled" ||
+      (!pending && !paidActive) ||
+      typeof row.id !== "string" ||
+      !/^[0-9a-f-]{36}$/i.test(row.id) ||
+      typeof row.provider_subscription_id !== "string" ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(row.provider_subscription_id) ||
+      row.expected_amount_cents !== 1990 ||
+      row.currency !== "BRL"
+    ) return [];
+    return [{
+      orderId: row.id,
+      subscriptionId: row.provider_subscription_id,
+      amountCents: 1990,
+      currency: "BRL",
+    }];
+  });
+}
