@@ -66,8 +66,9 @@ comercial exige uma decisão separada para `billing_enabled` e
   cobrança em 25/09/2026 e acesso garantido até 31/10/2026.
 - Uma nova tentativa mensal na mesma conta foi rejeitada antes da chamada ao
   provedor com `409 active_subscription_exists`.
-- `subscription-status` v1 e `cancel-subscription` v4 estão `ACTIVE` com JWT
-  obrigatório; `create-checkout` v33 contém o bloqueio de duplicidade.
+- `subscription-status` v2, `cancel-subscription` v5 e
+  `resume-subscription` v2 estão `ACTIVE` com JWT obrigatório;
+  `create-checkout` v33 contém o bloqueio de duplicidade.
 - A interface diferencia autorização da confirmação, descarta a tentativa
   pendente quando existe assinatura paga e não usa mais consultas permanentes
   a cada dez segundos.
@@ -78,6 +79,6 @@ comercial exige uma decisão separada para `billing_enabled` e
 - Para novas assinaturas, “Cancelar renovação” usa a pausa reversível do
   Mercado Pago; o cancelamento definitivo do provedor é irreversível. Assim,
   o cliente pode reativar o mensal ou escolher o anual durante o período pago.
-- Validação local: 134 testes Vitest, 46 testes Deno, lint e build aprovados.
+- Validação local: 135 testes Vitest, 49 testes Deno, lint e build aprovados.
 
 Esta evidência é de sandbox. Não comprova cobrança real em produção.
