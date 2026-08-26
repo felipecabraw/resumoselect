@@ -3,9 +3,12 @@ import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import {
   amountInCents,
+  fetchAuthorizedPayment,
   fetchPayment,
+  isWebhookSimulation,
   mercadoPagoWebhookConfig,
   parseNotification,
+  providerPaymentEnvironmentMatches,
   sha256Hex,
   verifyWebhookSignature,
 } from "../_shared/mercado_pago.ts";
@@ -43,26 +46,74 @@ Deno.serve(async (request) => {
       secret: config.webhookSecret,
     });
 
+    if (isWebhookSimulation({
+      notificationId: String(notification.id),
+      dataId: bodyDataId,
+      queryType: url.searchParams.get("type"),
+      notificationType: notification.type,
+      liveMode: notification.live_mode,
+    })) {
+      return jsonResponse(request, {
+        received: true,
+        simulated: true,
+        ignored: true,
+        type: notification.type,
+      });
+    }
+
+    // Subscription lifecycle notifications are acknowledged after signature
+    // validation, but they never grant access by themselves. Payment events
+    // remain the canonical entitlement trigger.
+    if (
+      notification.type === "subscription_preapproval" ||
+      notification.type === "subscription_preapproval_plan"
+    ) {
+      return jsonResponse(request, {
+        received: true,
+        ignored: true,
+        type: notification.type,
+      });
+    }
+
     // The signed notification only identifies the resource. All commercial
-    // decisions use the canonical payment fetched from Mercado Pago.
-    const payment = await fetchPayment(bodyDataId, config.accessToken);
-    if (!payment.external_reference) {
+    // decisions use the canonical payment fetched from Mercado Pago. An
+    // authorized-payment event first resolves its invoice to a payment ID.
+    const authorizedInvoice = notification.type ===
+        "subscription_authorized_payment"
+      ? await fetchAuthorizedPayment(bodyDataId, config.accessToken)
+      : null;
+    const payment = await fetchPayment(
+      authorizedInvoice?.paymentId ?? bodyDataId,
+      config.accessToken,
+    );
+    const externalReference = payment.external_reference ??
+      authorizedInvoice?.externalReference ?? null;
+    if (!externalReference) {
       throw new Error("invalid_payment_notification");
     }
+
+    const expectedLiveMode = config.environment === "production";
+    const providerModeMatches = providerPaymentEnvironmentMatches(
+      config.environment,
+      payment.live_mode,
+    );
 
     const admin = createAdminClient();
     const { data, error } = await admin
       .schema("commercial")
       .rpc("apply_mercado_pago_payment", {
         p_event_key: `${notification.live_mode ? "live" : "test"}:${
-          String(notification.id)
-        }`,
+          notification.type
+        }:${String(notification.id)}`,
         p_provider_payment_id: String(payment.id),
-        p_external_reference: payment.external_reference,
+        p_external_reference: externalReference,
         p_action: notification.action,
         p_payment_status: payment.status,
         p_status_detail: payment.status_detail ?? null,
-        p_live_mode: payment.live_mode,
+        // Test-account payments can report live_mode=true. Keep the raw value
+        // only when it must fail the production guard; otherwise use the
+        // configured environment as the trusted mode for entitlement checks.
+        p_live_mode: providerModeMatches ? expectedLiveMode : payment.live_mode,
         p_amount_cents: amountInCents(payment.transaction_amount),
         p_currency: payment.currency_id,
         p_approved_at: payment.date_approved ?? null,

@@ -2,6 +2,8 @@
 
 O portal web usa o mesmo projeto Supabase do aplicativo (`oembaepwgmpvonoxstdl`) e o mesmo catálogo comercial. O bundle Vite renderiza a landing em `#/inicio` e as áreas autenticadas em `#/entrar`, `#/criar-conta`, `#/assinar` e `#/conta`.
 
+Prévia HTTPS atual: `https://resumoselect-2ifxwbybm-felipecabraws-projects.vercel.app`.
+
 ## Publicação
 
 1. Publique o conteúdo de `dist/` em um host estático com HTTPS.
