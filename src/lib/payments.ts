@@ -5,6 +5,7 @@ import { getSupabaseClient } from './supabase'
 type ServiceError = {
   message: string
   code?: string
+  context?: unknown
 }
 
 export type PaymentClient = {
@@ -178,8 +179,26 @@ function providerCheckoutUrl(value: unknown): string {
   return url.toString()
 }
 
-function serviceError(error: ServiceError, fallback: string): PaymentServiceError {
-  const code = error.code ?? fallback
+async function serviceError(error: ServiceError, fallback: string): Promise<PaymentServiceError> {
+  let structuredCode: string | undefined
+  let structuredMessage: string | undefined
+  if (error.context instanceof Response) {
+    try {
+      const payload = await error.context.clone().json() as unknown
+      const nested = payload && typeof payload === 'object' && 'error' in payload
+        ? (payload as { error?: unknown }).error
+        : null
+      if (nested && typeof nested === 'object') {
+        const body = nested as { code?: unknown; message?: unknown }
+        structuredCode = typeof body.code === 'string' ? body.code : undefined
+        structuredMessage = typeof body.message === 'string' ? body.message : undefined
+      }
+    } catch {
+      // Supabase may have already consumed the response body. Keep the
+      // generic fallback in that case.
+    }
+  }
+  const code = structuredCode ?? error.code ?? fallback
   const friendlyMessages: Record<string, string> = {
     payments_disabled: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
     checkout_creation_failed: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
@@ -189,11 +208,12 @@ function serviceError(error: ServiceError, fallback: string): PaymentServiceErro
     invalid_card_token: 'Preencha novamente os dados seguros do cartão.',
     active_subscription_exists: 'Sua assinatura mensal já está ativa nesta conta.',
     invalid_payment_payer: 'Confira os dados de identificação do pagador.',
+    mercado_pago_test_credentials_required: 'O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.',
     subscription_resume_failed: 'Não foi possível reativar a renovação agora.',
   }
   return new PaymentServiceError(
     code,
-    friendlyMessages[code] ?? (error.message || 'Não foi possível concluir o pagamento.'),
+    friendlyMessages[code] ?? ((structuredMessage ?? error.message) || 'Não foi possível concluir o pagamento.'),
   )
 }
 
@@ -212,7 +232,7 @@ export class PaymentService {
       'create-checkout',
       { body: { requestId, plan } },
     )
-    if (error) throw serviceError(error, 'checkout_creation_failed')
+    if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data) as CheckoutResponse
     const checkoutId = typeof response.checkout_id === 'string'
       ? response.checkout_id
@@ -251,7 +271,7 @@ export class PaymentService {
       'create-checkout',
       { body: { requestId, plan: 'monthly' } },
     )
-    if (error) throw serviceError(error, 'checkout_creation_failed')
+    if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data)
     const publicKey = response.public_key
     const payerEmail = typeof response.payer_email === 'string' && response.payer_email.includes('@')
@@ -288,7 +308,7 @@ export class PaymentService {
       'create-checkout',
       { body: { requestId, plan: 'monthly', cardTokenId } },
     )
-    if (error) throw serviceError(error, 'checkout_creation_failed')
+    if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data)
     if (
       typeof response.order_id !== 'string'
@@ -310,7 +330,7 @@ export class PaymentService {
       'prepare-web-checkout',
       { body: { requestId, plan: 'annual' } },
     )
-    if (error) throw serviceError(error, 'checkout_creation_failed')
+    if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data)
     if (
       typeof response.order_id !== 'string'
@@ -361,7 +381,7 @@ export class PaymentService {
         },
       },
     )
-    if (error) throw serviceError(error, 'checkout_creation_failed')
+    if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data)
     if (
       typeof response.order_id !== 'string'
@@ -378,7 +398,7 @@ export class PaymentService {
       'checkout-status',
       { body: { requestId: orderId } },
     )
-    if (error) throw serviceError(error, 'checkout_status_failed')
+    if (error) throw await serviceError(error, 'checkout_status_failed')
     const order = object(object(data).order)
     if (
       typeof order.id !== 'string'

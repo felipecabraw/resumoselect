@@ -8,7 +8,7 @@ import {
 } from './payments'
 
 function client(
-  result: { data: unknown; error: { message: string; code?: string } | null },
+  result: { data: unknown; error: { message: string; code?: string; context?: unknown } | null },
 ): PaymentClient & { invoke: ReturnType<typeof vi.fn> } {
   const invoke = vi.fn().mockResolvedValue(result)
   return { functions: { invoke }, invoke } as unknown as PaymentClient & {
@@ -260,6 +260,30 @@ describe('PaymentService', () => {
     await expect(service.createCheckout('monthly')).rejects.toMatchObject({
       code: 'payments_disabled',
       message: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+    })
+  })
+
+  it('reads a structured Edge Function error from the response context', async () => {
+    const context = new Response(JSON.stringify({
+      error: {
+        code: 'mercado_pago_test_credentials_required',
+        message: 'provider detail must remain server-side',
+      },
+    }), {
+      status: 503,
+      headers: { 'content-type': 'application/json' },
+    })
+    const mock = client({
+      data: null,
+      error: {
+        message: 'Edge Function returned a non-2xx status code',
+        context,
+      },
+    })
+
+    await expect(new PaymentService(mock).prepareAnnual()).rejects.toMatchObject({
+      code: 'mercado_pago_test_credentials_required',
+      message: 'O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.',
     })
   })
 

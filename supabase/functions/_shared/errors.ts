@@ -78,6 +78,10 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
     502,
     "O Mercado Pago não autorizou este pagamento.",
   ]],
+  ["mercado_pago_test_credentials_required", [
+    503,
+    "O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.",
+  ]],
   ["mercado_pago_invalid_payment", [
     502,
     "O Mercado Pago retornou uma resposta de pagamento inválida.",
@@ -115,8 +119,9 @@ export function handledError(request: Request, error: unknown): Response {
         typeof error.message === "string"
     ? error.message
     : "internal_error";
-  const code =
-    [...CLIENT_ERRORS.keys()].find((candidate) =>
+  const code = message.includes("Unauthorized use of live credentials")
+    ? "mercado_pago_test_credentials_required"
+    : [...CLIENT_ERRORS.keys()].find((candidate) =>
       message.includes(candidate)
     ) ?? "internal_error";
   const known = CLIENT_ERRORS.get(code);

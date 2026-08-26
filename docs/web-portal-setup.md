@@ -2,7 +2,7 @@
 
 O portal web usa o mesmo projeto Supabase do aplicativo (`oembaepwgmpvonoxstdl`) e o mesmo catálogo comercial. O bundle Vite renderiza a landing em `#/inicio` e as áreas autenticadas em `#/entrar`, `#/criar-conta`, `#/assinar` e `#/conta`.
 
-Prévia HTTPS atual: `https://resumoselect-xi6vzbtsb-felipecabraws-projects.vercel.app`.
+Portal HTTPS atual: `https://resumoselect.vercel.app`.
 
 ## Publicação
 
@@ -39,6 +39,8 @@ O pagamento no portal usa os Checkout Bricks oficiais:
 Os Bricks exigem uma página HTTPS em produção. O frontend recebe somente a Public Key; o processamento usa as Edge Functions `prepare-web-checkout` e `process-payment`, com o Access Token mantido nos Secrets.
 
 Durante a homologação, mantenha `MERCADO_PAGO_ENVIRONMENT=test` e `MERCADO_PAGO_ENABLED=true`. O webhook continua apontando para `mercado-pago-webhook` e é a fonte assíncrona de confirmação; o retorno do navegador nunca concede acesso sozinho.
+
+Use sempre o par de `Public Key` e `Access Token` exibido em **Testes > Credenciais de teste** da mesma aplicação. Não misture uma credencial de produção com `MERCADO_PAGO_ENVIRONMENT=test`; o Mercado Pago rejeita a chamada antes de criar o pagamento. No Payment Brick, o e-mail do pagador pode ser o e-mail da conta do portal, desde que seja diferente do vendedor.
 
 ## Fluxo de teste
 
