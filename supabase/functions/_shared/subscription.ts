@@ -41,6 +41,29 @@ function nullableDate(value: unknown): string | null {
   return value;
 }
 
+export function publicOneTimePaymentSummary(value: unknown) {
+  if (!value || typeof value !== "object") {
+    throw new Error("invalid_one_time_payment_summary");
+  }
+  const payment = value as Record<string, unknown>;
+  if (
+    payment.product_code !== "resumoselect_pro_365d" ||
+    typeof payment.expected_amount_cents !== "number" ||
+    !Number.isSafeInteger(payment.expected_amount_cents) ||
+    payment.expected_amount_cents !== 15990 ||
+    payment.currency !== "BRL"
+  ) {
+    throw new Error("invalid_one_time_payment_summary");
+  }
+  return {
+    plan_code: "resumoselect_pro_365d" as const,
+    amount_cents: payment.expected_amount_cents,
+    currency: "BRL" as const,
+    paid_at: nullableDate(payment.approved_at),
+    access_until: nullableDate(payment.access_until),
+  };
+}
+
 export function parseStoredSubscription(value: unknown): StoredSubscription {
   if (!value || typeof value !== "object") {
     throw new Error("invalid_subscription_summary");

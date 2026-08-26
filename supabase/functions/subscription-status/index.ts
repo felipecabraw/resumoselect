@@ -12,6 +12,7 @@ import {
 } from "../_shared/mercado_pago.ts";
 import {
   parseStoredSubscription,
+  publicOneTimePaymentSummary,
   publicSubscriptionSummary,
   subscriptionSyncInput,
   type StoredSubscription,
@@ -30,8 +31,30 @@ Deno.serve(async (request) => {
       .schema("commercial")
       .rpc("current_subscription", { p_user_id: user.id });
     if (error) throw error;
+    const { data: annualOrder, error: annualError } = await admin
+      .schema("commercial")
+      .from("payment_orders")
+      .select(
+        "product_code,expected_amount_cents,currency,approved_at,access_until",
+      )
+      .eq("user_id", user.id)
+      .eq("billing_mode", "one_time")
+      .eq("product_code", "resumoselect_pro_365d")
+      .eq("status", "approved")
+      .gt("access_until", new Date().toISOString())
+      .order("access_until", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (annualError) throw annualError;
+    const oneTimePayment = annualOrder
+      ? publicOneTimePaymentSummary(annualOrder)
+      : null;
+
     if (data === null) {
-      return jsonResponse(request, { subscription: null });
+      return jsonResponse(request, {
+        subscription: null,
+        one_time_payment: oneTimePayment,
+      });
     }
 
     let stored: StoredSubscription = parseStoredSubscription(data);
@@ -58,6 +81,7 @@ Deno.serve(async (request) => {
 
     return jsonResponse(request, {
       subscription: publicSubscriptionSummary(stored),
+      one_time_payment: oneTimePayment,
     });
   } catch (error) {
     return handledError(request, error);

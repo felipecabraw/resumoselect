@@ -7,10 +7,11 @@ import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
 import { getSupabaseClient } from '../lib/supabase'
 import { completeGoogleAuth, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
 import { PaymentService, type CheckoutSnapshot } from '../lib/payments'
-import { SubscriptionService, type SubscriptionSummary } from '../lib/subscriptions'
+import { SubscriptionService, type OneTimePaymentSummary, type SubscriptionSummary } from '../lib/subscriptions'
 import { WebAuthCard } from './WebAuthCard'
 import { parseWebRoute, type WebPlan } from './routes'
 import { WebCheckout } from './WebCheckout'
+import { AnnualPaymentStatus } from './AnnualPaymentStatus'
 import './web.css'
 
 type Session = {
@@ -52,6 +53,7 @@ export function WebPortal() {
   const [session, setSession] = useState<Session | null>(null)
   const [access, setAccess] = useState<Access | null>(null)
   const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
+  const [annualPayment, setAnnualPayment] = useState<OneTimePaymentSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
@@ -74,6 +76,7 @@ export function WebPortal() {
     if (!currentSession) {
       setAccess(null)
       setSubscription(null)
+      setAnnualPayment(null)
       return null
     }
     const { data: trial, error: trialError } = await supabase.functions.invoke('start-trial', {
@@ -84,9 +87,10 @@ export function WebPortal() {
       state: typeof trial?.state === 'string' ? trial.state : 'unknown',
       expiresAt: typeof trial?.expires_at === 'string' ? trial.expires_at : null,
     })
-    const nextSubscription = await subscriptionService.status()
-    setSubscription(nextSubscription)
-    return nextSubscription
+    const billing = await subscriptionService.billingStatus()
+    setSubscription(billing.subscription)
+    setAnnualPayment(billing.oneTimePayment)
+    return billing.subscription
   }, [subscriptionService, supabase])
 
   useEffect(() => {
@@ -174,6 +178,7 @@ export function WebPortal() {
       setSession(null)
       setAccess(null)
       setSubscription(null)
+      setAnnualPayment(null)
       navigate(routeToHash('home'))
     } finally {
       setBusy(false)
@@ -270,7 +275,7 @@ export function WebPortal() {
 
       <section className="web-account-content" aria-labelledby="web-account-status-title">
         <div className="web-account-section-heading"><span className="web-eyebrow">Status atual</span><h2 id="web-account-status-title">Acompanhe seu plano</h2></div>
-        {subscription ? (
+        {subscription && (
           <SubscriptionAccountCard
             busy={busy}
             checkoutState={{ plan: 'annual', phase: checkoutSnapshot?.status === 'pending' ? 'payment_pending' : 'idle', message: null }}
@@ -279,7 +284,14 @@ export function WebPortal() {
             onResume={handleResume}
             subscription={subscription}
           />
-        ) : (
+        )}
+        {annualPayment && (
+          <AnnualPaymentStatus
+            onChooseMonthly={() => navigate(routeToHash('checkout', 'monthly'))}
+            payment={annualPayment}
+          />
+        )}
+        {!subscription && !annualPayment && (
           <div className="web-account-empty">
             <strong>Você ainda não tem uma assinatura ativa.</strong>
             <p>Escolha o período que combina com a sua rotina.</p>

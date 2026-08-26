@@ -149,6 +149,33 @@ describe('SubscriptionService', () => {
     await expect(service.status()).resolves.toBeNull()
   })
 
+  it('reads the confirmed annual one-time payment alongside recurring status', async () => {
+    const service = new SubscriptionService(client({
+      data: {
+        subscription: null,
+        one_time_payment: {
+          plan_code: 'resumoselect_pro_365d',
+          amount_cents: 15990,
+          currency: 'BRL',
+          paid_at: '2026-08-26T15:00:00.000Z',
+          access_until: '2027-08-26T15:00:00.000Z',
+        },
+      },
+      error: null,
+    }))
+
+    await expect(service.billingStatus()).resolves.toEqual({
+      subscription: null,
+      oneTimePayment: {
+        planCode: 'resumoselect_pro_365d',
+        amountCents: 15990,
+        currency: 'BRL',
+        paidAt: '2026-08-26T15:00:00.000Z',
+        accessUntil: '2027-08-26T15:00:00.000Z',
+      },
+    })
+  })
+
   it('rejects malformed billing dates instead of displaying invented information', async () => {
     const service = new SubscriptionService(client({
       data: {

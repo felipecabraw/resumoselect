@@ -36,6 +36,19 @@ export type SubscriptionSummary = {
   canResume: boolean
 }
 
+export type OneTimePaymentSummary = {
+  planCode: 'resumoselect_pro_365d'
+  amountCents: number
+  currency: 'BRL'
+  paidAt: string | null
+  accessUntil: string | null
+}
+
+export type BillingStatus = {
+  subscription: SubscriptionSummary | null
+  oneTimePayment: OneTimePaymentSummary | null
+}
+
 export function subscriptionSupersedesPendingCheckout(
   subscription: SubscriptionSummary | null,
 ): boolean {
@@ -113,6 +126,41 @@ function parseSubscription(value: unknown): SubscriptionSummary {
   }
 }
 
+function parseOneTimePayment(value: unknown): OneTimePaymentSummary | null {
+  if (value === null || value === undefined) return null
+  const payment = object(value)
+  if (
+    payment.plan_code !== 'resumoselect_pro_365d'
+    || typeof payment.amount_cents !== 'number'
+    || !Number.isSafeInteger(payment.amount_cents)
+    || payment.amount_cents <= 0
+    || payment.currency !== 'BRL'
+  ) {
+    throw new SubscriptionServiceError(
+      'invalid_server_response',
+      'O servidor retornou dados inválidos do plano anual.',
+    )
+  }
+  return {
+    planCode: 'resumoselect_pro_365d',
+    amountCents: payment.amount_cents,
+    currency: 'BRL',
+    paidAt: nullableIsoDate(payment.paid_at),
+    accessUntil: nullableIsoDate(payment.access_until),
+  }
+}
+
+export function parseBillingStatus(value: unknown): BillingStatus {
+  const response = object(value)
+  const rawSubscription = response.subscription
+  return {
+    subscription: rawSubscription === null || rawSubscription === undefined
+      ? null
+      : parseSubscription(rawSubscription),
+    oneTimePayment: parseOneTimePayment(response.one_time_payment),
+  }
+}
+
 function serviceError(error: ServiceError, fallbackCode: string): SubscriptionServiceError {
   const code = error.code ?? fallbackCode
   const messages: Record<string, string> = {
@@ -141,13 +189,16 @@ export class SubscriptionService {
   }
 
   async status(requestId = uuid()): Promise<SubscriptionSummary | null> {
+    return (await this.billingStatus(requestId)).subscription
+  }
+
+  async billingStatus(requestId = uuid()): Promise<BillingStatus> {
     const { data, error } = await this.client.functions.invoke(
       'subscription-status',
       { body: { requestId } },
     )
     if (error) throw serviceError(error, 'subscription_status_failed')
-    const subscription = object(data).subscription
-    return subscription === null ? null : parseSubscription(subscription)
+    return parseBillingStatus(data)
   }
 
   async cancel(requestId = uuid()): Promise<SubscriptionSummary> {

@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.14";
 
 import {
   parseStoredSubscription,
+  publicOneTimePaymentSummary,
   publicSubscriptionSummary,
   selectCancellableSubscriptionOrders,
   subscriptionSyncInput,
@@ -52,6 +53,24 @@ Deno.test("public summary excludes provider and order identifiers", () => {
     cancelled_at: null,
     can_cancel: true,
     can_resume: false,
+  });
+});
+
+Deno.test("publishes only the safe fields for a confirmed annual payment", () => {
+  assertEquals(publicOneTimePaymentSummary({
+    product_code: "resumoselect_pro_365d",
+    expected_amount_cents: 15990,
+    currency: "BRL",
+    approved_at: "2026-08-26T15:00:00.000Z",
+    access_until: "2027-08-26T15:00:00.000Z",
+    provider_payment_id: "174431466411",
+    external_reference: "rs_private",
+  }), {
+    plan_code: "resumoselect_pro_365d",
+    amount_cents: 15990,
+    currency: "BRL",
+    paid_at: "2026-08-26T15:00:00.000Z",
+    access_until: "2027-08-26T15:00:00.000Z",
   });
 });
 
