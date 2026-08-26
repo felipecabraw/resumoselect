@@ -326,6 +326,11 @@
   cursor: pointer;
 }
 
+.web-back-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
 .web-secure-label {
   display: inline-flex;
   align-items: center;
@@ -439,9 +444,33 @@
 .web-checkout-loading span:nth-child(3) { width: 56%; }
 
 .web-payment-brick-shell {
+  position: relative;
   display: grid;
   gap: 12px;
 }
+
+.web-payment-brick-shell.is-submitting > :first-child {
+  pointer-events: none;
+  opacity: 0.58;
+}
+
+.web-payment-brick-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 28px;
+  color: #132522;
+  background: rgba(250, 253, 252, 0.96);
+  text-align: center;
+}
+
+.web-payment-brick-overlay svg { color: #117f73; }
+.web-payment-brick-overlay strong { font-size: 0.9rem; }
+.web-payment-brick-overlay span { max-width: 36ch; color: #6d7d79; font-size: 0.72rem; line-height: 1.5; }
 
 .web-test-help {
   margin: 0;

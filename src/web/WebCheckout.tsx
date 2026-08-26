@@ -33,6 +33,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
   const [monthlyIntent, setMonthlyIntent] = useState<MonthlyCheckoutIntent | null>(null)
   const [annualIntent, setAnnualIntent] = useState<AnnualCheckoutIntent | null>(null)
   const [busy, setBusy] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,6 +47,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
       setMessage(null)
       setMonthlyIntent(null)
       setAnnualIntent(null)
+      setSubmitting(false)
       try {
         if (plan === 'monthly') setMonthlyIntent(await paymentService.prepareMonthly())
         else setAnnualIntent(await paymentService.prepareAnnual())
@@ -59,8 +61,8 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
   }, [paymentService, plan])
 
   const handleMonthlyAuthorize = useCallback(async (token: string) => {
-    if (!monthlyIntent) return
-    setBusy(true)
+    if (!monthlyIntent || submitting) return
+    setSubmitting(true)
     setError(null)
     try {
       const result = await paymentService.authorizeMonthly(monthlyIntent.orderId, token)
@@ -70,12 +72,12 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
       setError(reason instanceof Error ? reason.message : 'Não foi possível autorizar a assinatura.')
       throw reason
     } finally {
-      setBusy(false)
+      setSubmitting(false)
     }
-  }, [monthlyIntent, onComplete, paymentService])
+  }, [monthlyIntent, onComplete, paymentService, submitting])
 
   const handleAnnualSubmit: PaymentSubmit = useCallback(async (payload) => {
-    if (!annualIntent) return
+    if (!annualIntent || submitting) return
     const form = payload.formData as unknown as BrickFormData
     const token = typeof form.token === 'string' ? form.token.trim() : ''
     const paymentMethodId = typeof form.payment_method_id === 'string' ? form.payment_method_id.trim() : ''
@@ -102,7 +104,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
       identificationType,
       identificationNumber,
     }
-    setBusy(true)
+    setSubmitting(true)
     setError(null)
     try {
       const result = await paymentService.payAnnual(annualIntent.orderId, input)
@@ -115,9 +117,9 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível processar o pagamento.')
     } finally {
-      setBusy(false)
+      setSubmitting(false)
     }
-  }, [annualIntent, onComplete, paymentService])
+  }, [annualIntent, onComplete, paymentService, submitting])
 
   const annualInitialization = useMemo(() => ({
     amount: 159.9,
@@ -149,7 +151,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
   return (
     <main className="web-page web-checkout-page">
       <header className="web-checkout-topbar">
-        <button className="web-back-link" onClick={onBack} type="button">
+        <button className="web-back-link" disabled={busy || submitting} onClick={onBack} type="button">
           <ArrowLeft aria-hidden="true" size={17} weight="bold" /> Voltar
         </button>
         <span className="web-secure-label"><ShieldCheck aria-hidden="true" size={16} weight="duotone" /> Checkout seguro</span>
@@ -166,7 +168,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
           <div className="web-checkout-benefit"><CalendarCheck aria-hidden="true" size={19} weight="duotone" /><span>{plan === 'monthly' ? 'Renovação mensal até você pausar ou cancelar.' : 'Acesso garantido por 365 dias após a aprovação.'}</span></div>
         </section>
 
-        <section className="web-checkout-panel" aria-busy={busy}>
+        <section className="web-checkout-panel" aria-busy={busy || submitting}>
           <div className="web-checkout-plan-header">
             <span className="web-checkout-plan-icon" aria-hidden="true"><CreditCard size={21} weight="duotone" /></span>
             <div><span>{plan === 'monthly' ? 'Plano mensal' : 'Plano anual'}</span><strong>{plan === 'monthly' ? 'R$ 19,90' : 'R$ 159,90'}</strong></div>
@@ -176,7 +178,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
           {busy && !monthlyIntent && !annualIntent && <div className="web-checkout-loading" role="status"><span /><span /><span /><strong>Preparando ambiente seguro…</strong></div>}
           {!busy && plan === 'monthly' && monthlyIntent && (
             <MonthlyCardCheckout
-              authorizing={false}
+              authorizing={submitting}
               environment={monthlyIntent.environment}
               onAuthorize={handleMonthlyAuthorize}
               onCancel={onBack}
@@ -185,7 +187,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
             />
           )}
           {!busy && plan === 'annual' && annualIntent && (
-            <div className="web-payment-brick-shell">
+            <div className={`web-payment-brick-shell${submitting ? ' is-submitting' : ''}`}>
               <Payment
                 customization={annualCustomization}
                 id="resumoselectAnnualPayment"
@@ -194,6 +196,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
                 onError={() => setError('Não foi possível carregar os meios de pagamento. Tente novamente.')}
                 onSubmit={handleAnnualSubmit}
               />
+              {submitting && <div className="web-payment-brick-overlay" role="status"><LockKey aria-hidden="true" size={19} weight="duotone" /><strong>Processando pagamento…</strong><span>Não feche esta página enquanto o Mercado Pago confirma a cobrança.</span></div>}
               {annualIntent.environment === 'test' && <p className="web-test-help">Ambiente de teste: use os dados de teste do Mercado Pago. Não informe dados pessoais.</p>}
             </div>
           )}

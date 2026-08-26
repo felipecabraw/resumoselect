@@ -7,6 +7,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://resumoselect-frnszy9vp-felipecabraws-projects.vercel.app",
   "https://resumoselect-2ifxwbybm-felipecabraws-projects.vercel.app",
   "https://resumoselect-e9lwuji20-felipecabraws-projects.vercel.app",
+  "https://resumoselect-xi6vzbtsb-felipecabraws-projects.vercel.app",
 ];
 
 function allowedOrigins(): string[] {
