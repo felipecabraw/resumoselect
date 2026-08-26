@@ -6,6 +6,7 @@ import {
   CircleNotch,
   ClockCountdown,
   CreditCard,
+  GoogleLogo,
   LockKey,
   ShieldCheck,
   UserCircle,
@@ -36,6 +37,7 @@ type Props = {
   message: string | null
   onClose: () => void
   onOpen: () => void
+  onOpenWebPortal?: (route?: string) => Promise<void> | void
   onRefresh: () => Promise<void>
   onPurchase: (plan: PaymentPlan) => Promise<void>
   onAuthorizeMonthly?: (cardTokenId: string) => Promise<void>
@@ -45,6 +47,8 @@ type Props = {
   onChooseAnnual?: () => Promise<void>
   onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
+  onGoogleSignIn?: () => Promise<void>
+  googleBusy?: boolean
   onSignUp: (fullName: string, email: string, password: string) => Promise<void>
   confirmationEmail: string | null
   onCancelConfirmation: () => void
@@ -80,6 +84,7 @@ export function CommercialAccess({
   message,
   onClose,
   onOpen,
+  onOpenWebPortal,
   onRefresh,
   onPurchase,
   onAuthorizeMonthly = NOOP_ASYNC,
@@ -89,6 +94,8 @@ export function CommercialAccess({
   onChooseAnnual = NOOP_ASYNC,
   onCheckPayment,
   onSignIn,
+  onGoogleSignIn,
+  googleBusy = false,
   onSignUp,
   confirmationEmail,
   onCancelConfirmation,
@@ -266,7 +273,7 @@ export function CommercialAccess({
                     <span className="access-plan-secure"><ShieldCheck aria-hidden="true" size={14} weight="duotone" /> Compra protegida</span>
                   </div>
                   <strong id="access-plan-title">Selecione o melhor período para você</strong>
-                  <p>Assine mensalmente sem sair do aplicativo ou escolha o plano anual no checkout seguro do Mercado Pago.</p>
+                  <p>Abra o portal seguro para escolher o plano e concluir o pagamento sem expor os dados do cartão ao aplicativo.</p>
                 </div>
                 {managedSubscription ? (
                   <SubscriptionAccountCard
@@ -321,7 +328,7 @@ export function CommercialAccess({
                 </div>}
                 {!managedSubscription && <div className="access-plan-trust">
                   <span className="access-plan-trust-icon" aria-hidden="true"><CreditCard size={17} weight="duotone" /></span>
-                  <span><strong>Você paga no ambiente seguro do Mercado Pago.</strong><small>O ResumoSelect não recebe nem armazena os dados do cartão.</small></span>
+                  <span><strong>Pagamento dentro do portal web seguro.</strong><small>O ResumoSelect não recebe nem armazena os dados do cartão.</small></span>
                 </div>}
                 {!managedSubscription && showPaymentStatus && (
                   <div className={`payment-status-panel is-${checkoutState.phase}`} role="status" aria-live="polite">
@@ -418,6 +425,11 @@ export function CommercialAccess({
                     {showPlans ? 'Voltar ao perfil' : 'Gerenciar assinatura'}
                   </button>
                 )}
+                {canManageSubscription && onOpenWebPortal && (
+                  <button className="secondary-button access-web-portal" disabled={busy} onClick={() => { void onOpenWebPortal() }} type="button">
+                    Gerenciar pagamentos no site
+                  </button>
+                )}
                 {!subscriptionRequired && (
                   <button className="secondary-button" disabled={busy} onClick={signOut}>
                     Sair desta conta
@@ -493,6 +505,21 @@ export function CommercialAccess({
                   {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta gratuita'}
                   </button>
                 </form>
+                {onGoogleSignIn && (
+                  <div className="access-google-login">
+                    <span>ou</span>
+                    <button
+                      className="google-sign-in-button"
+                      data-auth-provider="google"
+                      disabled={busy || googleBusy}
+                      onClick={() => { void onGoogleSignIn() }}
+                      type="button"
+                    >
+                      <GoogleLogo aria-hidden="true" size={18} weight="bold" />
+                      {googleBusy ? 'Abrindo Google…' : 'Continuar com Google'}
+                    </button>
+                  </div>
+                )}
               </>
             )}
 

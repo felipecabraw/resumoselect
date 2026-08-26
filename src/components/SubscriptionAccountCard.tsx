@@ -9,6 +9,7 @@ import {
 
 import type { SubscriptionSummary } from '../lib/subscriptions'
 import type { CheckoutUiState } from '../lib/payments'
+import './SubscriptionAccountCard.css'
 
 type Props = {
   subscription: SubscriptionSummary

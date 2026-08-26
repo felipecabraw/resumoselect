@@ -1,0 +1,189 @@
+.subscription-account-card {
+  display: grid;
+  gap: 20px;
+  padding: 22px 4px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--accent, #117f73) 28%, var(--line, #dbe6e2));
+}
+
+.subscription-account-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.subscription-account-icon {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--accent-dark, #0c665d);
+  background: color-mix(in srgb, var(--accent, #117f73) 11%, var(--panel-soft, #f2f7f5));
+}
+
+.subscription-account-header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.subscription-account-header span,
+.subscription-account-details span {
+  color: var(--muted, #6d7d79);
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.subscription-account-header strong {
+  font-size: clamp(1.08rem, 2vw, 1.32rem);
+  letter-spacing: -0.02em;
+}
+
+.subscription-account-header p,
+.subscription-cancel-confirmation p {
+  margin: 0;
+  color: var(--muted, #6d7d79);
+  line-height: 1.5;
+}
+
+.subscription-account-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--line, #dbe6e2);
+  border-bottom: 1px solid var(--line, #dbe6e2);
+}
+
+.subscription-account-details > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 8px;
+  min-height: 76px;
+  padding: 14px 16px;
+  align-content: center;
+  border-right: 1px solid var(--line, #dbe6e2);
+}
+
+.subscription-account-details > div:last-child { border-right: 0; }
+
+.subscription-account-details svg {
+  grid-row: 1 / 3;
+  color: var(--accent-dark, #0c665d);
+}
+
+.subscription-account-details strong { font-size: 0.9rem; }
+
+.subscription-account-actions {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+}
+
+.subscription-account-actions > :only-child { grid-column: 1 / -1; }
+
+.subscription-resume-action,
+.subscription-annual-action,
+.subscription-cancel-start,
+.subscription-cancel-final {
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid var(--line, #dbe6e2);
+  border-radius: 12px;
+  color: var(--text, #132522);
+  background: var(--surface, #ffffff);
+  font: inherit;
+  font-weight: 800;
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.subscription-resume-action {
+  border-color: var(--accent, #117f73);
+  color: var(--panel, #ffffff);
+  background: var(--accent, #117f73);
+}
+
+.subscription-annual-action:hover,
+.subscription-resume-action:hover {
+  border-color: var(--accent, #117f73);
+  background: color-mix(in srgb, var(--accent, #117f73) 12%, var(--surface, #ffffff));
+}
+
+.subscription-resume-action:hover {
+  color: var(--panel, #ffffff);
+  background: var(--accent-dark, #0c665d);
+}
+
+.subscription-resume-action:active,
+.subscription-annual-action:active,
+.subscription-cancel-start:active,
+.subscription-cancel-final:active { transform: translateY(1px); }
+
+.subscription-cancel-start,
+.subscription-cancel-final {
+  border-color: color-mix(in srgb, var(--danger, #b42318) 42%, var(--line, #dbe6e2));
+  color: var(--danger, #b42318);
+  background: color-mix(in srgb, var(--danger, #b42318) 5%, var(--surface, #ffffff));
+}
+
+.subscription-account-checkout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent, #117f73);
+  background: color-mix(in srgb, var(--accent, #117f73) 7%, var(--surface, #ffffff));
+}
+
+.subscription-checkout-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent, #117f73);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #117f73) 13%, transparent);
+}
+
+.subscription-account-checkout strong { font-size: 0.9rem; }
+.subscription-account-checkout p { margin: 3px 0 0; color: var(--muted, #6d7d79); line-height: 1.4; }
+
+.subscription-cancel-confirmation {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--danger, #b42318) 30%, var(--line, #dbe6e2));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--danger, #b42318) 5%, var(--surface, #ffffff));
+}
+
+.subscription-cancel-confirmation label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text, #132522);
+  line-height: 1.45;
+}
+
+.subscription-cancel-confirmation input {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--danger, #b42318);
+}
+
+.subscription-cancel-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .subscription-account-details,
+  .subscription-account-actions,
+  .subscription-cancel-confirmation > div { grid-template-columns: 1fr; }
+  .subscription-account-details > div { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line, #dbe6e2); }
+  .subscription-account-details > div:last-child { border-bottom: 0; }
+}

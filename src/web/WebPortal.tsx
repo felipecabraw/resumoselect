@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowRight, CheckCircle, LockKey, SignOut, UserCircle } from '@phosphor-icons/react'
+import { v7 as uuid } from 'uuid'
+
+import { LandingPage } from '../landing/LandingPage'
+import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
+import { getSupabaseClient } from '../lib/supabase'
+import { completeGoogleAuth, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
+import { PaymentService, type CheckoutSnapshot } from '../lib/payments'
+import { SubscriptionService, type SubscriptionSummary } from '../lib/subscriptions'
+import { WebAuthCard } from './WebAuthCard'
+import { parseWebRoute, type WebPlan } from './routes'
+import { WebCheckout } from './WebCheckout'
+import './web.css'
+
+type Session = {
+  user: { id: string; email?: string; user_metadata?: Record<string, unknown> }
+}
+
+type Access = {
+  state: string
+  expiresAt: string | null
+}
+
+function dateLabel(value: string | null): string | null {
+  if (!value) return null
+  return new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+}
+
+function routeToHash(name: 'home' | 'auth' | 'checkout' | 'account', plan: WebPlan | null = null) {
+  if (name === 'home') return '#/inicio'
+  if (name === 'account') return '#/conta'
+  if (name === 'checkout') return `#/assinar?plan=${plan ?? 'monthly'}`
+  return plan ? `#/entrar?next=assinar&plan=${plan}` : '#/entrar'
+}
+
+function accessLabel(access: Access | null): string {
+  if (!access) return 'Verificando acesso'
+  if (access.state === 'active') return 'Assinatura ativa'
+  if (access.state === 'trialing') return 'Período gratuito ativo'
+  if (access.state === 'grace') return 'Pagamento em regularização'
+  if (access.state === 'expired') return 'Acesso expirado'
+  if (access.state === 'founder' || access.state === 'owner') return 'Acesso vitalício'
+  return 'Conta ResumoSelect'
+}
+
+export function WebPortal() {
+  const supabase = useMemo(() => getSupabaseClient(), [])
+  const paymentService = useMemo(() => new PaymentService(), [])
+  const subscriptionService = useMemo(() => new SubscriptionService(), [])
+  const [route, setRoute] = useState(() => parseWebRoute(window.location.hash))
+  const [session, setSession] = useState<Session | null>(null)
+  const [access, setAccess] = useState<Access | null>(null)
+  const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [authMode, setAuthMode] = useState<'signIn' | 'signUp'>(() => (
+    window.location.hash.startsWith('#/criar-conta') ? 'signUp' : 'signIn'
+  ))
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [checkoutSnapshot, setCheckoutSnapshot] = useState<CheckoutSnapshot | null>(null)
+
+  const navigate = useCallback((hash: string) => {
+    window.location.hash = hash.replace(/^#?/, '#')
+  }, [])
+
+  const refreshAccount = useCallback(async () => {
+    const { data, error: sessionError } = await supabase.auth.getSession()
+    if (sessionError) throw sessionError
+    const currentSession = data.session as Session | null
+    setSession(currentSession)
+    if (!currentSession) {
+      setAccess(null)
+      setSubscription(null)
+      return null
+    }
+    const { data: trial, error: trialError } = await supabase.functions.invoke('start-trial', {
+      body: { requestId: uuid() },
+    })
+    if (trialError) throw trialError
+    setAccess({
+      state: typeof trial?.state === 'string' ? trial.state : 'unknown',
+      expiresAt: typeof trial?.expires_at === 'string' ? trial.expires_at : null,
+    })
+    const nextSubscription = await subscriptionService.status()
+    setSubscription(nextSubscription)
+    return nextSubscription
+  }, [subscriptionService, supabase])
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const nextRoute = parseWebRoute(window.location.hash)
+      setRoute(nextRoute)
+      if (window.location.hash.startsWith('#/criar-conta')) setAuthMode('signUp')
+      if (window.location.hash.startsWith('#/entrar')) setAuthMode('signIn')
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    const initialize = async () => {
+      try {
+        const callbackResult = await completeGoogleAuth(
+          supabase as unknown as GoogleAuthClient,
+          window.location.href,
+        )
+        if (callbackResult && !disposed) {
+          navigate(routeToHash('account'))
+        }
+        await refreshAccount()
+      } catch (reason) {
+        if (!disposed) setError(reason instanceof Error ? reason.message : 'Não foi possível carregar sua conta.')
+      } finally {
+        if (!disposed) setLoading(false)
+      }
+    }
+    void initialize()
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession as Session | null)
+      if (nextSession) window.setTimeout(() => { void refreshAccount().catch(() => undefined) }, 0)
+    })
+    return () => {
+      disposed = true
+      data.subscription.unsubscribe()
+    }
+  }, [navigate, refreshAccount, supabase])
+
+  const handleAuthSubmit = useCallback(async (values: { fullName: string; email: string; password: string }) => {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const result = authMode === 'signIn'
+        ? await supabase.auth.signInWithPassword({ email: values.email.trim().toLowerCase(), password: values.password })
+        : await supabase.auth.signUp({
+          email: values.email.trim().toLowerCase(),
+          password: values.password,
+          options: { data: { full_name: values.fullName.trim().replace(/\s+/gu, ' ') } },
+        })
+      if (result.error) throw result.error
+      if (!result.data.session) {
+        setMessage('Conta criada. Confirme o e-mail para liberar o acesso.')
+        return
+      }
+      setSession(result.data.session as Session)
+      await refreshAccount()
+      navigate(route.plan ? routeToHash('checkout', route.plan) : routeToHash('account'))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Não foi possível concluir o acesso.')
+    } finally {
+      setBusy(false)
+    }
+  }, [authMode, navigate, refreshAccount, route.plan, supabase])
+
+  const handleGoogle = useCallback(async () => {
+    setGoogleBusy(true)
+    setError(null)
+    try {
+      await startGoogleAuth(supabase as unknown as GoogleAuthClient)
+    } catch (reason) {
+      setGoogleBusy(false)
+      setError(reason instanceof Error ? reason.message : 'Não foi possível iniciar o login com Google.')
+    }
+  }, [supabase])
+
+  const handleSignOut = useCallback(async () => {
+    setBusy(true)
+    try {
+      await supabase.auth.signOut({ scope: 'local' })
+      setSession(null)
+      setAccess(null)
+      setSubscription(null)
+      navigate(routeToHash('home'))
+    } finally {
+      setBusy(false)
+    }
+  }, [navigate, supabase])
+
+  const handleCheckoutComplete = useCallback(async (orderId: string) => {
+    const snapshot = await paymentService.status(orderId)
+    setCheckoutSnapshot(snapshot)
+    await refreshAccount()
+    if (snapshot.status === 'approved') navigate(routeToHash('account'))
+  }, [navigate, paymentService, refreshAccount])
+
+  const handleCancel = useCallback(async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await subscriptionService.cancel()
+      setSubscription(next)
+      setMessage('Renovação pausada. Você pode reativar o mensal enquanto o acesso estiver vigente.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Não foi possível pausar a renovação.')
+    } finally {
+      setBusy(false)
+    }
+  }, [subscriptionService])
+
+  const handleResume = useCallback(async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await subscriptionService.resume()
+      setSubscription(next)
+      setMessage('Assinatura mensal reativada. A próxima cobrança está programada.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Não foi possível reativar a assinatura.')
+    } finally {
+      setBusy(false)
+    }
+  }, [subscriptionService])
+
+  if (route.name === 'home') return <LandingPage />
+  if (loading || route.name === 'callback') {
+    return <main className="web-page web-loading-page"><img src="/app-icon.png" alt="" width="48" height="48" /><strong>Preparando sua conta…</strong></main>
+  }
+
+  const renderHeader = () => (
+    <header className="web-portal-header">
+      <a className="web-portal-brand" href="#/inicio">
+        <img src="/app-icon.png" alt="" width="34" height="34" />
+        <span><strong>ResumoSelect</strong><small>Área segura</small></span>
+      </a>
+      <nav aria-label="Área da conta">
+        <a href="#/inicio">Início</a>
+        {session ? <a className="web-header-account" href="#/conta"><UserCircle aria-hidden="true" size={17} />Minha conta</a> : <a href="#/entrar">Entrar</a>}
+      </nav>
+    </header>
+  )
+
+  const renderAuth = () => (
+    <main className="web-page web-auth-page">
+      <div className="web-auth-aside">
+        <span className="web-eyebrow">A mesma conta em todos os lugares</span>
+        <h1>Seu resumo acompanha seu acesso.</h1>
+        <p>Crie a conta no aplicativo ou no site. O plano, o pagamento e a licença ficam sincronizados pelo mesmo perfil.</p>
+        <div><CheckCircle aria-hidden="true" size={18} weight="duotone" />7 dias grátis para começar</div>
+        <div><LockKey aria-hidden="true" size={18} weight="duotone" />Pagamento processado com segurança</div>
+      </div>
+      <WebAuthCard
+        busy={busy}
+        error={error}
+        googleBusy={googleBusy}
+        mode={authMode}
+        onGoogle={handleGoogle}
+        onModeChange={(nextMode) => {
+          setAuthMode(nextMode)
+          const planQuery = route.plan ? `?next=assinar&plan=${route.plan}` : ''
+          navigate(nextMode === 'signUp' ? `#/criar-conta${planQuery}` : `#/entrar${planQuery}`)
+        }}
+        onSubmit={handleAuthSubmit}
+      />
+    </main>
+  )
+
+  const renderAccount = () => (
+    <main className="web-page web-account-page">
+      <section className="web-account-hero">
+        <span className="web-eyebrow">Área da conta</span>
+        <h1>Olá, {typeof session?.user.user_metadata?.full_name === 'string' ? session.user.user_metadata.full_name.split(' ')[0] : session?.user.email?.split('@')[0] ?? 'estudante'}.</h1>
+        <p>{access?.state === 'trialing' && access.expiresAt
+          ? `Seu período gratuito está ativo até ${dateLabel(access.expiresAt)}.`
+          : `${accessLabel(access)}. Seu acesso é atualizado pelo servidor.`}</p>
+      </section>
+
+      <section className="web-account-content" aria-labelledby="web-account-status-title">
+        <div className="web-account-section-heading"><span className="web-eyebrow">Status atual</span><h2 id="web-account-status-title">Acompanhe seu plano</h2></div>
+        {subscription ? (
+          <SubscriptionAccountCard
+            busy={busy}
+            checkoutState={{ plan: 'annual', phase: checkoutSnapshot?.status === 'pending' ? 'payment_pending' : 'idle', message: null }}
+            onCancel={handleCancel}
+            onChooseAnnual={async () => navigate(routeToHash('checkout', 'annual'))}
+            onResume={handleResume}
+            subscription={subscription}
+          />
+        ) : (
+          <div className="web-account-empty">
+            <strong>Você ainda não tem uma assinatura ativa.</strong>
+            <p>Escolha o período que combina com a sua rotina.</p>
+            <div><button className="web-primary-button" onClick={() => navigate(routeToHash('checkout', 'monthly'))} type="button">Assinar mensal <ArrowRight aria-hidden="true" size={17} /></button><button className="web-secondary-button" onClick={() => navigate(routeToHash('checkout', 'annual'))} type="button">Escolher anual</button></div>
+          </div>
+        )}
+        {message && <p className="web-inline-message" role="status">{message}</p>}
+        {error && <p className="web-form-error" role="alert">{error}</p>}
+      </section>
+      <section className="web-account-footer"><span><LockKey aria-hidden="true" size={16} />Conta protegida pelo Supabase Auth</span><button onClick={() => { void handleSignOut() }} type="button"><SignOut aria-hidden="true" size={16} />Sair da conta</button></section>
+    </main>
+  )
+
+  const renderCheckout = () => (
+    session?.user.email ? (
+      <WebCheckout
+        email={session.user.email}
+        onBack={() => navigate(routeToHash('account'))}
+        onComplete={handleCheckoutComplete}
+        paymentService={paymentService}
+        plan={route.plan ?? 'monthly'}
+      />
+    ) : renderAuth()
+  )
+
+  return <div className="web-portal-shell">{renderHeader()}{route.name === 'auth' ? renderAuth() : route.name === 'checkout' ? renderCheckout() : renderAccount()}</div>
+}

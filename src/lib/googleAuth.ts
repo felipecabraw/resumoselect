@@ -1,0 +1,52 @@
+import { getSupabaseClient } from './supabase'
+
+type AuthError = { message: string; code?: string }
+
+export type GoogleAuthClient = {
+  auth: {
+    signInWithOAuth: (options: {
+      provider: 'google'
+      options: {
+        redirectTo: string
+        queryParams: { access_type: 'offline'; prompt: 'select_account' }
+      }
+    }) => Promise<{ data: { url: string | null }; error: AuthError | null }>
+    exchangeCodeForSession: (code: string) => Promise<{ data: unknown; error: AuthError | null }>
+  }
+}
+
+export function googleAuthRedirectUrl(origin: string): string {
+  return `${origin.replace(/\/$/u, '')}/#/auth/callback`
+}
+
+export async function startGoogleAuth(
+  client: GoogleAuthClient = getSupabaseClient() as unknown as GoogleAuthClient,
+  origin = window.location.origin,
+  redirect: (url: string) => void = (url) => window.location.assign(url),
+): Promise<void> {
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: googleAuthRedirectUrl(origin),
+      queryParams: { access_type: 'offline', prompt: 'select_account' },
+    },
+  })
+  if (error) throw error
+  if (!data.url) throw new Error('google_oauth_url_missing')
+  redirect(data.url)
+}
+
+export async function completeGoogleAuth(
+  client: GoogleAuthClient = getSupabaseClient() as unknown as GoogleAuthClient,
+  href = window.location.href,
+): Promise<unknown | null> {
+  const url = new URL(href)
+  const hashQuery = url.hash.includes('?')
+    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
+    : new URLSearchParams()
+  const code = url.searchParams.get('code') ?? hashQuery.get('code')
+  if (!code) return null
+  const { data, error } = await client.auth.exchangeCodeForSession(code)
+  if (error) throw error
+  return data
+}

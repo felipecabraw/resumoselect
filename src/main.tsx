@@ -29,10 +29,10 @@ async function bootstrap() {
     return
   }
 
-  const { LandingPage } = await import('./landing/LandingPage.tsx')
+  const { WebPortal } = await import('./web/WebPortal.tsx')
   root.render(
     <StrictMode>
-      <LandingPage />
+      <WebPortal />
     </StrictMode>,
   )
 }

@@ -58,6 +58,8 @@ import {
 } from './lib/subscriptions'
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
+import { completeGoogleAuth, startGoogleAuth } from './lib/googleAuth'
+import { buildWebPortalUrl } from './lib/webPortal'
 import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
 import {
   clearPendingCheckoutId,
@@ -160,27 +162,6 @@ function safeExportName(title: string, extension: 'docx' | 'pdf') {
   return `${safeTitle}.${extension}`
 }
 
-function configuredLandingPurchaseUrl(plan: PaymentPlan): string | null {
-  const configured = plan === 'monthly'
-    ? import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL
-    : import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL
-  const candidate = configured?.trim()
-    || import.meta.env.VITE_LANDING_PURCHASE_URL?.trim()
-    || (!isTauri() ? `${window.location.origin}/#preco` : null)
-  if (!candidate) return null
-
-  try {
-    const url = new URL(candidate)
-    const localHttp = import.meta.env.DEV
-      && url.protocol === 'http:'
-      && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
-    if (url.protocol !== 'https:' && !localHttp) return null
-    return url.toString()
-  } catch {
-    return null
-  }
-}
-
 const templateTopics: Record<Exclude<DocumentTemplate, 'blank'>, string[]> = {
   study: ['Conceitos principais', 'Exemplos e aplicações', 'Pontos para revisar'],
   meeting: ['Objetivo', 'Decisões', 'Próximos passos'],
@@ -235,6 +216,7 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(INITIAL_COMMERCIAL_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isAccessBusy, setIsAccessBusy] = useState(false)
+  const [isGoogleBusy, setIsGoogleBusy] = useState(false)
   const [checkoutState, setCheckoutState] = useState<CheckoutUiState>(IDLE_CHECKOUT_STATE)
   const [monthlyCheckoutIntent, setMonthlyCheckoutIntent] = useState<MonthlyCheckoutIntent | null>(null)
   const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
@@ -418,7 +400,13 @@ function App() {
 
   useEffect(() => {
     let cancelled = false
-    commercialInitializationRef.current ??= commercialServiceRef.current.initialize()
+    commercialInitializationRef.current ??= (async () => {
+      const googleSession = await completeGoogleAuth()
+      if (googleSession) {
+        window.history.replaceState({}, document.title, window.location.pathname)
+      }
+      return commercialServiceRef.current.initialize()
+    })()
 
     void commercialInitializationRef.current
       .then((access) => {
@@ -444,6 +432,32 @@ function App() {
       cancelled = true
     }
   }, [refreshSubscription])
+
+  const handleGoogleSignIn = useCallback(async () => {
+    if (isGoogleBusy) return
+    setIsGoogleBusy(true)
+    setAccessMessage(null)
+    try {
+      await startGoogleAuth()
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível iniciar o login com Google.'))
+      setIsGoogleBusy(false)
+    }
+  }, [isGoogleBusy])
+
+  const handleOpenWebPortal = useCallback(async (route = 'conta') => {
+    const url = buildWebPortalUrl(import.meta.env.VITE_WEB_APP_URL, route)
+    if (!url) {
+      setAccessMessage('O portal web ainda não foi configurado para este instalador.')
+      return
+    }
+    if (isTauri()) {
+      const { openUrl } = await import('@tauri-apps/plugin-opener')
+      await openUrl(url)
+      return
+    }
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }, [])
 
   const runAccessAction = useCallback(async (
     task: () => Promise<{
@@ -1686,50 +1700,22 @@ function App() {
     setCheckoutState({ plan, phase: 'preparing', message: null })
     setAccessMessage(null)
     try {
-      if (plan === 'monthly') {
-        const intent = await paymentServiceRef.current.prepareMonthly()
-        setMonthlyCheckoutIntent(intent)
-        updatePendingCheckout(intent.orderId)
-        setCheckoutState({
-          plan: 'monthly',
-          phase: 'collecting_card',
-          message: null,
-        })
-        return
-      }
-
-      const landingUrl = configuredLandingPurchaseUrl(plan)
-      if (landingUrl) {
-        if (isTauri()) {
-          const { openUrl } = await import('@tauri-apps/plugin-opener')
-          await openUrl(landingUrl)
-        } else {
-          window.open(landingUrl, '_blank', 'noopener,noreferrer')
-        }
-        updatePendingCheckout(null)
-        setCheckoutState({
-          plan: 'annual',
-          phase: 'payment_pending',
-          message: 'O checkout anual foi aberto. Ao retornar, atualize o status da sua conta.',
-        })
-        setAccessMessage('A página de assinatura foi aberta no site. Ao retornar, o app atualizará o status da conta automaticamente.')
-        return
-      }
-
-      const checkout = await paymentServiceRef.current.createCheckout('annual')
-      updatePendingCheckout(checkout.orderId)
+      const route = `assinar?plan=${plan}`
+      const portalUrl = buildWebPortalUrl(import.meta.env.VITE_WEB_APP_URL, route)
+      if (!portalUrl) throw new Error('web_portal_not_configured')
       if (isTauri()) {
         const { openUrl } = await import('@tauri-apps/plugin-opener')
-        await openUrl(checkout.checkoutUrl)
+        await openUrl(portalUrl)
       } else {
-        window.open(checkout.checkoutUrl, '_blank', 'noopener,noreferrer')
+        window.open(portalUrl, '_blank', 'noopener,noreferrer')
       }
+      updatePendingCheckout(null)
       setCheckoutState({
-        plan: 'annual',
+        plan,
         phase: 'payment_pending',
-        message: 'Finalize o pagamento no Mercado Pago. O acesso será atualizado após a aprovação.',
+        message: `O pagamento ${plan === 'monthly' ? 'mensal' : 'anual'} foi aberto no portal web seguro.`,
       })
-      setAccessMessage('Checkout aberto no Mercado Pago. Ao retornar ao aplicativo, o pagamento será verificado automaticamente.')
+      setAccessMessage('Portal de pagamento aberto. Ao retornar ao aplicativo, o acesso será atualizado automaticamente.')
     } catch (error) {
       const message = errorMessage(error, 'Não foi possível iniciar o pagamento.')
       setCheckoutState({ plan, phase: 'error', message })
@@ -1981,6 +1967,7 @@ function App() {
         open={isAccessOpen}
         onClose={() => setIsAccessOpen(false)}
         onOpen={() => setIsAccessOpen(true)}
+        onOpenWebPortal={handleOpenWebPortal}
         onRefresh={() => runAccessAction(() => commercialServiceRef.current.refresh())}
         onPurchase={handlePurchase}
         onAuthorizeMonthly={handleAuthorizeMonthly}
@@ -1990,6 +1977,8 @@ function App() {
         onChooseAnnual={() => handlePurchase('annual')}
         onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
+        onGoogleSignIn={handleGoogleSignIn}
+        googleBusy={isGoogleBusy}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
         onSignUp={(fullName, email, password) => runAccessAction(() => commercialServiceRef.current.signUp(fullName, email, password))}
         confirmationEmail={confirmationEmail}

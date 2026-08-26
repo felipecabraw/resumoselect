@@ -66,6 +66,22 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
     400,
     "Os dados seguros do cartão precisam ser preenchidos novamente.",
   ]],
+  ["invalid_payment_payer", [
+    400,
+    "Confira os dados de identificação do pagador.",
+  ]],
+  ["invalid_web_checkout", [
+    400,
+    "Este checkout web não está disponível para esse plano.",
+  ]],
+  ["mercado_pago_payment_failed", [
+    502,
+    "O Mercado Pago não autorizou este pagamento.",
+  ]],
+  ["mercado_pago_invalid_payment", [
+    502,
+    "O Mercado Pago retornou uma resposta de pagamento inválida.",
+  ]],
   ["lifetime_access_already_granted", [
     409,
     "Esta conta já possui acesso vitalício.",

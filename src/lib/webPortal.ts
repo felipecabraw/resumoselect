@@ -1,0 +1,19 @@
+export function buildWebPortalUrl(
+  configured: string | undefined,
+  route = 'conta',
+): string | null {
+  const candidate = configured?.trim()
+  if (!candidate) return null
+  let url: URL
+  try {
+    url = new URL(candidate)
+  } catch {
+    return null
+  }
+  const localhost = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+  if (url.protocol !== 'https:' && !(localhost && url.protocol === 'http:')) return null
+  const normalizedRoute = route.replace(/^\/+|\/+$/gu, '')
+  if (!/^[A-Za-z0-9?=&_-]+(?:\/[A-Za-z0-9?=&_-]+)*$/u.test(normalizedRoute)) return null
+  url.hash = `/${normalizedRoute}`
+  return url.toString()
+}

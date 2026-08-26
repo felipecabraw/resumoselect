@@ -1,0 +1,92 @@
+.monthly-card-checkout {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 2px 0 0;
+}
+
+.monthly-card-checkout-header,
+.monthly-card-summary { display: flex; align-items: center; }
+.monthly-card-checkout-header { justify-content: space-between; gap: 12px; }
+
+.monthly-card-back {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  color: #0c665d;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.payment-test-badge {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #ead4aa;
+  border-radius: 999px;
+  color: #79531c;
+  background: #fff7e8;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.monthly-card-summary {
+  min-width: 0;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #dce9e5;
+  border-radius: 13px;
+  background: #f4faf8;
+}
+
+.monthly-card-summary-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  color: #0c665d;
+  background: #dcefeb;
+}
+
+.monthly-card-summary > div { display: grid; min-width: 0; gap: 2px; }
+.monthly-card-summary > div > span { color: #0c665d; font-size: .68rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.monthly-card-summary strong { color: #132522; font-size: 1.28rem; letter-spacing: -.04em; }
+.monthly-card-summary strong small { color: #6d7d79; font-size: .72rem; letter-spacing: 0; }
+.monthly-card-summary p { margin: 0; color: #6d7d79; font-size: .72rem; line-height: 1.4; }
+
+.monthly-card-secure { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; margin-left: auto; color: #52736b; font-size: .7rem; font-weight: 750; }
+
+.monthly-card-fields { position: relative; min-width: 0; min-height: 320px; overflow: hidden; border: 1px solid #dce9e5; border-radius: 13px; background: #fff; }
+.monthly-card-fields > div[id="resumoselectMonthlyCard"] { min-width: 0; padding: 2px; }
+
+.payment-fields-skeleton { position: absolute; inset: 0; z-index: 1; display: grid; align-content: start; gap: 11px; padding: 18px; color: #6d7d79; background: #fff; font-size: .72rem; font-weight: 700; }
+.payment-fields-skeleton i { display: block; height: 48px; border-radius: 9px; background: #edf3f1; animation: web-payment-skeleton 1.3s ease-in-out infinite alternate; }
+.payment-fields-skeleton i:nth-child(3) { width: 66%; }
+.payment-fields-skeleton i:nth-child(4) { width: 48%; }
+@keyframes web-payment-skeleton { from { opacity: .54; } to { opacity: 1; } }
+
+.payment-authorizing-overlay { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 7px; padding: 28px; color: #132522; background: rgba(250, 253, 252, .96); text-align: center; }
+.payment-authorizing-overlay svg { color: #117f73; }
+.payment-authorizing-overlay strong { font-size: .9rem; }
+.payment-authorizing-overlay span { max-width: 42ch; color: #6d7d79; font-size: .72rem; line-height: 1.5; }
+
+.monthly-card-error { margin: 0; padding: 10px 11px; border-left: 3px solid #bd5b52; border-radius: 7px; color: #7b3732; background: #fff2f0; font-size: .75rem; line-height: 1.45; }
+.monthly-card-test-help { margin: 0; padding: 9px 11px; border: 1px solid #edd6a1; border-radius: 9px; background: #fff8e9; color: #76551d; font-size: .72rem; line-height: 1.45; }
+.monthly-card-privacy { margin: 0; color: #6d7d79; font-size: .7rem; line-height: 1.5; text-align: center; }
+
+@media (max-width: 620px) {
+  .monthly-card-summary { align-items: flex-start; flex-wrap: wrap; }
+  .monthly-card-secure { width: 100%; margin-left: 49px; }
+  .monthly-card-fields { min-height: 300px; }
+}

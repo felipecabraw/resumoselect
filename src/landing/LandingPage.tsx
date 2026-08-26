@@ -70,11 +70,11 @@ const faqs = [
   },
   {
     question: 'A cobrança já está ativa?',
-    answer: 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.',
+    answer: 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão. Quando liberado, o plano mensal será recorrente no cartão e o anual será uma compra única por 12 meses.',
   },
   {
     question: 'A renovação é automática?',
-    answer: 'Não nesta versão beta. Cada compra libera o período escolhido e você decide quando renovar, sem cobrança recorrente automática.',
+    answer: 'No plano mensal, sim: R$ 19,90 são cobrados recorrente e mensalmente no cartão até o cancelamento. O plano anual custa R$ 159,90 em um único pagamento por 12 meses, sem renovação automática.',
   },
   {
     question: 'Meus textos e imagens vão para a nuvem?',
@@ -122,18 +122,26 @@ function CommercialLink({
   children,
   purchaseUrl: planPurchaseUrl,
   isPlanLink = false,
+  portalPath,
+  plan,
 }: {
   className?: string
   children: React.ReactNode
   purchaseUrl?: string
   isPlanLink?: boolean
+  portalPath?: string
+  plan?: 'monthly' | 'annual'
 }) {
   const purchaseUrl = landingPurchaseUrl(planPurchaseUrl, !isPlanLink)
   const downloadUrl = safeHttpsUrl(import.meta.env.VITE_LANDING_DOWNLOAD_URL, RELEASES_URL)
-  const href = purchaseUrl || downloadUrl
+  const portalUrl = portalPath ? `${window.location.origin}/#/${portalPath.replace(/^\//u, '')}` : ''
+  const href = portalUrl || purchaseUrl || (isPlanLink
+    ? `${window.location.origin}/#/entrar?next=assinar&plan=${plan ?? 'annual'}`
+    : downloadUrl)
+  const internal = href.startsWith('#/') || href.startsWith(`${window.location.origin}/#`)
 
   return (
-    <a className={className} href={href} rel="noreferrer" target="_blank">
+    <a className={className} href={href} {...(internal ? {} : { rel: 'noreferrer', target: '_blank' })}>
       {children}
     </a>
   )
@@ -155,7 +163,7 @@ export function LandingPage() {
     [],
   )
   const billingAnswer = purchaseEnabled
-    ? 'A assinatura está disponível depois dos 7 dias gratuitos: R$ 19,90 por 30 dias ou R$ 159,90 por 12 meses, com opção de parcelamento do plano anual em até 12x no cartão.'
+    ? 'A assinatura está disponível depois dos 7 dias gratuitos: mensal por R$ 19,90/mês, com cobrança recorrente no cartão, ou anual por R$ 159,90 em pagamento único por 12 meses, com opção de parcelamento em até 12x no cartão.'
     : 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.'
 
   const playFeedback = async (kind: 'text' | 'image' | 'undo') => {
@@ -190,7 +198,7 @@ export function LandingPage() {
             ))}
           </div>
 
-          <CommercialLink className="landing-button landing-button-small landing-nav-cta">
+          <CommercialLink className="landing-button landing-button-small landing-nav-cta" portalPath="entrar">
             <WindowsLogo aria-hidden="true" weight="fill" />
             {purchaseEnabled ? 'Testar no Windows' : 'Baixar para Windows'}
           </CommercialLink>
@@ -231,7 +239,7 @@ export function LandingPage() {
             <span />
             <span />
             <span />
-            <strong>ResumoSelect</strong>
+            <strong className="landing-window-brand"><img src="/app-icon.png" alt="" width="18" height="18" />ResumoSelect</strong>
           </div>
           <img
             src="/landing/resumoselect-constitucional.png"
@@ -462,9 +470,9 @@ export function LandingPage() {
 
       <section id="preco" className="landing-section landing-pricing">
         <div className="landing-pricing-copy" data-reveal>
-          <span className="landing-eyebrow">Assinatura ResumoSelect Pro</span>
+          <span className="landing-eyebrow landing-eyebrow-brand"><img src="/app-icon.png" alt="" width="18" height="18" />Assinatura ResumoSelect Pro</span>
           <h2>Seu material de revisão custa menos do que você imagina.</h2>
-          <p>Use tudo por 7 dias. Depois, escolha 30 dias de acesso ou economize R$ 78,90 no plano de 12 meses.</p>
+          <p>Use tudo por 7 dias. Depois, escolha a flexibilidade da cobrança mensal ou economize R$ 78,90 no pagamento único de 12 meses.</p>
           <div className="landing-launch-note">
             <span className="landing-launch-number">7</span>
             <div><strong>dias completos sem pagar</strong><span>Sem cartão para começar. Você decide o plano somente depois do teste.</span></div>
@@ -486,7 +494,7 @@ export function LandingPage() {
             <div className="landing-price">
               <span>Plano mensal</span>
               <strong><small>R$</small> 19,90</strong>
-              <small>30 dias de acesso após o teste</small>
+              <small>R$ 19,90/mês · cobrança recorrente no cartão</small>
             </div>
             <div className="landing-price-benefits">
               <span><Check aria-hidden="true" weight="bold" />7 dias gratuitos para começar</span>
@@ -498,13 +506,14 @@ export function LandingPage() {
               className="landing-button landing-button-secondary landing-price-button"
               purchaseUrl={import.meta.env.VITE_LANDING_MONTHLY_PURCHASE_URL}
               isPlanLink
+              plan="monthly"
             >
               {monthlyPurchaseEnabled ? 'Assinar plano mensal' : 'Começar 7 dias grátis'}
               <ArrowRight aria-hidden="true" weight="bold" />
             </CommercialLink>
             <small className="landing-price-footnote">
               {monthlyPurchaseEnabled
-                ? 'Pagamento único, sem renovação automática.'
+                ? 'Renovação mensal no cartão até você cancelar.'
                 : 'Crie sua conta agora e escolha o plano depois.'}
             </small>
           </article>
@@ -529,6 +538,7 @@ export function LandingPage() {
               className="landing-button landing-button-primary landing-price-button"
               purchaseUrl={import.meta.env.VITE_LANDING_ANNUAL_PURCHASE_URL}
               isPlanLink
+              plan="annual"
             >
               {annualPurchaseEnabled ? 'Assinar plano anual' : 'Começar 7 dias grátis'}
               <ArrowRight aria-hidden="true" weight="bold" />
@@ -597,7 +607,7 @@ export function LandingPage() {
       <footer className="landing-footer">
         <a className="landing-brand" href="#inicio" aria-label="ResumoSelect, início">
           <img src="/app-icon.png" alt="" width="38" height="38" loading="lazy" />
-          <span><strong>ResumoSelect</strong><small>Desenvolvido por @projetoddp</small></span>
+          <span><strong>ResumoSelect</strong><small>Desenvolvido por @felipecabraw</small></span>
         </a>
         <div>
           <a href="#privacidade">Privacidade</a>

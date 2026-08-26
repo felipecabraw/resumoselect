@@ -180,6 +180,41 @@ describe('CommercialAccess email confirmation', () => {
     expect(container.textContent).toContain('não solicita nem armazena CPF')
   })
 
+  it('offers Google sign-in alongside the password form', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, errorCode: 'authentication_required' }}
+          busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onGoogleSignIn={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    expect(container.textContent).toContain('Continuar com Google')
+    expect(container.querySelector('button[data-auth-provider="google"]')).not.toBeNull()
+  })
+
   it('shows local mode without exposing unavailable account forms', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)
@@ -352,6 +387,51 @@ describe('CommercialAccess email confirmation', () => {
 
     expect(container.textContent).toContain('Assinatura válida até')
     expect(container.textContent).toContain('Gerenciar assinatura')
+  })
+
+  it('offers a direct link to manage payment on the web portal', () => {
+    const onOpenWebPortal = vi.fn()
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{
+            ...access,
+            state: 'active',
+            capabilities: capabilitiesFor('active'),
+            userId: 'user-1',
+            expiresAt: '2026-10-01T12:00:00.000Z',
+            errorCode: null,
+          }}
+          busy={false}
+          checkoutBusy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onOpenWebPortal={onOpenWebPortal}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+    const link = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('Gerenciar pagamentos no site'))
+    expect(link).not.toBeUndefined()
+    act(() => link?.click())
+    expect(onOpenWebPortal).toHaveBeenCalledOnce()
   })
 
   it('shows the confirmed plan and billing dates instead of stale pending copy', () => {

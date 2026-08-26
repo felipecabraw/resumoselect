@@ -10,12 +10,18 @@ type ServiceError = {
 export type PaymentClient = {
   functions: {
     invoke: (
-      name: 'create-checkout' | 'checkout-status',
+      name: 'create-checkout' | 'checkout-status' | 'prepare-web-checkout' | 'process-payment',
       options: {
         body: {
           requestId: string
           plan?: PaymentPlan
           cardTokenId?: string
+          token?: string
+          paymentMethodId?: string
+          issuerId?: string | null
+          installments?: number
+          identificationType?: 'CPF' | 'CNPJ'
+          identificationNumber?: string
         }
       },
     ) => Promise<{ data: unknown; error: ServiceError | null }>
@@ -67,6 +73,27 @@ export type MonthlyAuthorization = {
   orderId: string
   subscriptionId: string
   status: 'payment_pending'
+}
+
+export type AnnualCheckoutIntent = {
+  orderId: string
+  publicKey: string
+  environment: 'test' | 'production'
+  status: 'card_required'
+}
+
+export type AnnualPaymentInput = {
+  token: string
+  paymentMethodId: string
+  issuerId: string | null
+  installments: number
+  identificationType: 'CPF' | 'CNPJ'
+  identificationNumber: string
+}
+
+export type AnnualPaymentResult = {
+  orderId: string
+  status: CheckoutStatus
 }
 
 type CheckoutResponse = Record<string, unknown> & {
@@ -161,6 +188,8 @@ function serviceError(error: ServiceError, fallback: string): PaymentServiceErro
     invalid_user_token: 'Sua sessão expirou. Entre novamente para continuar.',
     invalid_card_token: 'Preencha novamente os dados seguros do cartão.',
     active_subscription_exists: 'Sua assinatura mensal já está ativa nesta conta.',
+    invalid_payment_payer: 'Confira os dados de identificação do pagador.',
+    subscription_resume_failed: 'Não foi possível reativar a renovação agora.',
   }
   return new PaymentServiceError(
     code,
@@ -274,6 +303,74 @@ export class PaymentService {
       subscriptionId: response.checkout_id,
       status: 'payment_pending',
     }
+  }
+
+  async prepareAnnual(requestId = uuid()): Promise<AnnualCheckoutIntent> {
+    const { data, error } = await this.client.functions.invoke(
+      'prepare-web-checkout',
+      { body: { requestId, plan: 'annual' } },
+    )
+    if (error) throw serviceError(error, 'checkout_creation_failed')
+    const response = object(data)
+    if (
+      typeof response.order_id !== 'string'
+      || response.checkout_type !== 'payment'
+      || typeof response.public_key !== 'string'
+      || !/^[A-Za-z0-9_-]{16,200}$/.test(response.public_key)
+      || (response.environment !== 'test' && response.environment !== 'production')
+      || response.status !== 'card_required'
+    ) {
+      throw new PaymentServiceError('invalid_server_response', 'Configuração de pagamento inválida.')
+    }
+    return {
+      orderId: response.order_id,
+      publicKey: response.public_key,
+      environment: response.environment,
+      status: 'card_required',
+    }
+  }
+
+  async payAnnual(
+    requestId: string,
+    input: AnnualPaymentInput,
+  ): Promise<AnnualPaymentResult> {
+    if (
+      !/^[A-Za-z0-9_-]{16,128}$/.test(input.token)
+      || !/^[A-Za-z0-9_-]{2,50}$/.test(input.paymentMethodId)
+      || (input.issuerId !== null && !/^[A-Za-z0-9_-]{1,50}$/.test(input.issuerId))
+      || !Number.isInteger(input.installments)
+      || input.installments < 1
+      || input.installments > 12
+      || (input.identificationType === 'CPF' && !/^\d{11}$/.test(input.identificationNumber))
+      || (input.identificationType === 'CNPJ' && !/^\d{14}$/.test(input.identificationNumber))
+    ) {
+      throw new PaymentServiceError('invalid_payment_payer', 'Confira os dados de identificação do pagador.')
+    }
+    const { data, error } = await this.client.functions.invoke(
+      'process-payment',
+      {
+        body: {
+          requestId,
+          plan: 'annual',
+          token: input.token,
+          paymentMethodId: input.paymentMethodId,
+          issuerId: input.issuerId,
+          installments: input.installments,
+          identificationType: input.identificationType,
+          identificationNumber: input.identificationNumber,
+        },
+      },
+    )
+    if (error) throw serviceError(error, 'checkout_creation_failed')
+    const response = object(data)
+    if (
+      typeof response.order_id !== 'string'
+      || typeof response.status !== 'string'
+      || !CHECKOUT_STATUSES.has(response.status as CheckoutStatus)
+    ) {
+      throw new PaymentServiceError('invalid_server_response', 'Resposta de pagamento inválida.')
+    }
+    return { orderId: response.order_id, status: response.status as CheckoutStatus }
   }
 
   async status(orderId: string): Promise<CheckoutSnapshot> {

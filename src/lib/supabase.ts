@@ -1,6 +1,7 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js'
 
 import { createSecureSupabaseStorage } from './secureSupabaseStorage'
+import { isTauri } from './desktop'
 
 export const SUPABASE_URL = 'https://oembaepwgmpvonoxstdl.supabase.co'
 export const SUPABASE_PUBLISHABLE_KEY =
@@ -9,10 +10,22 @@ export const SUPABASE_PUBLISHABLE_KEY =
 
 let singleton: SupabaseClient | null = null
 
+export function authStorageForRuntime(
+  desktop: boolean,
+  nativeStorage: SupportedStorage,
+  browserStorage: SupportedStorage,
+): SupportedStorage {
+  return desktop ? nativeStorage : browserStorage
+}
+
 export function getSupabaseClient(): SupabaseClient {
   singleton ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
-      storage: createSecureSupabaseStorage(),
+      storage: authStorageForRuntime(
+        isTauri(),
+        createSecureSupabaseStorage(),
+        window.localStorage,
+      ),
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,

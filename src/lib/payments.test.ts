@@ -111,6 +111,69 @@ describe('PaymentService', () => {
     })
   })
 
+  it('prepares the annual web checkout with a public key', async () => {
+    const mock = client({
+      data: {
+        order_id: '10000000-0000-4000-8000-000000000004',
+        checkout_type: 'payment',
+        public_key: 'TEST-public-key-1234567890',
+        environment: 'test',
+        status: 'card_required',
+      },
+      error: null,
+    })
+
+    await expect(new PaymentService(mock).prepareAnnual()).resolves.toEqual({
+      orderId: '10000000-0000-4000-8000-000000000004',
+      publicKey: 'TEST-public-key-1234567890',
+      environment: 'test',
+      status: 'card_required',
+    })
+    expect(mock.functions.invoke).toHaveBeenCalledWith('prepare-web-checkout', {
+      body: {
+        requestId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+        plan: 'annual',
+      },
+    })
+  })
+
+  it('submits the annual web payment using only sanitized Brick data', async () => {
+    const mock = client({
+      data: {
+        order_id: '10000000-0000-4000-8000-000000000004',
+        status: 'approved',
+      },
+      error: null,
+    })
+
+    await expect(new PaymentService(mock).payAnnual(
+      '10000000-0000-4000-8000-000000000004',
+      {
+        token: 'card-token-1234567890abcdef',
+        paymentMethodId: 'master',
+        issuerId: '123',
+        installments: 12,
+        identificationType: 'CPF',
+        identificationNumber: '12345678909',
+      },
+    )).resolves.toEqual({
+      orderId: '10000000-0000-4000-8000-000000000004',
+      status: 'approved',
+    })
+    expect(mock.functions.invoke).toHaveBeenCalledWith('process-payment', {
+      body: {
+        requestId: '10000000-0000-4000-8000-000000000004',
+        plan: 'annual',
+        token: 'card-token-1234567890abcdef',
+        paymentMethodId: 'master',
+        issuerId: '123',
+        installments: 12,
+        identificationType: 'CPF',
+        identificationNumber: '12345678909',
+      },
+    })
+  })
+
   it('keeps compatibility with the current preference response during rollout', async () => {
     const service = new PaymentService(client({
       data: {

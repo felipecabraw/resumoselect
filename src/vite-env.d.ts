@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_LANDING_PURCHASE_URL?: string
   readonly VITE_LANDING_MONTHLY_PURCHASE_URL?: string
   readonly VITE_LANDING_ANNUAL_PURCHASE_URL?: string
+  readonly VITE_WEB_APP_URL?: string
   readonly VITE_SUPABASE_DISABLED?: string
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
 }

@@ -11,6 +11,7 @@ import {
   COMMERCIAL_PLANS,
   type CheckoutOrder,
   createPreference,
+  createPayment,
   createSubscriptionPlan,
   createSubscription,
   cancelSubscription,
@@ -25,6 +26,7 @@ import {
   parseNotification,
   payerEmailForCheckout,
   providerPaymentEnvironmentMatches,
+  normalizedPaymentStatus,
   providerSearchDate,
   searchPaymentsByExternalReference,
   searchAuthorizedPayments,
@@ -780,6 +782,67 @@ Deno.test("reactivates a paused recurring subscription", async () => {
   );
   assertEquals(subscription.status, "authorized");
   assertEquals(subscription.nextPaymentDate, "2026-09-25T13:01:48.000Z");
+});
+
+Deno.test("creates a one-time annual payment from the web checkout", async () => {
+  const annualOrder = {
+    ...order,
+    product_code: "resumoselect_pro_365d",
+    amount_cents: 15990,
+    access_days: 365,
+    billing_mode: "one_time" as const,
+  };
+  const payment = await createPayment(
+    annualOrder,
+    {
+      token: "card-token-1234567890abcdef",
+      paymentMethodId: "master",
+      issuerId: "123",
+      installments: 12,
+      identificationType: "CPF",
+      identificationNumber: "12345678909",
+      payerEmail: "buyer@testuser.com",
+    },
+    config,
+    (request, init) => {
+      assertEquals(String(request), "https://api.mercadopago.com/v1/payments");
+      assertEquals(new Headers(init?.headers).get("authorization"), "Bearer TEST-token");
+      assertEquals(new Headers(init?.headers).get("x-scope"), "stage");
+      assertEquals(new Headers(init?.headers).get("x-idempotency-key"), annualOrder.order_id);
+      assertEquals(JSON.parse(String(init?.body)), {
+        token: "card-token-1234567890abcdef",
+        transaction_amount: 159.9,
+        installments: 12,
+        payment_method_id: "master",
+        issuer_id: "123",
+        payer: {
+          email: "buyer@testuser.com",
+          identification: { type: "CPF", number: "12345678909" },
+        },
+        external_reference: annualOrder.external_reference,
+        description: "ResumoSelect Pro - 12 meses",
+        notification_url: config.notificationUrl,
+      });
+      return Promise.resolve(Response.json({
+        id: 174431466411,
+        status: "approved",
+        status_detail: "accredited",
+        external_reference: annualOrder.external_reference,
+        transaction_amount: 159.9,
+        currency_id: "BRL",
+        live_mode: false,
+        date_approved: "2026-08-26T12:00:00Z",
+        date_last_updated: "2026-08-26T12:00:00Z",
+      }, { status: 201 }));
+    },
+  );
+  assertEquals(payment.id, 174431466411);
+  assertEquals(payment.status, "approved");
+});
+
+Deno.test("normalizes provider in-process payments to the commercial pending state", () => {
+  assertEquals(normalizedPaymentStatus("in_process"), "pending");
+  assertEquals(normalizedPaymentStatus("approved"), "approved");
 });
 
 Deno.test("treats repeated cancellation as an idempotent success", async () => {
