@@ -31,7 +31,7 @@ Deno.serve(async (request) => {
       .schema("commercial")
       .rpc("current_subscription", { p_user_id: user.id });
     if (error) throw error;
-    const { data: annualOrder, error: annualError } = await admin
+    const { data: annualOrder, error: annualError } = await requestClient
       .schema("commercial")
       .from("payment_orders")
       .select(
