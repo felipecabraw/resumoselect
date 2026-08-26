@@ -7,12 +7,12 @@ Deno.test("allows the current HTTPS web portal origin by default", () => {
   try {
     Deno.env.delete("COMMERCIAL_ALLOWED_ORIGINS");
     const headers = corsHeaders(new Request(
-      "https://resumoselect-xi6vzbtsb-felipecabraws-projects.vercel.app/#/conta",
-      { headers: { origin: "https://resumoselect-xi6vzbtsb-felipecabraws-projects.vercel.app" } },
+      "https://resumoselect.vercel.app/#/conta",
+      { headers: { origin: "https://resumoselect.vercel.app" } },
     ));
     assertEquals(
       new Headers(headers).get("access-control-allow-origin"),
-      "https://resumoselect-xi6vzbtsb-felipecabraws-projects.vercel.app",
+      "https://resumoselect.vercel.app",
     );
   } finally {
     if (previous === undefined) Deno.env.delete("COMMERCIAL_ALLOWED_ORIGINS");
