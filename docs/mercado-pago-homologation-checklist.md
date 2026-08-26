@@ -82,3 +82,29 @@ comercial exige uma decisão separada para `billing_enabled` e
 - Validação local: 135 testes Vitest, 49 testes Deno, lint e build aprovados.
 
 Esta evidência é de sandbox. Não comprova cobrança real em produção.
+
+## Evidência de 26/08/2026 — portal web e diagnóstico de credenciais
+
+- O portal público está disponível em `https://resumoselect.vercel.app` e usa o
+  mesmo projeto Supabase do aplicativo.
+- O Payment Brick carregou os campos seguros e o Mercado Pago criou o token do
+  cartão (`201`). A chamada seguinte ao `process-payment` foi rejeitada pelo
+  provedor com `401 Unauthorized use of live credentials` porque o Secret atual
+  é de produção, embora o ambiente esteja em `test`.
+- O backend agora converte esse caso em `503 mercado_pago_test_credentials_required`,
+  encerra o pedido como `failed` e o frontend exibe uma orientação clara, sem
+  looping ou concessão de acesso.
+- O status da conta passou a retornar também o pagamento anual confirmado, sem
+  expor identificadores do provedor. O portal exibe plano, valor, validade de
+  365 dias e ausência de renovação automática.
+- O login Google aceita o callback do domínio estável; a conclusão com uma conta
+  Google real ainda depende de uma sessão interativa.
+- Validação local: 150 testes Vitest, 56 testes Deno, `deno check`, lint e build
+  aprovados.
+
+### Pendência objetiva
+
+Substituir `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_PUBLIC_KEY` pelo par da
+mesma aplicação em **Testes > Credenciais de teste**, mantendo
+`MERCADO_PAGO_ENVIRONMENT=test`. Depois repetir uma compra anual aprovada e
+registrar a atualização do entitlement, do portal e do aplicativo Windows.
