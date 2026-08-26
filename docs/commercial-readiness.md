@@ -22,6 +22,8 @@ confiável e que o pagamento/retorno de acesso funciona antes de comprar tráfeg
 - O Supabase utilizado é exclusivamente o projeto externo
   `oembaepwgmpvonoxstdl`.
 - A cobrança permanece desligada até a homologação controlada do Mercado Pago.
+- O plano mensal é recorrente no cartão, por R$ 19,90/mês. O plano anual é um
+  pagamento único de R$ 159,90 por 12 meses, sem renovação automática.
 - O site deve dizer “teste grátis” enquanto não houver URL HTTPS de compra
   configurada; só deve dizer “assinar” quando o plano correspondente estiver
   realmente apontando para um checkout publicado.
@@ -38,8 +40,9 @@ confiável e que o pagamento/retorno de acesso funciona antes de comprar tráfeg
    confirmação, início automático do trial e primeiro uso sem cartão.
 2. Testar o ciclo completo: primeiro capture, edição, mesclagem, exportação,
    backup, fechamento e reabertura do aplicativo.
-3. Homologar o Mercado Pago em ambiente de teste: mensal, anual, aprovado,
-   pendente, recusado, webhook repetido, retorno, restauração de acesso,
+3. Homologar o Mercado Pago em ambiente de teste: assinatura mensal
+   recorrente no cartão, compra anual única, aprovado, pendente, recusado,
+   webhook repetido, retorno, restauração de acesso, cancelamento da mensal,
    estorno e chargeback.
 4. Confirmar que o webhook valida a origem, é idempotente e atualiza o acesso
    somente após aprovação verificada. O Mercado Pago recomenda Webhooks para

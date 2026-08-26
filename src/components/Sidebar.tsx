@@ -108,7 +108,15 @@ export function Sidebar({
   useEffect(() => {
     if (!renameDocument && !deleteDocument) return
     const previousFocus = document.activeElement as HTMLElement | null
-    requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus())
+    requestAnimationFrame(() => {
+      const input = dialogRef.current?.querySelector<HTMLInputElement>('input')
+      if (input) {
+        input.focus()
+        input.select()
+        return
+      }
+      dialogRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+    })
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isBusy) return
       setRenameId(null)
@@ -288,7 +296,7 @@ export function Sidebar({
               <button className="document-select" onClick={() => onSelect(document.id)}>
                 <FileText aria-hidden="true" size={17} weight="duotone" />
                 <span>
-                  <strong>{document.title}</strong>
+                  <strong title={document.title}>{document.title}</strong>
                   <small>{document.blocks.length} blocos</small>
                 </span>
               </button>
@@ -306,7 +314,7 @@ export function Sidebar({
       </nav>
       <footer className="creator-credit">
         <div className="creator-credit-line">
-          <span>Desenvolvido por <strong>@projetoddp</strong></span>
+          <span>Desenvolvido por <strong>@felipecabraw</strong></span>
           <button
             aria-label={updateLabel}
             className={`creator-update-control creator-update-control--${updateStatus}`}
@@ -320,7 +328,7 @@ export function Sidebar({
             {updateDetected && <span className="update-status-dot" aria-hidden="true" />}
           </button>
         </div>
-        <small>v{__APP_VERSION__} · ResumoSelect Pro</small>
+        <small className="creator-version"><img src="/app-icon.png" alt="" width="14" height="14" />v{__APP_VERSION__} · ResumoSelect Pro</small>
       </footer>
       </aside>
       {createPortal(renameDialog, document.body)}

@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(31);
+SELECT plan(33);
 
 SELECT has_schema('commercial', 'commercial schema exists');
 SELECT has_table('commercial', 'profiles', 'profiles table exists');
@@ -147,6 +147,55 @@ SELECT is(
    WHERE id = '20000000-0000-4000-8000-000000000001'),
   1,
   'repeating a license request stores only one issuance'
+);
+
+INSERT INTO auth.users (id, email, email_confirmed_at)
+VALUES (
+  '10000000-0000-0000-0000-000000000003',
+  'commercial-paid-license@example.invalid',
+  clock_timestamp()
+);
+INSERT INTO commercial.entitlements (
+  user_id, state, source, valid_from, valid_until
+)
+VALUES (
+  '10000000-0000-0000-0000-000000000003',
+  'active',
+  'mercado_pago_checkout_pro',
+  clock_timestamp(),
+  clock_timestamp() + interval '30 days'
+);
+INSERT INTO commercial.devices (
+  user_id, device_hash, display_name
+)
+VALUES (
+  '10000000-0000-0000-0000-000000000003',
+  repeat('c', 64),
+  'Paid license device'
+);
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '10000000-0000-0000-0000-000000000003',
+  true
+);
+SELECT is(
+  commercial.prepare_license(
+    '10000000-0000-0000-0000-000000000003',
+    repeat('c', 64),
+    '20000000-0000-4000-8000-000000000003'
+  )->>'state',
+  'active',
+  'paid account receives an active license'
+);
+SELECT ok(
+  (
+    commercial.prepare_license(
+      '10000000-0000-0000-0000-000000000003',
+      repeat('c', 64),
+      '20000000-0000-4000-8000-000000000004'
+    )->>'expires_at'
+  )::timestamptz > clock_timestamp() + interval '29 days',
+  'paid license preserves the configured 30-day period'
 );
 
 INSERT INTO auth.users (id, email, email_confirmed_at)

@@ -2,6 +2,32 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.5.0-beta.10] - 2026-08-26
+
+### Alterado
+
+- Hero da landing page substituído por um carrossel responsivo com telas reais do aplicativo, controles por teclado e pausa automática ao foco ou hover.
+- Hierarquia visual da vitrine de produto alinhada à paleta do ResumoSelect, sem o rótulo de janela que destoava da primeira dobra.
+
+## [0.5.0-beta.9] - 2026-08-23
+
+### Corrigido
+
+- Autoriza os hosts oficiais usados pelos campos seguros do Mercado Pago no ambiente de teste do WebView2.
+- Impede que uma consulta de pagamento antiga feche o formulário mensal recém-aberto.
+
+## [0.5.0-beta.8] - 2026-08-23
+
+### Alterado
+
+- A assinatura mensal agora usa autorização recorrente com cartão tokenizado pelo SDK oficial do Mercado Pago.
+- A tela comercial apresenta estados claros de preparação, autorização, processamento, aprovação e recusa.
+- O indicador de processamento aparece somente no plano selecionado; o Checkout Pro anual foi preservado.
+
+### Segurança
+
+- Acesso pago continua sendo concedido somente após pagamento aprovado, com idempotência e reconciliação no servidor.
+
 ## [0.5.0-beta.7] - 2026-08-15
 
 ### Adicionado

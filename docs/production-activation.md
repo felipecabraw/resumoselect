@@ -26,10 +26,11 @@ continuar.
 
 ## 2. Homologar o Mercado Pago
 
-Crie a aplicação Checkout Pro na conta vendedora e configure, somente nos
-Secrets do Supabase:
+Crie a aplicação de pagamentos/assinaturas na conta vendedora e configure,
+somente nos Secrets do Supabase:
 
 - `MERCADO_PAGO_ACCESS_TOKEN`;
+- `MERCADO_PAGO_PUBLIC_KEY`;
 - `MERCADO_PAGO_WEBHOOK_SECRET`;
 - `MERCADO_PAGO_ENVIRONMENT=test` durante a homologação;
 - `MERCADO_PAGO_RETURN_BASE_URL` com o domínio HTTPS publicado;
@@ -38,8 +39,14 @@ Secrets do Supabase:
 
 Não cole esses valores no chat, frontend, GitHub ou arquivos versionados.
 Homologue mensal, anual, pendência, recusa, webhook repetido, estorno e
-chargeback. Confirme que Pix e boleto não aparecem e que o anual oferece no
-máximo 12 parcelas.
+chargeback. O mensal deve criar uma assinatura recorrente de R$ 19,90 no
+cartão; o anual deve criar uma preferência de pagamento único de R$ 159,90 por
+12 meses, com no máximo 12 parcelas no cartão e sem renovação automática.
+Configure também os tópicos de webhook `payment`,
+`subscription_preapproval`, `subscription_preapproval_plan` e
+`subscription_authorized_payment` quando o fluxo
+de assinaturas estiver habilitado. Não confirme uma compra apenas pelo retorno
+do navegador: o acesso só deve ser liberado pelo webhook validado.
 
 ## 3. Abrir o modo pago
 

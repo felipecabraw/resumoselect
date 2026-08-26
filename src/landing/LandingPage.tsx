@@ -2,6 +2,8 @@ import {
   ArrowsMerge,
   ArrowRight,
   Brain,
+  CaretLeft,
+  CaretRight,
   ClockCounterClockwise,
   CaretDown,
   Check,
@@ -90,6 +92,38 @@ const faqs = [
   },
 ]
 
+type HeroSlide = {
+  src: string
+  alt: string
+  kicker: string
+  title: string
+  detail: string
+}
+
+const heroSlides: HeroSlide[] = [
+  {
+    src: '/landing/resumoselect-constitucional.png',
+    alt: 'Resumo real de Direito Constitucional criado no ResumoSelect, com editor, atalhos e blocos organizados',
+    kicker: 'Direito Constitucional',
+    title: '21 blocos · 15 páginas',
+    detail: 'Um resumo real criado no aplicativo',
+  },
+  {
+    src: '/landing/resumoselect-penal.png',
+    alt: 'Área de trabalho real do ResumoSelect com texto, imagem, atalhos e exportação',
+    kicker: 'Direito Penal',
+    title: 'Imagem, texto e atalhos',
+    detail: 'Captura e organização no mesmo fluxo',
+  },
+  {
+    src: '/landing/resumoselect-real-editor.png',
+    alt: 'Editor real do ResumoSelect com blocos editáveis e painel de documento',
+    kicker: 'Editor em foco',
+    title: 'Seu raciocínio no centro',
+    detail: 'Blocos editáveis para revisar melhor',
+  },
+]
+
 function safeHttpsUrl(value: string | undefined, fallback: string) {
   if (!value) return fallback
   try {
@@ -114,6 +148,100 @@ function landingPurchaseUrl(planPurchaseUrl?: string, includePlanFallback = true
   return safeHttpsUrl(
     planPurchaseUrl,
     fallback,
+  )
+}
+
+function LandingHeroCarousel() {
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
+  const activeSlide = heroSlides[activeIndex]
+
+  useEffect(() => {
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (isPaused || motionQuery.matches) return
+
+    const intervalId = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % heroSlides.length)
+    }, 5200)
+
+    return () => window.clearInterval(intervalId)
+  }, [isPaused])
+
+  const selectSlide = (index: number) => {
+    setActiveIndex((index + heroSlides.length) % heroSlides.length)
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      selectSlide(activeIndex + 1)
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      selectSlide(activeIndex - 1)
+    }
+  }
+
+  return (
+    <div
+      className="landing-hero-carousel"
+      role="region"
+      aria-roledescription="carrossel"
+      aria-label="Exemplos reais de resumos no ResumoSelect"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
+    >
+      <div className="landing-carousel-stage">
+        <div className="landing-carousel-grid" aria-hidden="true" />
+        {heroSlides.map((slide, index) => (
+          <article
+            className={`landing-carousel-slide${index === activeIndex ? ' is-active' : ''}`}
+            key={slide.src}
+            aria-hidden={index !== activeIndex}
+          >
+            <div className="landing-carousel-image-shell">
+              <img src={slide.src} alt={index === activeIndex ? slide.alt : ''} loading={index === 0 ? 'eager' : 'lazy'} />
+            </div>
+          </article>
+        ))}
+        <div className="landing-carousel-live" aria-live="polite">
+          <span>{activeSlide.kicker}</span>
+          <strong>{activeSlide.title}</strong>
+          <small>{activeSlide.detail}</small>
+        </div>
+        <span className="landing-carousel-status"><Scan aria-hidden="true" /> Captura local</span>
+      </div>
+
+      <div className="landing-carousel-toolbar">
+        <div className="landing-carousel-progress" aria-label={`Exemplo ${activeIndex + 1} de ${heroSlides.length}`}>
+          <span className="landing-carousel-progress-number">0{activeIndex + 1}</span>
+          <div className="landing-carousel-progress-track" aria-hidden="true">
+            {heroSlides.map((slide, index) => (
+              <button
+                className={`landing-carousel-dot${index === activeIndex ? ' is-active' : ''}`}
+                key={slide.src}
+                type="button"
+                aria-label={`Ver ${slide.kicker}`}
+                aria-pressed={index === activeIndex}
+                onClick={() => selectSlide(index)}
+              />
+            ))}
+          </div>
+          <span className="landing-carousel-progress-total">0{heroSlides.length}</span>
+        </div>
+        <div className="landing-carousel-controls">
+          <button type="button" aria-label="Exemplo anterior" onClick={() => selectSlide(activeIndex - 1)}>
+            <CaretLeft aria-hidden="true" weight="bold" />
+          </button>
+          <button type="button" aria-label="Exemplo seguinte" onClick={() => selectSlide(activeIndex + 1)}>
+            <CaretRight aria-hidden="true" weight="bold" />
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -234,21 +362,7 @@ export function LandingPage() {
         </div>
 
         <figure className="landing-product-shot" data-reveal>
-          <span className="landing-capture-chip"><Scan aria-hidden="true" /> Captura confirmada</span>
-          <div className="landing-window-chrome" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <strong className="landing-window-brand"><img src="/app-icon.png" alt="" width="18" height="18" />ResumoSelect</strong>
-          </div>
-          <img
-            src="/landing/resumoselect-constitucional.png"
-            alt="Resumo real de Direito Constitucional criado no ResumoSelect, com 21 blocos, atalhos de captura e editor organizado"
-            width="1798"
-            height="1017"
-            fetchPriority="high"
-          />
-          <figcaption><span>Produto real</span> Resumo de Direito Constitucional criado no aplicativo</figcaption>
+          <LandingHeroCarousel />
         </figure>
       </section>
 

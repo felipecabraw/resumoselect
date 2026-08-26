@@ -73,6 +73,20 @@ VALUES (
   '2026-01-01 00:00:03+00'
 );
 
+INSERT INTO commercial.founder_grants (user_id, position)
+VALUES ('41000000-0000-0000-0000-000000000001', 1);
+INSERT INTO commercial.entitlements (
+  user_id, state, source, valid_from, valid_until, grace_until
+)
+VALUES (
+  '41000000-0000-0000-0000-000000000001',
+  'founder',
+  'founder_launch',
+  clock_timestamp(),
+  null,
+  null
+);
+
 SELECT set_config(
   'request.jwt.claim.sub',
   '41000000-0000-0000-0000-000000000001',
@@ -97,14 +111,13 @@ SELECT set_config(
 );
 SELECT is(
   commercial.start_trial()->>'state',
-  'founder',
-  'second registration receives founder access'
+  'launch_free',
+  'new registration receives launch access but not founder access'
 );
-SELECT is(
+SELECT ok(
   (SELECT position FROM commercial.founder_grants
-   WHERE user_id = '41000000-0000-0000-0000-000000000002'),
-  2::smallint,
-  'second registration keeps founder position two'
+   WHERE user_id = '41000000-0000-0000-0000-000000000002') IS NULL,
+  'new registration does not receive a founder position'
 );
 
 SELECT set_config(
@@ -119,8 +132,8 @@ SELECT is(
 );
 SELECT is(
   (SELECT count(*)::integer FROM commercial.founder_grants),
-  2,
-  'founder grants never exceed the configured limit'
+  1,
+  'founder grants remain limited to explicit grants'
 );
 SELECT is(
   (SELECT count(*)::integer FROM commercial.trials),

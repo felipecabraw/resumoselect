@@ -15,6 +15,12 @@ const preferences: AppPreferences = {
     image: 'Alt + S',
     topic: 'Alt + Q',
     undo: 'Alt + Z',
+    alternatives: {
+      text: 'Mouse: Middle',
+      image: null,
+      topic: null,
+      undo: null,
+    },
   },
   shortcutsEnabled: true,
   topicStyle: 'numeric',

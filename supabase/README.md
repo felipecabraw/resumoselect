@@ -118,10 +118,11 @@ As credenciais SMTP são segredos de infraestrutura: configure-as apenas no
 painel do projeto `ResumeSelect`. Nunca as coloque em `.env` do frontend,
 no GitHub público ou no executável.
 
-A integração do Mercado Pago está implementada e permanece desativada até a
-implantação das credenciais e a conclusão dos testes de homologação. Ela não
-contém credenciais reais e não cria cobranças sem dois controles explícitos. Os
-contratos das Edge Functions, a validação do webhook e a lista de ativação estão em
+A integração do Mercado Pago está implementada, com mensal recorrente e anual
+de pagamento único, mas a abertura comercial continua condicionada à
+homologação autenticada. Os secrets não entram no repositório e a criação de
+checkout depende dos controles comerciais do projeto. Os contratos das Edge
+Functions, os tipos de webhook e a lista de ativação estão em
 `docs/commercial-payment-contracts.md`.
 
 ## Controle da fase de lançamento

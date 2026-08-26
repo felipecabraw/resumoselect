@@ -9,7 +9,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicIsize, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering},
         mpsc, Mutex, OnceLock,
     },
     thread,
@@ -37,13 +37,13 @@ use windows::Win32::Storage::FileSystem::{
 #[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_C,
-    VK_CONTROL, VK_MENU,
+    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, SetForegroundWindow,
-    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, WH_MOUSE_LL, WM_MBUTTONDOWN,
-    WM_MBUTTONUP,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
 };
 
 use arboard::Clipboard;
@@ -76,11 +76,26 @@ const RECOVERY_BACKUP_PREFIX: &str = "resumoselect-recovery-";
 const MAX_RECOVERY_DOCUMENTS: usize = 10_000;
 
 #[cfg(windows)]
-static MIDDLE_MOUSE_CAPTURE_ENABLED: AtomicBool = AtomicBool::new(false);
+static MOUSE_CAPTURE_ENABLED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
-static MIDDLE_MOUSE_TARGET_WINDOW: AtomicIsize = AtomicIsize::new(0);
+static MOUSE_TARGET_WINDOWS: [AtomicIsize; 3] = [
+    AtomicIsize::new(0),
+    AtomicIsize::new(0),
+    AtomicIsize::new(0),
+];
 #[cfg(windows)]
-static MIDDLE_MOUSE_CAPTURE_SENDER: OnceLock<mpsc::Sender<Option<isize>>> = OnceLock::new();
+static MOUSE_TARGET_MODIFIERS: [AtomicU32; 3] =
+    [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+#[cfg(windows)]
+static MOUSE_TARGET_ACTIVE: [AtomicBool; 3] = [
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+];
+#[cfg(windows)]
+static MOUSE_CAPTURE_BINDINGS: OnceLock<Mutex<Vec<MouseBinding>>> = OnceLock::new();
+#[cfg(windows)]
+static MOUSE_CAPTURE_SENDER: OnceLock<mpsc::Sender<MouseShortcutEvent>> = OnceLock::new();
 
 impl Default for AppState {
     fn default() -> Self {
@@ -101,6 +116,20 @@ struct ShortcutConfig {
     image: String,
     topic: String,
     undo: String,
+    #[serde(default)]
+    alternatives: ShortcutAlternatives,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ShortcutAlternatives {
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    image: Option<String>,
+    #[serde(default)]
+    topic: Option<String>,
+    #[serde(default)]
+    undo: Option<String>,
 }
 
 impl Default for ShortcutConfig {
@@ -110,8 +139,45 @@ impl Default for ShortcutConfig {
             image: "Alt + S".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            alternatives: ShortcutAlternatives {
+                text: Some("Mouse: Middle".to_string()),
+                ..ShortcutAlternatives::default()
+            },
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum MouseButton {
+    Middle,
+    Button4,
+    Button5,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct MouseBinding {
+    button: MouseButton,
+    modifiers: Modifiers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShortcutBinding {
+    Keyboard(Shortcut),
+    Mouse(MouseBinding),
+}
+
+#[derive(Debug, Clone)]
+struct ParsedShortcutConfig {
+    primary: [ShortcutBinding; 4],
+    alternatives: [Option<ShortcutBinding>; 4],
+}
+
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy)]
+struct MouseShortcutEvent {
+    button: MouseButton,
+    modifiers: Modifiers,
+    target_window: Option<isize>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -802,6 +868,44 @@ fn code_from_token(token: &str) -> Option<Code> {
         "F10" => Some(Code::F10),
         "F11" => Some(Code::F11),
         "F12" => Some(Code::F12),
+        "F13" => Some(Code::F13),
+        "F14" => Some(Code::F14),
+        "F15" => Some(Code::F15),
+        "F16" => Some(Code::F16),
+        "F17" => Some(Code::F17),
+        "F18" => Some(Code::F18),
+        "F19" => Some(Code::F19),
+        "F20" => Some(Code::F20),
+        "F21" => Some(Code::F21),
+        "F22" => Some(Code::F22),
+        "F23" => Some(Code::F23),
+        "F24" => Some(Code::F24),
+        "BACKQUOTE" | "`" => Some(Code::Backquote),
+        "BACKSLASH" | "\\" => Some(Code::Backslash),
+        "BRACKETLEFT" | "[" => Some(Code::BracketLeft),
+        "BRACKETRIGHT" | "]" => Some(Code::BracketRight),
+        "COMMA" | "," => Some(Code::Comma),
+        "EQUAL" | "=" => Some(Code::Equal),
+        "MINUS" | "-" => Some(Code::Minus),
+        "PERIOD" | "." => Some(Code::Period),
+        "QUOTE" | "'" => Some(Code::Quote),
+        "SEMICOLON" | ";" => Some(Code::Semicolon),
+        "SLASH" | "/" => Some(Code::Slash),
+        "BACKSPACE" => Some(Code::Backspace),
+        "ENTER" | "RETURN" => Some(Code::Enter),
+        "ESC" | "ESCAPE" => Some(Code::Escape),
+        "SPACE" | "ESPACO" => Some(Code::Space),
+        "TAB" => Some(Code::Tab),
+        "ARROWDOWN" | "DOWN" | "↓" => Some(Code::ArrowDown),
+        "ARROWLEFT" | "LEFT" | "←" => Some(Code::ArrowLeft),
+        "ARROWRIGHT" | "RIGHT" | "→" => Some(Code::ArrowRight),
+        "ARROWUP" | "UP" | "↑" => Some(Code::ArrowUp),
+        "DELETE" => Some(Code::Delete),
+        "INSERT" => Some(Code::Insert),
+        "HOME" => Some(Code::Home),
+        "END" => Some(Code::End),
+        "PAGEUP" => Some(Code::PageUp),
+        "PAGEDOWN" => Some(Code::PageDown),
         _ => None,
     }
 }
@@ -825,25 +929,101 @@ fn parse_shortcut(value: &str) -> Result<Shortcut, String> {
         .ok_or_else(|| format!("Atalho inválido: {value}"))
 }
 
-fn configured_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String> {
-    Ok([
-        parse_shortcut(&config.text)?,
-        parse_shortcut(&config.image)?,
-        parse_shortcut(&config.topic)?,
-        parse_shortcut(&config.undo)?,
-    ])
+fn parse_mouse_binding(value: &str) -> Result<Option<MouseBinding>, String> {
+    let upper = value.trim().to_ascii_uppercase();
+    let looks_like_mouse = upper.contains("MOUSE")
+        || upper.contains("RODINHA")
+        || upper.contains("BUTTON 4")
+        || upper.contains("BUTTON 5");
+    if !looks_like_mouse {
+        return Ok(None);
+    }
+
+    let mut modifiers = Modifiers::empty();
+    let mut button = None;
+    for raw in value.split('+') {
+        let token = raw.trim();
+        let normalized = token.to_ascii_uppercase();
+        match normalized.as_str() {
+            "ALT" | "OPTION" => modifiers |= Modifiers::ALT,
+            "CTRL" | "CONTROL" => modifiers |= Modifiers::CONTROL,
+            "SHIFT" => modifiers |= Modifiers::SHIFT,
+            "CMD" | "COMMAND" | "META" | "WIN" | "WINDOWS" => modifiers |= Modifiers::SUPER,
+            token if token.contains("MIDDLE") || token.contains("RODINHA") => {
+                button = Some(MouseButton::Middle)
+            }
+            token if token.contains("BUTTON 4") || token.contains("XBUTTON1") => {
+                button = Some(MouseButton::Button4)
+            }
+            token if token.contains("BUTTON 5") || token.contains("XBUTTON2") => {
+                button = Some(MouseButton::Button5)
+            }
+            _ if normalized.contains("MOUSE") => {}
+            _ => {
+                return Err(format!("Botão do mouse inválido: {value}"));
+            }
+        }
+    }
+
+    button
+        .map(|button| Ok(Some(MouseBinding { button, modifiers })))
+        .unwrap_or_else(|| Err(format!("Botão do mouse inválido: {value}")))
 }
 
-fn validated_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String> {
+fn parse_binding(value: &str) -> Result<ShortcutBinding, String> {
+    if value.trim().is_empty() {
+        return Err("Atalho vazio: escolha uma tecla ou botão do mouse".to_string());
+    }
+    if let Some(mouse) = parse_mouse_binding(value)? {
+        return Ok(ShortcutBinding::Mouse(mouse));
+    }
+    Ok(ShortcutBinding::Keyboard(parse_shortcut(value)?))
+}
+
+fn parse_optional_binding(value: Option<&String>) -> Result<Option<ShortcutBinding>, String> {
+    match value.map(String::as_str).map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(value) => parse_binding(value).map(Some),
+    }
+}
+
+fn configured_shortcuts(config: &ShortcutConfig) -> Result<ParsedShortcutConfig, String> {
+    Ok(ParsedShortcutConfig {
+        primary: [
+            parse_binding(&config.text)?,
+            parse_binding(&config.image)?,
+            parse_binding(&config.topic)?,
+            parse_binding(&config.undo)?,
+        ],
+        alternatives: [
+            parse_optional_binding(config.alternatives.text.as_ref())?,
+            parse_optional_binding(config.alternatives.image.as_ref())?,
+            parse_optional_binding(config.alternatives.topic.as_ref())?,
+            parse_optional_binding(config.alternatives.undo.as_ref())?,
+        ],
+    })
+}
+
+fn validated_shortcuts(config: &ShortcutConfig) -> Result<ParsedShortcutConfig, String> {
     let shortcuts = configured_shortcuts(config)?;
     let labels = ["texto", "imagem", "topico", "desfazer"];
+    let mut entries = Vec::with_capacity(8);
 
-    for left in 0..shortcuts.len() {
-        for right in (left + 1)..shortcuts.len() {
-            if shortcuts[left] == shortcuts[right] {
+    for (index, binding) in shortcuts.primary.iter().enumerate() {
+        entries.push((binding, labels[index].to_string()));
+    }
+    for (index, binding) in shortcuts.alternatives.iter().enumerate() {
+        if let Some(binding) = binding {
+            entries.push((binding, format!("{} (segundo atalho)", labels[index])));
+        }
+    }
+
+    for left in 0..entries.len() {
+        for right in (left + 1)..entries.len() {
+            if entries[left].0 == entries[right].0 {
                 return Err(format!(
-                    "Atalho duplicado entre {} e {}: escolha combinacoes diferentes",
-                    labels[left], labels[right]
+                    "Atalho duplicado entre {} e {}: escolha combinações diferentes",
+                    entries[left].1, entries[right].1
                 ));
             }
         }
@@ -852,11 +1032,36 @@ fn validated_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String>
     Ok(shortcuts)
 }
 
+fn keyboard_shortcuts(config: &ParsedShortcutConfig) -> Vec<Shortcut> {
+    config
+        .primary
+        .iter()
+        .chain(config.alternatives.iter().flatten())
+        .filter_map(|binding| match binding {
+            ShortcutBinding::Keyboard(shortcut) => Some(*shortcut),
+            ShortcutBinding::Mouse(_) => None,
+        })
+        .collect()
+}
+
+fn mouse_bindings(config: &ParsedShortcutConfig) -> Vec<MouseBinding> {
+    config
+        .primary
+        .iter()
+        .chain(config.alternatives.iter().flatten())
+        .filter_map(|binding| match binding {
+            ShortcutBinding::Keyboard(_) => None,
+            ShortcutBinding::Mouse(binding) => Some(*binding),
+        })
+        .collect()
+}
+
 fn register_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), String> {
     let shortcuts = validated_shortcuts(config)?;
+    let keyboard_shortcuts = keyboard_shortcuts(&shortcuts);
     let mut registered_now = Vec::new();
 
-    for shortcut in shortcuts {
+    for shortcut in keyboard_shortcuts {
         if !app.global_shortcut().is_registered(shortcut) {
             if let Err(error) = app.global_shortcut().register(shortcut) {
                 for registered in registered_now {
@@ -873,8 +1078,9 @@ fn register_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), St
 }
 
 fn unregister_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), String> {
-    let shortcuts = configured_shortcuts(config)?;
-    for shortcut in shortcuts {
+    let shortcuts = validated_shortcuts(config)?;
+    let keyboard_shortcuts = keyboard_shortcuts(&shortcuts);
+    for shortcut in keyboard_shortcuts {
         if app.global_shortcut().is_registered(shortcut) {
             app.global_shortcut()
                 .unregister(shortcut)
@@ -1155,6 +1361,18 @@ fn finish_text_capture(app: &AppHandle) {
 }
 
 fn spawn_selected_text_capture(app: AppHandle, target_window: Option<isize>) {
+    spawn_selected_capture(app, target_window, "text-captured");
+}
+
+fn spawn_selected_topic_capture(app: AppHandle, target_window: Option<isize>) {
+    spawn_selected_capture(app, target_window, "topic-captured");
+}
+
+fn spawn_selected_capture(
+    app: AppHandle,
+    target_window: Option<isize>,
+    success_event: &'static str,
+) {
     if !begin_text_capture(&app) {
         let _ = app.emit(
             "text-capture-failed",
@@ -1169,7 +1387,7 @@ fn spawn_selected_text_capture(app: AppHandle, target_window: Option<isize>) {
         match result {
             Ok(text) => match license_runtime::require_valid_license() {
                 Ok(()) => {
-                    let _ = app.emit("text-captured", text);
+                    let _ = app.emit(success_event, text);
                 }
                 Err(error) => emit_license_access_denied(&app, error),
             },
@@ -1181,24 +1399,98 @@ fn spawn_selected_text_capture(app: AppHandle, target_window: Option<isize>) {
 }
 
 #[cfg(windows)]
-unsafe extern "system" fn middle_mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code >= 0 && MIDDLE_MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
-        match wparam.0 as u32 {
-            WM_MBUTTONDOWN => {
-                let foreground = unsafe { GetForegroundWindow() };
-                MIDDLE_MOUSE_TARGET_WINDOW.store(foreground.0 as isize, Ordering::Relaxed);
-                return LRESULT(1);
+fn mouse_button_from_event(wparam: WPARAM, lparam: LPARAM) -> Option<MouseButton> {
+    match wparam.0 as u32 {
+        WM_MBUTTONDOWN | WM_MBUTTONUP => Some(MouseButton::Middle),
+        WM_XBUTTONDOWN | WM_XBUTTONUP => {
+            let hook_data = unsafe { *(lparam.0 as *const MSLLHOOKSTRUCT) };
+            match ((hook_data.mouseData >> 16) & 0xffff) as u16 {
+                XBUTTON1 => Some(MouseButton::Button4),
+                XBUTTON2 => Some(MouseButton::Button5),
+                _ => None,
             }
-            WM_MBUTTONUP => {
-                let target = MIDDLE_MOUSE_TARGET_WINDOW.swap(0, Ordering::Relaxed);
-                if target != 0 {
-                    if let Some(sender) = MIDDLE_MOUSE_CAPTURE_SENDER.get() {
-                        let _ = sender.send(Some(target));
+        }
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn mouse_button_index(button: MouseButton) -> usize {
+    match button {
+        MouseButton::Middle => 0,
+        MouseButton::Button4 => 1,
+        MouseButton::Button5 => 2,
+    }
+}
+
+#[cfg(windows)]
+fn current_mouse_modifiers() -> Modifiers {
+    let mut modifiers = Modifiers::empty();
+    let is_down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
+    if is_down(VK_CONTROL.0) {
+        modifiers |= Modifiers::CONTROL;
+    }
+    if is_down(VK_MENU.0) {
+        modifiers |= Modifiers::ALT;
+    }
+    if is_down(VK_SHIFT.0) {
+        modifiers |= Modifiers::SHIFT;
+    }
+    if is_down(VK_LWIN.0) || is_down(VK_RWIN.0) {
+        modifiers |= Modifiers::SUPER;
+    }
+    modifiers
+}
+
+#[cfg(windows)]
+fn is_mouse_binding_active(button: MouseButton, modifiers: Modifiers) -> bool {
+    MOUSE_CAPTURE_BINDINGS
+        .get()
+        .and_then(|bindings| bindings.lock().ok())
+        .is_some_and(|bindings| {
+            bindings
+                .iter()
+                .any(|binding| binding.button == button && binding.modifiers == modifiers)
+        })
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn mouse_shortcut_hook(
+    code: i32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if code >= 0 && MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+        if let Some(button) = mouse_button_from_event(wparam, lparam) {
+            let index = mouse_button_index(button);
+            match wparam.0 as u32 {
+                WM_MBUTTONDOWN | WM_XBUTTONDOWN => {
+                    let modifiers = current_mouse_modifiers();
+                    if is_mouse_binding_active(button, modifiers) {
+                        let foreground = unsafe { GetForegroundWindow() };
+                        MOUSE_TARGET_WINDOWS[index].store(foreground.0 as isize, Ordering::Relaxed);
+                        MOUSE_TARGET_MODIFIERS[index].store(modifiers.bits(), Ordering::Relaxed);
+                        MOUSE_TARGET_ACTIVE[index].store(true, Ordering::Relaxed);
+                        return LRESULT(1);
                     }
                 }
-                return LRESULT(1);
+                WM_MBUTTONUP | WM_XBUTTONUP => {
+                    let target = MOUSE_TARGET_WINDOWS[index].swap(0, Ordering::Relaxed);
+                    let modifier_bits = MOUSE_TARGET_MODIFIERS[index].swap(0, Ordering::Relaxed);
+                    let was_active = MOUSE_TARGET_ACTIVE[index].swap(false, Ordering::Relaxed);
+                    if was_active {
+                        if let Some(sender) = MOUSE_CAPTURE_SENDER.get() {
+                            let _ = sender.send(MouseShortcutEvent {
+                                button,
+                                modifiers: Modifiers::from_bits_retain(modifier_bits),
+                                target_window: (target != 0).then_some(target),
+                            });
+                        }
+                        return LRESULT(1);
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
 
@@ -1206,38 +1498,111 @@ unsafe extern "system" fn middle_mouse_hook(code: i32, wparam: WPARAM, lparam: L
 }
 
 #[cfg(windows)]
-fn start_middle_mouse_capture(app: AppHandle) {
-    let (sender, receiver) = mpsc::channel::<Option<isize>>();
-    if MIDDLE_MOUSE_CAPTURE_SENDER.set(sender).is_err() {
+fn set_mouse_bindings(bindings: &[MouseBinding]) {
+    let storage = MOUSE_CAPTURE_BINDINGS.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut current) = storage.lock() {
+        current.clear();
+        current.extend_from_slice(bindings);
+    }
+    for index in 0..MOUSE_TARGET_WINDOWS.len() {
+        MOUSE_TARGET_WINDOWS[index].store(0, Ordering::Relaxed);
+        MOUSE_TARGET_MODIFIERS[index].store(0, Ordering::Relaxed);
+        MOUSE_TARGET_ACTIVE[index].store(false, Ordering::Relaxed);
+    }
+}
+
+#[cfg(not(windows))]
+fn set_mouse_bindings(_bindings: &[MouseBinding]) {}
+
+#[cfg(windows)]
+fn start_mouse_shortcut_capture(app: AppHandle) {
+    MOUSE_CAPTURE_BINDINGS.get_or_init(|| Mutex::new(Vec::new()));
+    let (sender, receiver) = mpsc::channel::<MouseShortcutEvent>();
+    if MOUSE_CAPTURE_SENDER.set(sender).is_err() {
         return;
     }
 
     let capture_app = app.clone();
     thread::spawn(move || {
-        while let Ok(target_window) = receiver.recv() {
-            if !MIDDLE_MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+        while let Ok(event) = receiver.recv() {
+            if !MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
                 continue;
             }
+            let action = capture_app
+                .try_state::<AppState>()
+                .and_then(|state| {
+                    state
+                        .shortcut_settings
+                        .lock()
+                        .ok()
+                        .map(|config| config.clone())
+                })
+                .and_then(|config| configured_shortcuts(&config).ok())
+                .and_then(|config| {
+                    config
+                        .primary
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, binding)| {
+                            let binding = match binding {
+                                ShortcutBinding::Mouse(binding) => binding,
+                                ShortcutBinding::Keyboard(_) => return None,
+                            };
+                            (binding.button == event.button && binding.modifiers == event.modifiers)
+                                .then_some(index)
+                        })
+                        .or_else(|| {
+                            config
+                                .alternatives
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, binding)| {
+                                    binding.as_ref().map(|binding| (index, binding))
+                                })
+                                .find_map(|(index, binding)| {
+                                    let binding = match binding {
+                                        ShortcutBinding::Mouse(binding) => binding,
+                                        ShortcutBinding::Keyboard(_) => return None,
+                                    };
+                                    (binding.button == event.button
+                                        && binding.modifiers == event.modifiers)
+                                        .then_some(index)
+                                })
+                        })
+                });
+            let Some(action) = action else {
+                continue;
+            };
             if let Err(error) = license_runtime::require_valid_license() {
                 emit_license_access_denied(&capture_app, error);
                 continue;
             }
-            spawn_selected_text_capture(capture_app.clone(), target_window);
+            match action {
+                0 => spawn_selected_text_capture(capture_app.clone(), event.target_window),
+                1 => {
+                    let _ = open_capture_overlay_internal(capture_app.clone());
+                }
+                2 => spawn_selected_topic_capture(capture_app.clone(), event.target_window),
+                3 => {
+                    let _ = capture_app.emit("undo-request", ());
+                }
+                _ => {}
+            }
         }
     });
 
     thread::spawn(move || {
-        let hook = match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(middle_mouse_hook), None, 0) }
-        {
-            Ok(hook) => hook,
-            Err(error) => {
-                let _ = app.emit(
-                    "middle-mouse-capture-failed",
-                    format!("Não foi possível ativar a captura pela rodinha: {error}"),
-                );
-                return;
-            }
-        };
+        let hook =
+            match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_shortcut_hook), None, 0) } {
+                Ok(hook) => hook,
+                Err(error) => {
+                    let _ = app.emit(
+                        "mouse-shortcut-capture-failed",
+                        format!("Não foi possível ativar os atalhos do mouse: {error}"),
+                    );
+                    return;
+                }
+            };
 
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
@@ -1251,10 +1616,36 @@ fn start_middle_mouse_capture(app: AppHandle) {
 }
 
 #[cfg(not(windows))]
-fn start_middle_mouse_capture(_app: AppHandle) {}
+fn start_mouse_shortcut_capture(_app: AppHandle) {}
 
 fn emit_license_access_denied(app: &AppHandle, error: String) {
     let _ = app.emit("license-access-denied", error);
+}
+
+fn handle_text_shortcut_event(app: &AppHandle, action: usize, state: ShortcutState) {
+    match state {
+        ShortcutState::Pressed => {
+            if let Some(state) = app.try_state::<AppState>() {
+                if let Ok(mut target) = state.text_capture_window.lock() {
+                    *target = foreground_window_handle();
+                }
+            }
+        }
+        ShortcutState::Released => {
+            let target_window = app.try_state::<AppState>().and_then(|state| {
+                state
+                    .text_capture_window
+                    .lock()
+                    .ok()
+                    .and_then(|mut target| target.take())
+            });
+            if action == 0 {
+                spawn_selected_text_capture(app.clone(), target_window);
+            } else if action == 2 {
+                spawn_selected_topic_capture(app.clone(), target_window);
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -1280,7 +1671,7 @@ fn set_shortcuts_enabled(
         .map_err(|_| "Estado dos atalhos indisponivel".to_string())?;
     let next_config = shortcuts.unwrap_or(previous.clone());
 
-    validated_shortcuts(&next_config)?;
+    let parsed_next = validated_shortcuts(&next_config)?;
 
     if was_enabled {
         unregister_shortcuts(&app, &previous)?;
@@ -1295,6 +1686,13 @@ fn set_shortcuts_enabled(
         }
     }
 
+    let next_mouse_bindings = if enabled {
+        mouse_bindings(&parsed_next)
+    } else {
+        Vec::new()
+    };
+    set_mouse_bindings(&next_mouse_bindings);
+
     *state
         .shortcut_settings
         .lock()
@@ -1304,7 +1702,7 @@ fn set_shortcuts_enabled(
         .lock()
         .map_err(|_| "Estado dos atalhos indisponivel".to_string())? = enabled;
     #[cfg(windows)]
-    MIDDLE_MOUSE_CAPTURE_ENABLED.store(enabled, Ordering::Relaxed);
+    MOUSE_CAPTURE_ENABLED.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 #[tauri::command]
@@ -2188,7 +2586,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .setup(|app| {
-            start_middle_mouse_capture(app.handle().clone());
+            start_mouse_shortcut_capture(app.handle().clone());
             Ok(())
         })
         .plugin(
@@ -2211,114 +2609,47 @@ pub fn run() {
                         .unwrap_or_else(|| {
                             configured_shortcuts(&ShortcutConfig::default()).unwrap()
                         });
-
-                    if shortcut == &shortcuts[0] {
-                        match event.state {
-                            ShortcutState::Pressed => {
-                                if let Some(state) = app.try_state::<AppState>() {
-                                    if let Ok(mut target) = state.text_capture_window.lock() {
-                                        *target = foreground_window_handle();
-                                    }
-                                }
+                    let action = shortcuts
+                        .primary
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, binding)| match binding {
+                            ShortcutBinding::Keyboard(configured) if *configured == *shortcut => {
+                                Some(index)
                             }
-                            ShortcutState::Released => {
-                                let target_window = app.try_state::<AppState>().and_then(|state| {
-                                    state
-                                        .text_capture_window
-                                        .lock()
-                                        .ok()
-                                        .and_then(|mut target| target.take())
-                                });
-
-                                let app = app.clone();
-                                if !begin_text_capture(&app) {
-                                    let _ = app.emit(
-                                        "text-capture-failed",
-                                        "Captura de texto ja esta em andamento".to_string(),
-                                    );
-                                    return;
-                                }
-                                thread::spawn(move || {
-                                    let result = capture_selected_text_value(target_window);
-                                    finish_text_capture(&app);
-                                    match result {
-                                        Ok(text) => {
-                                            match license_runtime::require_valid_license() {
-                                                Ok(()) => {
-                                                    let _ = app.emit("text-captured", text);
-                                                }
-                                                Err(error) => {
-                                                    emit_license_access_denied(&app, error);
-                                                }
-                                            }
-                                        }
-                                        Err(error) => {
-                                            let _ = app.emit("text-capture-failed", error);
-                                        }
+                            _ => None,
+                        })
+                        .or_else(|| {
+                            shortcuts
+                                .alternatives
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, binding)| {
+                                    binding.as_ref().map(|binding| (index, binding))
+                                })
+                                .find_map(|(index, binding)| match binding {
+                                    ShortcutBinding::Keyboard(configured)
+                                        if *configured == *shortcut =>
+                                    {
+                                        Some(index)
                                     }
-                                });
-                            }
-                        }
+                                    _ => None,
+                                })
+                        });
+                    let Some(action) = action else {
+                        return;
+                    };
+
+                    if action == 0 || action == 2 {
+                        handle_text_shortcut_event(app, action, event.state);
                         return;
                     }
-
-                    if shortcut == &shortcuts[2] {
-                        match event.state {
-                            ShortcutState::Pressed => {
-                                if let Some(state) = app.try_state::<AppState>() {
-                                    if let Ok(mut target) = state.text_capture_window.lock() {
-                                        *target = foreground_window_handle();
-                                    }
-                                }
-                            }
-                            ShortcutState::Released => {
-                                let target_window = app.try_state::<AppState>().and_then(|state| {
-                                    state
-                                        .text_capture_window
-                                        .lock()
-                                        .ok()
-                                        .and_then(|mut target| target.take())
-                                });
-
-                                let app = app.clone();
-                                if !begin_text_capture(&app) {
-                                    let _ = app.emit(
-                                        "text-capture-failed",
-                                        "Captura de texto ja esta em andamento".to_string(),
-                                    );
-                                    return;
-                                }
-                                thread::spawn(move || {
-                                    let result = capture_selected_text_value(target_window);
-                                    finish_text_capture(&app);
-                                    match result {
-                                        Ok(text) => {
-                                            match license_runtime::require_valid_license() {
-                                                Ok(()) => {
-                                                    let _ = app.emit("topic-captured", text);
-                                                }
-                                                Err(error) => {
-                                                    emit_license_access_denied(&app, error);
-                                                }
-                                            }
-                                        }
-                                        Err(error) => {
-                                            let _ = app.emit("text-capture-failed", error);
-                                        }
-                                    }
-                                });
-                            }
-                        }
-                        return;
-                    }
-
                     if event.state != ShortcutState::Pressed {
                         return;
                     }
-
-                    if shortcut == &shortcuts[1] {
+                    if action == 1 {
                         let _ = open_capture_overlay_internal(app.clone());
-                    } else if shortcut == &shortcuts[3] {
+                    } else if action == 3 {
                         let _ = app.emit("undo-request", ());
                     }
                 })
@@ -2476,6 +2807,7 @@ mod tests {
             image: "Alt + S".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            ..ShortcutConfig::default()
         };
 
         assert!(validated_shortcuts(&config).is_ok());
@@ -2488,10 +2820,57 @@ mod tests {
             image: "Alt + A".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            ..ShortcutConfig::default()
         };
 
         let error = validated_shortcuts(&config).unwrap_err();
         assert!(error.contains("Atalho duplicado"));
+    }
+
+    #[test]
+    fn keeps_the_middle_mouse_as_the_default_text_alternative() {
+        let parsed = validated_shortcuts(&ShortcutConfig::default()).unwrap();
+        assert_eq!(
+            parsed.alternatives[0],
+            Some(ShortcutBinding::Mouse(MouseBinding {
+                button: MouseButton::Middle,
+                modifiers: Modifiers::empty(),
+            }))
+        );
+    }
+
+    #[test]
+    fn accepts_mouse_buttons_as_secondary_bindings() {
+        let config = ShortcutConfig {
+            alternatives: ShortcutAlternatives {
+                image: Some("Ctrl + Mouse: Button 4".to_string()),
+                ..ShortcutAlternatives::default()
+            },
+            ..ShortcutConfig::default()
+        };
+
+        let parsed = validated_shortcuts(&config).unwrap();
+        assert_eq!(
+            parsed.alternatives[1],
+            Some(ShortcutBinding::Mouse(MouseBinding {
+                button: MouseButton::Button4,
+                modifiers: Modifiers::CONTROL,
+            }))
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_keyboard_primary_and_secondary_bindings() {
+        let config = ShortcutConfig {
+            alternatives: ShortcutAlternatives {
+                image: Some("Alt + A".to_string()),
+                ..ShortcutAlternatives::default()
+            },
+            ..ShortcutConfig::default()
+        };
+
+        let error = validated_shortcuts(&config).unwrap_err();
+        assert!(error.contains("segundo atalho"));
     }
 
     #[test]

@@ -15,7 +15,15 @@ Uiag/controle de contratos não faz parte desta arquitetura.
   Checkout Pro a exibição de até 12 parcelas no cartão.
 - Pix (`bank_transfer`) e boleto (`ticket`) são excluídos da preferência; o
   checkout oferece cartão e opções não excluíveis da conta Mercado Pago.
-- As compras são períodos pré-pagos sem renovação automática nesta versão beta.
+- O plano mensal é uma assinatura recorrente no cartão; cada pagamento
+  aprovado libera um período mensal idempotente. O plano anual é um pagamento
+  único por 365 dias, sem renovação automática.
+- Durante a homologação, `MERCADO_PAGO_TEST_PAYER_EMAIL` substitui o e-mail da
+  conta do aplicativo no campo `payer_email`; em produção, o e-mail confirmado
+  do cliente é usado normalmente.
+- A assinatura mensal envia `MERCADO_PAGO_NOTIFICATION_URL` no próprio POST de
+  criação. Para assinaturas, a URL informada durante a criação tem prioridade
+  sobre uma configuração global do painel do Mercado Pago.
 - Checkout Pro hospeda toda a coleta do meio de pagamento. O ResumoSelect nunca
   recebe número de cartão, CVV ou token de cartão.
 
@@ -103,7 +111,7 @@ Resposta:
 Estados possíveis: `created`, `preference_created`, `pending`, `approved`,
 `rejected`, `cancelled`, `refunded`, `charged_back`, `expired` e `failed`.
 
-### `POST /functions/v1/mercado-pago-webhook?data.id={paymentId}`
+### `POST /functions/v1/mercado-pago-webhook?data.id={resourceId}`
 
 Endpoint público com `verify_jwt=false`, pois a autenticação é a assinatura do
 Mercado Pago. O processamento:
@@ -111,10 +119,14 @@ Mercado Pago. O processamento:
 1. exige `x-signature`, `x-request-id` e `data.id`;
 2. valida HMAC-SHA256 conforme o manifesto oficial;
 3. confere que o ID do corpo coincide com o ID da URL;
-4. busca `GET /v1/payments/{id}` com token somente do servidor;
+4. para `payment`, busca `GET /v1/payments/{id}` com token somente do servidor;
+   para `subscription_authorized_payment`, resolve a fatura em
+   `GET /authorized_payments/{id}` e então busca o pagamento canônico;
 5. compara referência externa, ambiente, valor e moeda;
-6. registra o evento de modo idempotente;
-7. aplica licença somente para pagamento canônico `approved`, na mesma
+6. reconhece `subscription_preapproval` e
+   `subscription_preapproval_plan` sem conceder acesso;
+7. registra o evento de pagamento de modo idempotente;
+8. aplica licença somente para pagamento canônico `approved`, na mesma
    transação do registro do evento.
 
 Retornos de navegador e parâmetros do site nunca concedem licença. As páginas
@@ -145,8 +157,10 @@ Antes de ativar:
 1. concluir o cadastro de vendedor e criar a aplicação no Mercado Pago;
 2. validar identidade, conta bancária e dados fiscais aplicáveis;
 3. registrar um domínio HTTPS e publicar as três páginas de retorno;
-4. configurar URL/evento de pagamentos no painel do Mercado Pago;
-5. salvar `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_WEBHOOK_SECRET` somente
+4. configurar a URL de webhook na criação dos pagamentos/assinaturas e ativar
+   os tópicos `payment`, `subscription_preapproval` e
+   `subscription_authorized_payment` conforme o fluxo usado;
+5. salvar `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_PUBLIC_KEY` e `MERCADO_PAGO_WEBHOOK_SECRET` somente
    nos Secrets do projeto ResumeSelect;
 6. executar os testes de preferência e a simulação oficial de webhook;
 7. executar pgTAP em CI ou outro runner externo autorizado, nunca nesta máquina,
@@ -163,4 +177,5 @@ Documentação oficial usada:
 - [Criar preferência do Checkout Pro](https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-pro/preferences/create-preference/post)
 - [Configurar notificações de pagamento](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro/payment-notifications)
 - [Validar assinatura de Webhooks](https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks)
+- [Webhooks de assinaturas e tipos de evento](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/additional-content/your-integrations/notifications/webhooks)
 - [Consultar pagamento por ID](https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-pro/get-payment/get)

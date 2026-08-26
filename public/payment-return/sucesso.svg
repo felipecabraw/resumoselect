@@ -3,8 +3,7 @@
   <desc id="desc">Tudo certo por aqui. O Mercado Pago recebeu seu pagamento.</desc>
   <rect width="1200" height="800" fill="#edf4f4"/>
   <rect x="160" y="110" width="880" height="580" rx="32" fill="#ffffff" stroke="#cbdada" stroke-width="2"/>
-  <rect x="230" y="180" width="64" height="64" rx="18" fill="#0f766e"/>
-  <text x="262" y="221" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="middle">RS</text>
+  <image href="../app-icon.png" x="230" y="180" width="64" height="64" preserveAspectRatio="xMidYMid slice"/>
   <text x="230" y="340" fill="#0f766e" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">PAGAMENTO RECEBIDO</text>
   <text x="230" y="405" fill="#132122" font-family="Arial, sans-serif" font-size="58" font-weight="700">Tudo certo por aqui.</text>
   <text x="230" y="480" fill="#5c6f70" font-family="Arial, sans-serif" font-size="22">O Mercado Pago recebeu seu pagamento.</text>

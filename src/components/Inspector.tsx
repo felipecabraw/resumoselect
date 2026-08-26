@@ -46,10 +46,10 @@ export function Inspector({
         </div>
         <p className="shortcut-hint">Use as combinações em qualquer janela.</p>
         <ShortcutRow icon={<FileText aria-hidden="true" size={16} weight="duotone" />} label="Texto selecionado" tone="text" value={shortcuts.text} />
-        <ShortcutRow icon={<MouseMiddleClick aria-hidden="true" size={16} weight="duotone" />} label="Alternativa para texto" tone="mouse" value="Clique da rodinha" />
-        <ShortcutRow icon={<Image aria-hidden="true" size={16} weight="duotone" />} label="Área da tela" tone="image" value={shortcuts.image} />
-        <ShortcutRow icon={<ListNumbers aria-hidden="true" size={16} weight="duotone" />} label="Novo tópico" tone="topic" value={shortcuts.topic} />
-        <ShortcutRow icon={<Command aria-hidden="true" size={16} weight="duotone" />} label="Desfazer último" tone="undo" value={shortcuts.undo} />
+        <ShortcutRow icon={<MouseMiddleClick aria-hidden="true" size={16} weight="duotone" />} label="Alternativa para texto" tone="mouse" value={formatShortcut(shortcuts.alternatives.text) ?? 'Desativado'} />
+        <ShortcutRow icon={<Image aria-hidden="true" size={16} weight="duotone" />} label="Área da tela" tone="image" value={shortcuts.image} alternative={shortcuts.alternatives.image} />
+        <ShortcutRow icon={<ListNumbers aria-hidden="true" size={16} weight="duotone" />} label="Novo tópico" tone="topic" value={shortcuts.topic} alternative={shortcuts.alternatives.topic} />
+        <ShortcutRow icon={<Command aria-hidden="true" size={16} weight="duotone" />} label="Desfazer último" tone="undo" value={shortcuts.undo} alternative={shortcuts.alternatives.undo} />
       </section>
 
       <section className="document-panel">
@@ -90,11 +90,13 @@ function ShortcutRow({
   label,
   tone,
   value,
+  alternative,
 }: {
   icon: React.ReactNode
   label: string
   tone: 'text' | 'mouse' | 'image' | 'topic' | 'undo'
   value: string
+  alternative?: string | null
 }) {
   return (
     <div className={`shortcut-row shortcut-row--${tone}`}>
@@ -102,9 +104,20 @@ function ShortcutRow({
         {icon}
         {label}
       </span>
-      <kbd>{value}</kbd>
+      <span className="shortcut-values">
+        <kbd>{formatShortcut(value) ?? value}</kbd>
+        {alternative && <kbd className="shortcut-value-alternative">+ {formatShortcut(alternative) ?? alternative}</kbd>}
+      </span>
     </div>
   )
+}
+
+function formatShortcut(value: string | null | undefined) {
+  if (!value) return null
+  return value
+    .replace('Mouse: Middle', 'Clique da rodinha')
+    .replace('Mouse: Button 4', 'Mouse 4')
+    .replace('Mouse: Button 5', 'Mouse 5')
 }
 
 function topicStyleLabel(value: AppPreferences['topicStyle']) {

@@ -48,11 +48,16 @@ export type SummaryDocument = {
   blocks: CaptureBlock[]
 }
 
+export type ShortcutAction = 'text' | 'image' | 'topic' | 'undo'
+
+export type ShortcutAlternatives = Record<ShortcutAction, string | null>
+
 export type ShortcutSettings = {
   text: string
   image: string
   topic: string
   undo: string
+  alternatives: ShortcutAlternatives
 }
 
 export type TopicStyle = 'numeric' | 'bullet' | 'nominal'
