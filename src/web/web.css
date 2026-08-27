@@ -516,6 +516,78 @@
   padding-top: 8px;
 }
 
+.web-account-lifetime {
+  display: grid;
+  gap: 22px;
+  padding: 22px;
+  border: 1px solid #9cd5ca;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #effaf7 0%, #e4f4f0 100%);
+}
+
+.web-account-lifetime-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 13px;
+}
+
+.web-account-lifetime-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px;
+  color: #0c665d;
+  background: #d2eee7;
+}
+
+.web-account-lifetime-heading > div:last-child {
+  display: grid;
+  gap: 4px;
+}
+
+.web-account-lifetime-heading span {
+  color: #117f73;
+  font-size: 0.73rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.web-account-lifetime-heading h3 {
+  margin: 0;
+  font-size: 1.4rem;
+  letter-spacing: -0.04em;
+}
+
+.web-account-lifetime-heading p {
+  max-width: 58ch;
+  margin: 2px 0 0;
+  color: #557069;
+  line-height: 1.5;
+}
+
+.web-account-lifetime-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #c2e4dc;
+  border-bottom: 1px solid #c2e4dc;
+}
+
+.web-account-lifetime-details > div {
+  display: grid;
+  gap: 4px;
+  min-height: 68px;
+  padding: 13px 14px;
+  align-content: center;
+  border-right: 1px solid #c2e4dc;
+}
+
+.web-account-lifetime-details > div:last-child { border-right: 0; }
+.web-account-lifetime-details span { color: #6d7d79; font-size: 0.72rem; font-weight: 750; }
+.web-account-lifetime-details strong { color: #183a34; font-size: 0.9rem; }
+
 .web-annual-payment-card {
   display: grid;
   gap: 20px;
@@ -626,6 +698,9 @@
   .web-checkout-copy h1 { max-width: 12ch; }
   .web-checkout-copy { padding-top: 0; }
   .web-checkout-panel { padding: 18px; }
+  .web-account-lifetime-details { grid-template-columns: 1fr; }
+  .web-account-lifetime-details > div { border-right: 0; border-bottom: 1px solid #c2e4dc; }
+  .web-account-lifetime-details > div:last-child { border-bottom: 0; }
   .web-annual-payment-details { grid-template-columns: 1fr; }
   .web-annual-payment-details > div { border-right: 0; border-bottom: 1px solid #cce6df; }
   .web-annual-payment-details > div:last-child { border-bottom: 0; }

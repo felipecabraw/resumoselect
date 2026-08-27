@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   completeGoogleAuth,
+  createGoogleAuthCallbackRunner,
+  hasGoogleAuthCallbackCode,
   googleAuthRedirectUrl,
   startGoogleAuth,
   type GoogleAuthClient,
@@ -19,7 +21,7 @@ function client(result: { data: unknown; error: { message: string; code?: string
 describe('Google authentication', () => {
   it('builds a callback URL for the active surface', () => {
     expect(googleAuthRedirectUrl('https://app.resumoselect.com')).toBe(
-      'https://app.resumoselect.com/#/auth/callback',
+      'https://app.resumoselect.com/auth/callback',
     )
   })
 
@@ -32,7 +34,7 @@ describe('Google authentication', () => {
     expect(mock.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: {
-        redirectTo: 'https://app.resumoselect.com/#/auth/callback',
+        redirectTo: 'https://app.resumoselect.com/auth/callback',
         queryParams: { access_type: 'offline', prompt: 'select_account' },
       },
     })
@@ -49,5 +51,22 @@ describe('Google authentication', () => {
     const clean = client({ data: { url: 'unused' }, error: null })
     await expect(completeGoogleAuth(clean, 'https://app.resumoselect.com/#inicio')).resolves.toBeNull()
     expect(clean.auth.exchangeCodeForSession).not.toHaveBeenCalled()
+  })
+
+  it('exchanges a callback code only once when effects are replayed', async () => {
+    const mock = client({ data: { url: 'unused' }, error: null })
+    const runCallback = createGoogleAuthCallbackRunner(mock)
+    const replayedRunCallback = createGoogleAuthCallbackRunner(mock)
+    const callbackUrl = 'https://app.resumoselect.com/auth/callback?code=abc'
+
+    await Promise.all([runCallback(callbackUrl), replayedRunCallback(callbackUrl)])
+
+    expect(mock.auth.exchangeCodeForSession).toHaveBeenCalledOnce()
+  })
+
+  it('detects callback codes in path and hash-based redirects', () => {
+    expect(hasGoogleAuthCallbackCode('https://app.resumoselect.com/auth/callback?code=abc')).toBe(true)
+    expect(hasGoogleAuthCallbackCode('https://app.resumoselect.com/#/auth/callback?code=abc')).toBe(true)
+    expect(hasGoogleAuthCallbackCode('https://app.resumoselect.com/#/inicio')).toBe(false)
   })
 })

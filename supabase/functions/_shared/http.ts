@@ -4,6 +4,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://tauri.localhost",
   "http://localhost:1420",
   "http://127.0.0.1:1420",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
   "https://resumoselect-frnszy9vp-felipecabraws-projects.vercel.app",
   "https://resumoselect-2ifxwbybm-felipecabraws-projects.vercel.app",
   "https://resumoselect-e9lwuji20-felipecabraws-projects.vercel.app",

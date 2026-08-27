@@ -26,6 +26,7 @@ export function getSupabaseClient(): SupabaseClient {
         createSecureSupabaseStorage(),
         window.localStorage,
       ),
+      flowType: 'pkce',
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,

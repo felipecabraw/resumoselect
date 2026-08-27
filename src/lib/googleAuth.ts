@@ -2,6 +2,8 @@ import { getSupabaseClient } from './supabase'
 
 type AuthError = { message: string; code?: string }
 
+const callbackPromisesByClient = new WeakMap<object, Map<string, Promise<unknown | null>>>()
+
 export type GoogleAuthClient = {
   auth: {
     signInWithOAuth: (options: {
@@ -16,7 +18,19 @@ export type GoogleAuthClient = {
 }
 
 export function googleAuthRedirectUrl(origin: string): string {
-  return `${origin.replace(/\/$/u, '')}/#/auth/callback`
+  return `${origin.replace(/\/$/u, '')}/auth/callback`
+}
+
+function callbackCode(href: string): string | null {
+  const url = new URL(href)
+  const hashQuery = url.hash.includes('?')
+    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
+    : new URLSearchParams()
+  return url.searchParams.get('code') ?? hashQuery.get('code')
+}
+
+export function hasGoogleAuthCallbackCode(href = window.location.href): boolean {
+  return Boolean(callbackCode(href))
 }
 
 export async function startGoogleAuth(
@@ -40,13 +54,30 @@ export async function completeGoogleAuth(
   client: GoogleAuthClient = getSupabaseClient() as unknown as GoogleAuthClient,
   href = window.location.href,
 ): Promise<unknown | null> {
-  const url = new URL(href)
-  const hashQuery = url.hash.includes('?')
-    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
-    : new URLSearchParams()
-  const code = url.searchParams.get('code') ?? hashQuery.get('code')
+  const code = callbackCode(href)
   if (!code) return null
   const { data, error } = await client.auth.exchangeCodeForSession(code)
   if (error) throw error
   return data
+}
+
+export function createGoogleAuthCallbackRunner(
+  client: GoogleAuthClient = getSupabaseClient() as unknown as GoogleAuthClient,
+): (href?: string) => Promise<unknown | null> {
+  const clientKey = client as unknown as object
+  let callbackPromises = callbackPromisesByClient.get(clientKey)
+  if (!callbackPromises) {
+    callbackPromises = new Map()
+    callbackPromisesByClient.set(clientKey, callbackPromises)
+  }
+
+  return (href = window.location.href) => {
+    const code = callbackCode(href)
+    if (!code) return completeGoogleAuth(client, href)
+    const callbackPromise = callbackPromises.get(code)
+    if (callbackPromise) return callbackPromise
+    const nextPromise = completeGoogleAuth(client, href)
+    callbackPromises.set(code, nextPromise)
+    return nextPromise
+  }
 }

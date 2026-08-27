@@ -5,13 +5,14 @@ import { v7 as uuid } from 'uuid'
 import { LandingPage } from '../landing/LandingPage'
 import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
 import { getSupabaseClient } from '../lib/supabase'
-import { completeGoogleAuth, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
+import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
 import { PaymentService, type CheckoutSnapshot } from '../lib/payments'
 import { SubscriptionService, type OneTimePaymentSummary, type SubscriptionSummary } from '../lib/subscriptions'
 import { WebAuthCard } from './WebAuthCard'
 import { parseWebRoute, type WebPlan } from './routes'
 import { WebCheckout } from './WebCheckout'
 import { AnnualPaymentStatus } from './AnnualPaymentStatus'
+import { isLifetimeAccessState } from './access'
 import './web.css'
 
 type Session = {
@@ -47,9 +48,18 @@ function accessLabel(access: Access | null): string {
 
 export function WebPortal() {
   const supabase = useMemo(() => getSupabaseClient(), [])
+  const runGoogleAuthCallback = useMemo(
+    () => createGoogleAuthCallbackRunner(supabase as unknown as GoogleAuthClient),
+    [supabase],
+  )
   const paymentService = useMemo(() => new PaymentService(), [])
   const subscriptionService = useMemo(() => new SubscriptionService(), [])
-  const [route, setRoute] = useState(() => parseWebRoute(window.location.hash))
+  const [route, setRoute] = useState(() => {
+    const parsed = parseWebRoute(window.location.hash)
+    return window.location.pathname === '/auth/callback' && parsed.name === 'home'
+      ? { name: 'callback' as const, plan: null }
+      : parsed
+  })
   const [session, setSession] = useState<Session | null>(null)
   const [access, setAccess] = useState<Access | null>(null)
   const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
@@ -108,11 +118,10 @@ export function WebPortal() {
     let disposed = false
     const initialize = async () => {
       try {
-        const callbackResult = await completeGoogleAuth(
-          supabase as unknown as GoogleAuthClient,
-          window.location.href,
-        )
-        if (callbackResult && !disposed) {
+        const callbackHref = window.location.href
+        const callbackResult = await runGoogleAuthCallback(callbackHref)
+        if ((callbackResult || hasGoogleAuthCallbackCode(callbackHref)) && !disposed) {
+          window.history.replaceState({}, document.title, '/')
           navigate(routeToHash('account'))
         }
         await refreshAccount()
@@ -131,7 +140,7 @@ export function WebPortal() {
       disposed = true
       data.subscription.unsubscribe()
     }
-  }, [navigate, refreshAccount, supabase])
+  }, [navigate, refreshAccount, runGoogleAuthCallback, supabase])
 
   const handleAuthSubmit = useCallback(async (values: { fullName: string; email: string; password: string }) => {
     setBusy(true)
@@ -221,7 +230,11 @@ export function WebPortal() {
   }, [subscriptionService])
 
   if (route.name === 'home') return <LandingPage />
-  if (loading || route.name === 'callback') {
+  const callbackPending = window.location.pathname === '/auth/callback' && hasGoogleAuthCallbackCode()
+  if (loading || route.name === 'callback' || callbackPending) {
+    if (!loading && error) {
+      return <main className="web-page web-loading-page"><strong>Não foi possível concluir o login</strong><p className="web-form-error" role="alert">{error}</p><a className="web-secondary-button" href="#/entrar">Voltar para entrar</a></main>
+    }
     return <main className="web-page web-loading-page"><img src="/app-icon.png" alt="" width="48" height="48" /><strong>Preparando sua conta…</strong></main>
   }
 
@@ -275,6 +288,25 @@ export function WebPortal() {
 
       <section className="web-account-content" aria-labelledby="web-account-status-title">
         <div className="web-account-section-heading"><span className="web-eyebrow">Status atual</span><h2 id="web-account-status-title">Acompanhe seu plano</h2></div>
+        {isLifetimeAccessState(access?.state) && (
+          <div className="web-account-lifetime" role="status">
+            <div className="web-account-lifetime-heading">
+              <div className="web-account-lifetime-icon"><CheckCircle aria-hidden="true" size={25} weight="duotone" /></div>
+              <div>
+                <span>Licença permanente</span>
+                <h3>Acesso vitalício</h3>
+                <p>{access?.state === 'founder'
+                  ? 'Sua licença de fundador está ativa. Todos os recursos permanecem liberados, sem cobrança recorrente.'
+                  : 'Sua licença do criador está ativa. Todos os recursos permanecem liberados, sem cobrança recorrente.'}</p>
+              </div>
+            </div>
+            <div className="web-account-lifetime-details">
+              <div><span>Plano</span><strong>{access?.state === 'founder' ? 'Fundador' : 'Criador'}</strong></div>
+              <div><span>Cobrança</span><strong>Nenhuma</strong></div>
+              <div><span>Status</span><strong>Ativo</strong></div>
+            </div>
+          </div>
+        )}
         {subscription && (
           <SubscriptionAccountCard
             busy={busy}
@@ -291,7 +323,7 @@ export function WebPortal() {
             payment={annualPayment}
           />
         )}
-        {!subscription && !annualPayment && (
+        {!isLifetimeAccessState(access?.state) && !subscription && !annualPayment && (
           <div className="web-account-empty">
             <strong>Você ainda não tem uma assinatura ativa.</strong>
             <p>Escolha o período que combina com a sua rotina.</p>

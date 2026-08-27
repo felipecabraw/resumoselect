@@ -30,6 +30,7 @@
     "clsx": "^2.1.1",
     "docx": "^9.7.1",
     "dompurify": "^3.4.11",
+    "embla-carousel-react": "^8.6.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.17.0",
     "react": "^19.2.6",

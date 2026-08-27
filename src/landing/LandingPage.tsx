@@ -32,6 +32,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import useEmblaCarousel from 'embla-carousel-react'
 
 import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from '../lib/sounds'
 import './landing.css'
@@ -43,6 +44,7 @@ const navigation = [
   { label: 'Como funciona', href: '#como-funciona' },
   { label: 'Recursos', href: '#recursos' },
   { label: 'Planos', href: '#preco' },
+  { label: 'Depoimentos', href: '#depoimentos' },
   { label: 'Perguntas', href: '#perguntas' },
 ]
 
@@ -104,23 +106,23 @@ const heroSlides: HeroSlide[] = [
   {
     src: '/landing/resumoselect-constitucional.png',
     alt: 'Resumo real de Direito Constitucional criado no ResumoSelect, com editor, atalhos e blocos organizados',
-    kicker: 'Direito Constitucional',
-    title: '21 blocos · 15 páginas',
-    detail: 'Um resumo real criado no aplicativo',
+    kicker: 'Seu estudo, no controle',
+    title: 'Pare de copiar. Comece a construir.',
+    detail: 'Transforme o essencial em material de revisão.',
   },
   {
     src: '/landing/resumoselect-penal.png',
     alt: 'Área de trabalho real do ResumoSelect com texto, imagem, atalhos e exportação',
-    kicker: 'Direito Penal',
-    title: 'Imagem, texto e atalhos',
-    detail: 'Captura e organização no mesmo fluxo',
+    kicker: 'Capture sem trocar de janela',
+    title: 'Texto, imagem e OCR no mesmo fluxo.',
+    detail: 'O conteúdo entra no resumo enquanto você continua estudando.',
   },
   {
-    src: '/landing/resumoselect-real-editor.png',
-    alt: 'Editor real do ResumoSelect com blocos editáveis e painel de documento',
-    kicker: 'Editor em foco',
-    title: 'Seu raciocínio no centro',
-    detail: 'Blocos editáveis para revisar melhor',
+    src: '/landing/resumoselect-direito-civil.png',
+    alt: 'Resumo real de Direito Civil criado no ResumoSelect, com imagem capturada, blocos editáveis e atalhos de organização',
+    kicker: 'Pronto para revisar',
+    title: 'Leve seu material para Word ou PDF.',
+    detail: 'Edite, organize e finalize no seu ritmo.',
   },
 ]
 
@@ -154,21 +156,47 @@ function landingPurchaseUrl(planPurchaseUrl?: string, includePlanFallback = true
 function LandingHeroCarousel() {
   const [activeIndex, setActiveIndex] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    align: 'start',
+    loop: true,
+    skipSnaps: false,
+  })
   const activeSlide = heroSlides[activeIndex]
 
   useEffect(() => {
+    if (!emblaApi) return
+
+    const onSelect = () => setActiveIndex(emblaApi.selectedScrollSnap())
+    onSelect()
+    emblaApi.on('select', onSelect)
+    emblaApi.on('reInit', onSelect)
+
+    return () => {
+      emblaApi.off('select', onSelect)
+      emblaApi.off('reInit', onSelect)
+    }
+  }, [emblaApi])
+
+  useEffect(() => {
+    if (!emblaApi || isPaused) return
+
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (isPaused || motionQuery.matches) return
+    if (motionQuery.matches) return
 
     const intervalId = window.setInterval(() => {
-      setActiveIndex((current) => (current + 1) % heroSlides.length)
+      emblaApi.scrollNext()
     }, 5200)
 
     return () => window.clearInterval(intervalId)
-  }, [isPaused])
+  }, [emblaApi, isPaused])
 
   const selectSlide = (index: number) => {
-    setActiveIndex((index + heroSlides.length) % heroSlides.length)
+    const nextIndex = (index + heroSlides.length) % heroSlides.length
+    if (emblaApi) {
+      emblaApi.scrollTo(nextIndex)
+    } else {
+      setActiveIndex(nextIndex)
+    }
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -192,21 +220,26 @@ function LandingHeroCarousel() {
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onFocus={() => setIsPaused(true)}
-      onBlur={() => setIsPaused(false)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsPaused(false)
+      }}
     >
-      <div className="landing-carousel-stage">
-        <div className="landing-carousel-grid" aria-hidden="true" />
-        {heroSlides.map((slide, index) => (
-          <article
-            className={`landing-carousel-slide${index === activeIndex ? ' is-active' : ''}`}
-            key={slide.src}
-            aria-hidden={index !== activeIndex}
-          >
-            <div className="landing-carousel-image-shell">
-              <img src={slide.src} alt={index === activeIndex ? slide.alt : ''} loading={index === 0 ? 'eager' : 'lazy'} />
-            </div>
-          </article>
-        ))}
+      <div className="landing-carousel-viewport" ref={emblaRef}>
+        <div className="landing-carousel-container">
+          {heroSlides.map((slide, index) => (
+            <article
+              className={`landing-carousel-slide${index === activeIndex ? ' is-active' : ''}`}
+              key={slide.src}
+              aria-hidden={index !== activeIndex}
+              aria-roledescription="slide"
+              aria-label={`${index + 1} de ${heroSlides.length}: ${slide.kicker}`}
+            >
+              <div className="landing-carousel-image-shell">
+                <img src={slide.src} alt={index === activeIndex ? slide.alt : ''} loading={index === 0 ? 'eager' : 'lazy'} />
+              </div>
+            </article>
+          ))}
+        </div>
         <div className="landing-carousel-live" aria-live="polite">
           <span>{activeSlide.kicker}</span>
           <strong>{activeSlide.title}</strong>
@@ -237,6 +270,109 @@ function LandingHeroCarousel() {
             <CaretLeft aria-hidden="true" weight="bold" />
           </button>
           <button type="button" aria-label="Exemplo seguinte" onClick={() => selectSlide(activeIndex + 1)}>
+            <CaretRight aria-hidden="true" weight="bold" />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type TestimonialCard = {
+  eyebrow: string
+  title: string
+  body: string
+  role: string
+}
+
+const testimonialCards: TestimonialCard[] = [
+  {
+    eyebrow: 'Relato em coleta',
+    title: 'Conte como você transforma leitura em revisão.',
+    body: 'Estamos reunindo avaliações autorizadas de estudantes da versão beta. O seu relato entra aqui com contexto real, sem frase inventada.',
+    role: 'Estudante beta',
+  },
+  {
+    eyebrow: 'Relato em coleta',
+    title: 'Mostre o que mudou no seu tempo de estudo.',
+    body: 'Queremos registrar experiências sobre captura, organização e exportação — sempre com nome, curso e imagem somente se você autorizar.',
+    role: 'Estudante beta',
+  },
+  {
+    eyebrow: 'Relato em coleta',
+    title: 'Ajude outro aluno a estudar com mais clareza.',
+    body: 'Depois de testar o aplicativo, envie seu feedback. Publicaremos apenas depoimentos verificáveis e aprovados por quem escreveu.',
+    role: 'Estudante beta',
+  },
+]
+
+function LandingTestimonialsCarousel() {
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    align: 'start',
+    containScroll: 'trimSnaps',
+    loop: false,
+  })
+  const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    if (!emblaApi) return
+
+    const onSelect = () => setActiveIndex(emblaApi.selectedScrollSnap())
+    onSelect()
+    emblaApi.on('select', onSelect)
+    emblaApi.on('reInit', onSelect)
+
+    return () => {
+      emblaApi.off('select', onSelect)
+      emblaApi.off('reInit', onSelect)
+    }
+  }, [emblaApi])
+
+  const selectTestimonial = (index: number) => {
+    emblaApi?.scrollTo(index)
+  }
+
+  return (
+    <div className="landing-testimonials-carousel" aria-label="Depoimentos de estudantes em coleta">
+      <div className="landing-testimonials-viewport" ref={emblaRef}>
+        <div className="landing-testimonials-container">
+          {testimonialCards.map((testimonial, index) => (
+            <article className="landing-testimonial-slide" key={testimonial.title}>
+              <div className="landing-testimonial-card">
+                <div className="landing-testimonial-card-topline">
+                  <span>{testimonial.eyebrow}</span>
+                  <span>0{index + 1}</span>
+                </div>
+                <div className="landing-testimonial-quote-mark" aria-hidden="true">“</div>
+                <h3>{testimonial.title}</h3>
+                <p>{testimonial.body}</p>
+                <footer>
+                  <span className="landing-testimonial-avatar" aria-hidden="true">RS</span>
+                  <span><strong>{testimonial.role}</strong><small>avaliação autorizada em breve</small></span>
+                </footer>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+      <div className="landing-testimonials-toolbar">
+        <div className="landing-testimonials-dots" aria-label={`Cartão ${activeIndex + 1} de ${testimonialCards.length}`}>
+          {testimonialCards.map((testimonial, index) => (
+            <button
+              className={`landing-testimonials-dot${index === activeIndex ? ' is-active' : ''}`}
+              key={testimonial.title}
+              type="button"
+              aria-label={`Ver cartão ${index + 1}`}
+              aria-current={index === activeIndex ? 'true' : undefined}
+              onClick={() => selectTestimonial(index)}
+            />
+          ))}
+        </div>
+        <div className="landing-testimonials-controls">
+          <button type="button" aria-label="Depoimento anterior" onClick={() => emblaApi?.scrollPrev()}>
+            <CaretLeft aria-hidden="true" weight="bold" />
+          </button>
+          <button type="button" aria-label="Próximo depoimento" onClick={() => emblaApi?.scrollNext()}>
             <CaretRight aria-hidden="true" weight="bold" />
           </button>
         </div>
@@ -411,18 +547,23 @@ export function LandingPage() {
       <section className="landing-sound-section">
         <div className="landing-sound-copy" data-reveal>
           <span className="landing-eyebrow">Feedback que acompanha o ritmo</span>
-          <h2>Você ouve o resumo progredir.</h2>
-          <p>Ao capturar texto ou imagem, um som curto confirma a ação. Assim, você mantém os olhos no material e sabe que o conteúdo entrou no documento.</p>
-          <p>Os sinais foram desenhados para serem distintos, breves e informativos. Estudos de interação humano–computador mostram que feedback auditivo pode confirmar ações e comunicar estados de processos; no ResumoSelect, ele funciona como confirmação de progresso, não como alegação de aumentar a memória sozinho.</p>
+          <h2>Ouça cada ação ser confirmada.</h2>
+          <p>O ResumoSelect usa três confirmações sonoras curtas para você manter os olhos no material e saber que a ação terminou.</p>
+          <div className="landing-sound-key" aria-label="Sons disponíveis no aplicativo">
+            <div><TextT aria-hidden="true" /><span><strong>Capturar texto</strong><small>dois toques curtos de confirmação</small></span></div>
+            <div><ImageSquare aria-hidden="true" /><span><strong>Capturar imagem</strong><small>estalo rápido com tom agudo</small></span></div>
+            <div><ClockCounterClockwise aria-hidden="true" /><span><strong>Desfazer última captura</strong><small>tom grave em queda</small></span></div>
+          </div>
+          <p>São sinais de interface, não uma promessa de memória ou desempenho acadêmico. O objetivo é confirmar o estado da ação sem interromper o estudo.</p>
           <a href="https://doi.org/10.1207/s15327051hci0202_3" target="_blank" rel="noreferrer">Conheça a base sobre ícones auditivos</a>
         </div>
         <div className="landing-sound-console" data-reveal>
           <div className="landing-sound-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
           <strong>Experimente as confirmações</strong>
           <span>Volume discreto. Resposta imediata.</span>
-          <button type="button" onClick={() => void playFeedback('text')}><TextT aria-hidden="true" />Texto capturado<SpeakerHigh aria-hidden="true" /></button>
-          <button type="button" onClick={() => void playFeedback('image')}><ImageSquare aria-hidden="true" />Imagem capturada<SpeakerHigh aria-hidden="true" /></button>
-          <button type="button" onClick={() => void playFeedback('undo')}><ClockCounterClockwise aria-hidden="true" />Desfazer<SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('text')}><TextT aria-hidden="true" /><span>Capturar texto<small>dois toques curtos</small></span><SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('image')}><ImageSquare aria-hidden="true" /><span>Capturar imagem<small>estalo + tom agudo</small></span><SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('undo')}><ClockCounterClockwise aria-hidden="true" /><span>Desfazer última captura<small>tom grave em queda</small></span><SpeakerHigh aria-hidden="true" /></button>
         </div>
       </section>
 
@@ -470,6 +611,16 @@ export function LandingPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section id="depoimentos" className="landing-section landing-testimonials">
+        <div className="landing-testimonials-intro" data-reveal>
+          <span className="landing-eyebrow">Experiências reais, sem maquiagem</span>
+          <h2>A prova vem de quem estuda.</h2>
+          <p>Estamos abrindo a beta para estudantes que querem transformar leitura em revisão. Os depoimentos entram aqui somente depois do teste e da autorização de quem escreveu.</p>
+          <a className="landing-button landing-button-secondary" href="mailto:felipecabraw@gmail.com?subject=Depoimento%20ResumoSelect">Quero enviar meu feedback <ArrowRight aria-hidden="true" weight="bold" /></a>
+        </div>
+        <LandingTestimonialsCarousel />
       </section>
 
       <section id="recursos" className="landing-section landing-features">
