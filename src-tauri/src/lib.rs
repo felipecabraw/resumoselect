@@ -65,6 +65,22 @@ struct AppState {
     text_capture_window: Mutex<Option<isize>>,
     text_capture_in_progress: Mutex<bool>,
     shortcut_settings: Mutex<ShortcutConfig>,
+    audio_runtime: audio_runtime::AudioRuntime,
+}
+
+trait AudioControl {
+    fn start(&self, timeout: Duration) -> Result<(), String>;
+    fn stop(&self) -> Result<(), String>;
+}
+
+impl AudioControl for audio_runtime::AudioRuntime {
+    fn start(&self, timeout: Duration) -> Result<(), String> {
+        audio_runtime::AudioRuntime::start(self, timeout)
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        audio_runtime::AudioRuntime::stop(self)
+    }
 }
 
 const MAX_CAPTURE_DIMENSION: u32 = 16_384;
@@ -111,6 +127,7 @@ impl Default for AppState {
             text_capture_window: Mutex::new(None),
             text_capture_in_progress: Mutex::new(false),
             shortcut_settings: Mutex::new(ShortcutConfig::default()),
+            audio_runtime: audio_runtime::AudioRuntime::new(),
         }
     }
 }
@@ -1653,6 +1670,18 @@ fn handle_text_shortcut_event(app: &AppHandle, action: usize, state: ShortcutSta
     }
 }
 
+fn prepare_shortcut_audio(
+    audio: &impl AudioControl,
+    enabled: bool,
+    was_enabled: bool,
+) -> Result<(), String> {
+    match (enabled, was_enabled) {
+        (true, false) => audio.start(Duration::from_secs(2)),
+        (false, true) => audio.stop(),
+        _ => Ok(()),
+    }
+}
+
 #[tauri::command]
 fn set_shortcuts_enabled(
     app: AppHandle,
@@ -1678,6 +1707,10 @@ fn set_shortcuts_enabled(
 
     let parsed_next = validated_shortcuts(&next_config)?;
 
+    if enabled {
+        prepare_shortcut_audio(&state.audio_runtime, enabled, was_enabled)?;
+    }
+
     if was_enabled {
         unregister_shortcuts(&app, &previous)?;
     }
@@ -1686,9 +1719,13 @@ fn set_shortcuts_enabled(
         if let Err(error) = register_shortcuts(&app, &next_config) {
             if was_enabled {
                 let _ = register_shortcuts(&app, &previous);
+            } else {
+                let _ = state.audio_runtime.stop();
             }
             return Err(error);
         }
+    } else {
+        prepare_shortcut_audio(&state.audio_runtime, enabled, was_enabled)?;
     }
 
     let next_mouse_bindings = if enabled {
@@ -1870,9 +1907,18 @@ async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), S
     ensure_window(&window, "main")?;
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || play_capture_sound_blocking(&kind))
-            .await
-            .map_err(|error| format!("Falha ao executar a fila de sons: {error}"))?
+        let sound_kind = CaptureSoundKind::try_from(kind.as_str())
+            .map_err(|_| format!("Tipo de som de captura invalido: {kind}"))?;
+        if let Some(state) = window.try_state::<AppState>() {
+            if state.audio_runtime.enqueue(sound_kind).is_ok() {
+                return Ok(());
+            }
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            play_capture_sound_blocking(sound_kind.as_str())
+        })
+        .await
+        .map_err(|error| format!("Falha ao executar o som de contingencia: {error}"))?
     }
 
     #[cfg(not(windows))]
@@ -2713,6 +2759,57 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+
+    struct FakeAudioControl {
+        start_error: Option<String>,
+        start_calls: Cell<usize>,
+        start_timeout: Cell<Option<Duration>>,
+        stop_calls: Cell<usize>,
+    }
+
+    impl FakeAudioControl {
+        fn ready() -> Self {
+            Self {
+                start_error: None,
+                start_calls: Cell::new(0),
+                start_timeout: Cell::new(None),
+                stop_calls: Cell::new(0),
+            }
+        }
+
+        fn start_failure(error: &str) -> Self {
+            Self {
+                start_error: Some(error.to_string()),
+                ..Self::ready()
+            }
+        }
+
+        fn start_calls(&self) -> usize {
+            self.start_calls.get()
+        }
+
+        fn stop_calls(&self) -> usize {
+            self.stop_calls.get()
+        }
+
+        fn start_timeout(&self) -> Option<Duration> {
+            self.start_timeout.get()
+        }
+    }
+
+    impl AudioControl for FakeAudioControl {
+        fn start(&self, timeout: Duration) -> Result<(), String> {
+            self.start_calls.set(self.start_calls.get() + 1);
+            self.start_timeout.set(Some(timeout));
+            self.start_error.clone().map_or(Ok(()), Err)
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.stop_calls.set(self.stop_calls.get() + 1);
+            Ok(())
+        }
+    }
 
     fn test_document(title: &str, updated_at: &str) -> SummaryDocument {
         SummaryDocument {
@@ -2827,6 +2924,39 @@ mod tests {
         };
 
         assert!(validated_shortcuts(&config).is_ok());
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_requires_readiness_before_enabling() {
+        let audio = FakeAudioControl::start_failure("no output");
+        let error = prepare_shortcut_audio(&audio, true, false).unwrap_err();
+        assert!(error.contains("no output"));
+        assert_eq!(audio.start_calls(), 1);
+        assert_eq!(audio.start_timeout(), Some(Duration::from_secs(2)));
+        assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_releases_the_stream_when_disabling() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, false, true).unwrap();
+        assert_eq!(audio.stop_calls(), 1);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_reuses_the_stream_on_repeated_enable() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, true, true).unwrap();
+        assert_eq!(audio.start_calls(), 0);
+        assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_keeps_repeated_disable_idempotent() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, false, false).unwrap();
+        assert_eq!(audio.start_calls(), 0);
+        assert_eq!(audio.stop_calls(), 0);
     }
 
     #[test]
