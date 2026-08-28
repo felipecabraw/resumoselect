@@ -778,3 +778,62 @@ Expected: the new test and the complete Rust suite pass; the sound profiles, que
 git add -- src-tauri/src/audio_runtime.rs
 git commit -m "fix: detect default audio output changes"
 ```
+
+### Task 9: Rebuild the final preview after default-output recovery
+
+**Files:**
+- Verify: `package.json`
+- Verify: `src-tauri/Cargo.toml`
+- Verify: `src-tauri/Cargo.lock`
+- Verify: `src-tauri/tauri.conf.json`
+- Produce: `src-tauri/target/release/bundle/nsis/ResumoSelect_0.5.0-beta.10_x64-setup.exe`
+
+**Interfaces:**
+- Consumes: Task 8's generation-guarded default-output polling and all previously reviewed commits.
+- Produces: a fresh local installer that includes automatic Bluetooth-to-notebook output recovery; no updater artifact, push, or publication.
+
+- [ ] **Step 1: Run complete automated verification after Task 8**
+
+```powershell
+npm run version:check
+npm run lint
+npx vitest run --pool forks --poolOptions.forks.singleFork
+npm run build
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+git diff --check
+```
+
+Expected: every command exits `0`; no tracked source changes are produced by verification.
+
+- [ ] **Step 2: Generate the post-fix pt-BR preview installer**
+
+```powershell
+npm run tauri:build:preview
+```
+
+Expected: Tauri compiles the default-output recovery into the x64 NSIS setup; the merged preview config keeps `createUpdaterArtifacts: false` and the release config keeps `PortugueseBR` with no language selector.
+
+- [ ] **Step 3: Record the artifact evidence**
+
+```powershell
+$setupPath = 'C:\Users\Usuario\Documents\resumoselect\src-tauri\target\release\bundle\nsis\ResumoSelect_0.5.0-beta.10_x64-setup.exe'
+$setup = Get-Item -LiteralPath $setupPath
+Write-Output ("path=" + $setup.FullName)
+Write-Output ("length=" + $setup.Length)
+Write-Output ("lastWriteTime=" + $setup.LastWriteTime.ToString('o'))
+Write-Output ("sha256=" + (Get-FileHash -Algorithm SHA256 -LiteralPath $setupPath).Hash)
+Get-Content -Raw src-tauri/tauri.conf.json
+Get-Content -Raw src-tauri/tauri.preview.conf.json
+```
+
+Expected: fresh nonzero installer, SHA-256, `languages: ["PortugueseBR"]`, `displayLanguageSelector: false`, and preview `createUpdaterArtifacts: false`.
+
+- [ ] **Step 4: Hand the post-fix setup to the user for the real output-switch matrix**
+
+Install this exact setup and test Bluetooth idle, Bluetooth with Media Player paused, Bluetooth with music playing, notebook speakers, switching Bluetooth → notebook while the app stays open, switching notebook → Bluetooth, and disconnect/reconnect. Confirm a successful capture produces one sound on the active output and failed/cancelled captures remain silent.
+
+- [ ] **Step 5: Commit only any verification normalization**
+
+If verification changed only expected lockfile or formatting content, stage those exact files; otherwise create no commit. Never stage the generated installer, `media/`, or `public/social/`, and never push.
