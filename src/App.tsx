@@ -60,7 +60,7 @@ import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/te
 import { normalizeTextFlow } from './lib/textNormalization'
 import { completeGoogleAuth, startGoogleAuth } from './lib/googleAuth'
 import { buildWebPortalUrl } from './lib/webPortal'
-import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from './lib/sounds'
+import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from './lib/sounds'
 import {
   clearPendingCheckoutId,
   loadLocalDocuments,
@@ -80,7 +80,7 @@ import { prepareForUpdate } from './lib/updateSafety'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutAction, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
 
-async function playRequiredCaptureSound(kind: 'text' | 'image' | 'undo') {
+async function playRequiredCaptureSound(kind: 'text' | 'image' | 'topic' | 'undo') {
   if (isTauri()) {
     try {
       await playNativeCaptureSound(kind)
@@ -95,6 +95,8 @@ async function playRequiredCaptureSound(kind: 'text' | 'image' | 'undo') {
       await playTextCapturedSound()
     } else if (kind === 'image') {
       await playImageCapturedSound()
+    } else if (kind === 'topic') {
+      await playTopicCapturedSound()
     } else {
       await playUndoSound()
     }
@@ -841,7 +843,7 @@ function App() {
         createdAt: new Date().toISOString(),
       })
       setStatus(`Topico ${topicNumber} aberto`)
-      void playRequiredCaptureSound('text')
+      void playRequiredCaptureSound('topic')
       return true
     },
     [activeDocument, activeId, appendBlock],

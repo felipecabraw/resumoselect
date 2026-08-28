@@ -96,6 +96,8 @@ static MOUSE_TARGET_ACTIVE: [AtomicBool; 3] = [
 static MOUSE_CAPTURE_BINDINGS: OnceLock<Mutex<Vec<MouseBinding>>> = OnceLock::new();
 #[cfg(windows)]
 static MOUSE_CAPTURE_SENDER: OnceLock<mpsc::Sender<MouseShortcutEvent>> = OnceLock::new();
+#[cfg(windows)]
+static CAPTURE_SOUND_PLAYBACK_LOCK: Mutex<()> = Mutex::new(());
 
 impl Default for AppState {
     fn default() -> Self {
@@ -1800,8 +1802,18 @@ fn append_wave_header(wav: &mut Vec<u8>, sample_count: usize, sample_rate: u32) 
 #[cfg(windows)]
 fn build_capture_sound(kind: &str) -> Vec<u8> {
     let sample_rate = 44_100u32;
+    // Some Windows audio drivers take up to 300 ms to resume from their idle
+    // D3 state. Keep the stream inaudible during that transition so the
+    // existing confirmation starts only after the endpoint is ready.
+    let wake_preroll_samples = (sample_rate as usize * 320) / 1_000;
     let tones: &[(f32, f32, f32)] = match kind {
         "image" => &[(880.0, 0.055, 0.35), (1320.0, 0.06, 0.28)],
+        // A short ascending triad marks the opening of a new topic.
+        "topic" => &[
+            (392.0, 0.07, 0.29),
+            (523.0, 0.07, 0.24),
+            (659.0, 0.09, 0.20),
+        ],
         // A short descending "clunk" suggests discarding an item without
         // resembling the positive capture confirmations.
         "undo" => &[
@@ -1812,13 +1824,18 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
         _ => &[(620.0, 0.07, 0.30), (920.0, 0.06, 0.24)],
     };
     let gap_samples = (sample_rate as f32 * 0.015) as usize;
-    let sample_count: usize = tones
-        .iter()
-        .map(|(_, duration, _)| (sample_rate as f32 * duration) as usize + gap_samples)
-        .sum();
+    let sample_count: usize = wake_preroll_samples
+        + tones
+            .iter()
+            .map(|(_, duration, _)| (sample_rate as f32 * duration) as usize + gap_samples)
+            .sum::<usize>();
     let mut wav = Vec::with_capacity(44 + sample_count * 2);
 
     append_wave_header(&mut wav, sample_count, sample_rate);
+
+    for _ in 0..wake_preroll_samples {
+        wav.extend_from_slice(&0i16.to_le_bytes());
+    }
 
     for (frequency, duration, gain) in tones {
         let tone_samples = (sample_rate as f32 * duration) as usize;
@@ -1838,25 +1855,35 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
     wav
 }
 
+#[cfg(windows)]
+fn play_capture_sound_blocking(kind: &str) -> Result<(), String> {
+    let _playback_guard = CAPTURE_SOUND_PLAYBACK_LOCK
+        .lock()
+        .map_err(|_| "Fila de sons de captura indisponivel".to_string())?;
+    let wav = build_capture_sound(kind);
+    let played = unsafe {
+        PlaySoundW(
+            PCWSTR(wav.as_ptr() as *const u16),
+            None,
+            SND_MEMORY | SND_SYNC | SND_NODEFAULT,
+        )
+    };
+
+    if played.as_bool() {
+        Ok(())
+    } else {
+        Err("Windows nao conseguiu reproduzir o som de captura".to_string())
+    }
+}
+
 #[tauri::command]
-fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String> {
+async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String> {
     ensure_window(&window, "main")?;
     #[cfg(windows)]
     {
-        let wav = build_capture_sound(&kind);
-        let played = unsafe {
-            PlaySoundW(
-                PCWSTR(wav.as_ptr() as *const u16),
-                None,
-                SND_MEMORY | SND_SYNC | SND_NODEFAULT,
-            )
-        };
-
-        if played.as_bool() {
-            Ok(())
-        } else {
-            Err("Windows nao conseguiu reproduzir o som de captura".to_string())
-        }
+        tauri::async_runtime::spawn_blocking(move || play_capture_sound_blocking(&kind))
+            .await
+            .map_err(|error| format!("Falha ao executar a fila de sons: {error}"))?
     }
 
     #[cfg(not(windows))]
@@ -2917,6 +2944,46 @@ mod tests {
         assert!(undo.starts_with(b"RIFF"));
         assert_ne!(undo, build_capture_sound("text"));
         assert_ne!(undo, build_capture_sound("image"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn topic_sound_uses_a_distinct_ascending_profile() {
+        let topic = build_capture_sound("topic");
+        assert!(topic.starts_with(b"RIFF"));
+        assert_ne!(topic, build_capture_sound("text"));
+        assert_ne!(topic, build_capture_sound("image"));
+        assert_ne!(topic, build_capture_sound("undo"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn capture_sounds_warm_an_idle_audio_endpoint_before_audible_samples() {
+        const WAVE_HEADER_BYTES: usize = 44;
+        const REQUIRED_WAKE_SAMPLES: usize = 44_100 * 300 / 1_000;
+        const REQUIRED_WAKE_BYTES: usize = REQUIRED_WAKE_SAMPLES * 2;
+
+        for kind in ["text", "image", "topic", "undo"] {
+            let wav = build_capture_sound(kind);
+            let pcm = &wav[WAVE_HEADER_BYTES..];
+
+            assert!(
+                pcm.len() > REQUIRED_WAKE_BYTES,
+                "{kind} must keep the audio stream active through the documented wake latency"
+            );
+            assert!(
+                pcm[..REQUIRED_WAKE_BYTES]
+                    .chunks_exact(2)
+                    .all(|sample| sample == [0, 0]),
+                "{kind} must use an inaudible wake-up pre-roll"
+            );
+            assert!(
+                pcm[REQUIRED_WAKE_BYTES..]
+                    .chunks_exact(2)
+                    .any(|sample| sample != [0, 0]),
+                "{kind} must preserve its audible confirmation after the pre-roll"
+            );
+        }
     }
 
     #[test]

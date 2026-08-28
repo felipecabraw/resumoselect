@@ -65,4 +65,25 @@ describe('signed updater configuration', () => {
     expect(workflow).not.toContain('releaseDraft:')
     expect(workflow).not.toContain('TAURI_SIGNING_PRIVATE_KEY')
   })
+
+  it('builds the NSIS installer exclusively in Brazilian Portuguese', async () => {
+    const raw = await readFile(
+      resolve(process.cwd(), 'src-tauri/tauri.conf.json'),
+      'utf8',
+    )
+    const config = JSON.parse(raw) as {
+      bundle?: {
+        windows?: {
+          nsis?: {
+            languages?: string[]
+            displayLanguageSelector?: boolean
+          }
+        }
+      }
+    }
+    const nsis = config.bundle?.windows?.nsis
+
+    expect(nsis?.languages).toEqual(['PortugueseBR'])
+    expect(nsis?.displayLanguageSelector).toBe(false)
+  })
 })

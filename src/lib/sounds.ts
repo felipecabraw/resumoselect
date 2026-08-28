@@ -97,6 +97,14 @@ export async function playImageCapturedSound() {
   ])
 }
 
+export async function playTopicCapturedSound() {
+  await Promise.all([
+    playTone(392, 0.07, 0.026),
+    playTone(523, 0.07, 0.023, 0.08),
+    playTone(659, 0.09, 0.021, 0.16),
+  ])
+}
+
 export async function playUndoSound() {
   await Promise.all([
     playNoiseBurst({ duration: 0.075, gain: 0.035, filterFrequency: 620 }),

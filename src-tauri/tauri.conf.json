@@ -43,7 +43,9 @@
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
-        "installerHooks": "windows/installer-hooks.nsh"
+        "installerHooks": "windows/installer-hooks.nsh",
+        "languages": ["PortugueseBR"],
+        "displayLanguageSelector": false
       }
     }
   }
