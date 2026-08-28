@@ -1,3 +1,4 @@
+mod audio_runtime;
 pub mod license;
 mod license_runtime;
 mod secure_storage;
@@ -47,6 +48,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use arboard::Clipboard;
+#[cfg(windows)]
+use audio_runtime::{sound_profile, CaptureSoundKind};
 use base64::{engine::general_purpose, Engine as _};
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -1806,28 +1809,13 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
     // D3 state. Keep the stream inaudible during that transition so the
     // existing confirmation starts only after the endpoint is ready.
     let wake_preroll_samples = (sample_rate as usize * 320) / 1_000;
-    let tones: &[(f32, f32, f32)] = match kind {
-        "image" => &[(880.0, 0.055, 0.35), (1320.0, 0.06, 0.28)],
-        // A short ascending triad marks the opening of a new topic.
-        "topic" => &[
-            (392.0, 0.07, 0.29),
-            (523.0, 0.07, 0.24),
-            (659.0, 0.09, 0.20),
-        ],
-        // A short descending "clunk" suggests discarding an item without
-        // resembling the positive capture confirmations.
-        "undo" => &[
-            (520.0, 0.04, 0.27),
-            (330.0, 0.05, 0.23),
-            (180.0, 0.075, 0.19),
-        ],
-        _ => &[(620.0, 0.07, 0.30), (920.0, 0.06, 0.24)],
-    };
+    let kind = CaptureSoundKind::try_from(kind).unwrap_or(CaptureSoundKind::Text);
+    let tones = sound_profile(kind);
     let gap_samples = (sample_rate as f32 * 0.015) as usize;
     let sample_count: usize = wake_preroll_samples
         + tones
             .iter()
-            .map(|(_, duration, _)| (sample_rate as f32 * duration) as usize + gap_samples)
+            .map(|tone| (sample_rate as f32 * tone.duration_seconds) as usize + gap_samples)
             .sum::<usize>();
     let mut wav = Vec::with_capacity(44 + sample_count * 2);
 
@@ -1837,14 +1825,15 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
         wav.extend_from_slice(&0i16.to_le_bytes());
     }
 
-    for (frequency, duration, gain) in tones {
-        let tone_samples = (sample_rate as f32 * duration) as usize;
+    for tone in tones {
+        let tone_samples = (sample_rate as f32 * tone.duration_seconds) as usize;
         for index in 0..tone_samples {
             let t = index as f32 / sample_rate as f32;
             let fade_in = (index as f32 / (sample_rate as f32 * 0.006)).min(1.0);
             let fade_out = ((tone_samples - index) as f32 / (sample_rate as f32 * 0.012)).min(1.0);
             let envelope = fade_in.min(fade_out);
-            let value = (t * frequency * std::f32::consts::TAU).sin() * gain * envelope;
+            let value =
+                (t * tone.frequency_hz * std::f32::consts::TAU).sin() * tone.gain * envelope;
             wav.extend_from_slice(&((value * i16::MAX as f32) as i16).to_le_bytes());
         }
         for _ in 0..gap_samples {
