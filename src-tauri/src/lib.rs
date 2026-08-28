@@ -49,7 +49,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use arboard::Clipboard;
 #[cfg(windows)]
-use audio_runtime::{sound_profile, CaptureSoundKind};
+use audio_runtime::sound_profile;
+#[cfg(any(windows, test))]
+use audio_runtime::CaptureSoundKind;
 use base64::{engine::general_purpose, Engine as _};
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -73,6 +75,24 @@ trait AudioControl {
     fn stop(&self) -> Result<(), String>;
 }
 
+trait ShortcutControl {
+    fn unregister_previous(&self) -> Result<(), String>;
+    fn register_next(&self) -> Result<(), String>;
+    fn restore_previous(&self) -> Result<(), String>;
+}
+
+#[cfg(any(windows, test))]
+trait CaptureSoundQueue {
+    fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String>;
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Eq, PartialEq)]
+enum CaptureSoundRoute {
+    Queued,
+    Fallback(CaptureSoundKind),
+}
+
 impl AudioControl for audio_runtime::AudioRuntime {
     fn start(&self, timeout: Duration) -> Result<(), String> {
         audio_runtime::AudioRuntime::start(self, timeout)
@@ -80,6 +100,13 @@ impl AudioControl for audio_runtime::AudioRuntime {
 
     fn stop(&self) -> Result<(), String> {
         audio_runtime::AudioRuntime::stop(self)
+    }
+}
+
+#[cfg(any(windows, test))]
+impl CaptureSoundQueue for audio_runtime::AudioRuntime {
+    fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String> {
+        audio_runtime::AudioRuntime::enqueue(self, kind)
     }
 }
 
@@ -1682,6 +1709,81 @@ fn prepare_shortcut_audio(
     }
 }
 
+fn transition_error(
+    primary_error: String,
+    rollback_action: &str,
+    rollback: Result<(), String>,
+) -> String {
+    match rollback {
+        Ok(()) => primary_error,
+        Err(rollback_error) => {
+            format!("{primary_error} Falha ao {rollback_action}: {rollback_error}")
+        }
+    }
+}
+
+fn apply_shortcut_transition(
+    audio: &impl AudioControl,
+    shortcuts: &impl ShortcutControl,
+    enabled: bool,
+    was_enabled: bool,
+) -> Result<(), String> {
+    if enabled {
+        prepare_shortcut_audio(audio, enabled, was_enabled)?;
+    }
+
+    if was_enabled {
+        shortcuts.unregister_previous()?;
+    }
+
+    if enabled {
+        if let Err(error) = shortcuts.register_next() {
+            let (rollback_action, rollback) = if was_enabled {
+                (
+                    "restaurar os atalhos anteriores",
+                    shortcuts.restore_previous(),
+                )
+            } else {
+                ("encerrar o audio iniciado para os atalhos", audio.stop())
+            };
+            return Err(transition_error(error, rollback_action, rollback));
+        }
+        return Ok(());
+    }
+
+    if was_enabled {
+        if let Err(error) = audio.stop() {
+            return Err(transition_error(
+                error,
+                "restaurar os atalhos anteriores",
+                shortcuts.restore_previous(),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+struct AppShortcutControl<'a> {
+    app: &'a AppHandle,
+    previous: &'a ShortcutConfig,
+    next: &'a ShortcutConfig,
+}
+
+impl ShortcutControl for AppShortcutControl<'_> {
+    fn unregister_previous(&self) -> Result<(), String> {
+        unregister_shortcuts(self.app, self.previous)
+    }
+
+    fn register_next(&self) -> Result<(), String> {
+        register_shortcuts(self.app, self.next)
+    }
+
+    fn restore_previous(&self) -> Result<(), String> {
+        register_shortcuts(self.app, self.previous)
+    }
+}
+
 #[tauri::command]
 fn set_shortcuts_enabled(
     app: AppHandle,
@@ -1707,26 +1809,17 @@ fn set_shortcuts_enabled(
 
     let parsed_next = validated_shortcuts(&next_config)?;
 
-    if enabled {
-        prepare_shortcut_audio(&state.audio_runtime, enabled, was_enabled)?;
-    }
-
-    if was_enabled {
-        unregister_shortcuts(&app, &previous)?;
-    }
-
-    if enabled {
-        if let Err(error) = register_shortcuts(&app, &next_config) {
-            if was_enabled {
-                let _ = register_shortcuts(&app, &previous);
-            } else {
-                let _ = state.audio_runtime.stop();
-            }
-            return Err(error);
-        }
-    } else {
-        prepare_shortcut_audio(&state.audio_runtime, enabled, was_enabled)?;
-    }
+    let shortcut_control = AppShortcutControl {
+        app: &app,
+        previous: &previous,
+        next: &next_config,
+    };
+    apply_shortcut_transition(
+        &state.audio_runtime,
+        &shortcut_control,
+        enabled,
+        was_enabled,
+    )?;
 
     let next_mouse_bindings = if enabled {
         mouse_bindings(&parsed_next)
@@ -1909,22 +2002,39 @@ async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), S
     {
         let sound_kind = CaptureSoundKind::try_from(kind.as_str())
             .map_err(|_| format!("Tipo de som de captura invalido: {kind}"))?;
-        if let Some(state) = window.try_state::<AppState>() {
-            if state.audio_runtime.enqueue(sound_kind).is_ok() {
-                return Ok(());
+        let route = if let Some(state) = window.try_state::<AppState>() {
+            capture_sound_route(Some(&state.audio_runtime), sound_kind)
+        } else {
+            capture_sound_route(None, sound_kind)
+        };
+        match route {
+            CaptureSoundRoute::Queued => Ok(()),
+            CaptureSoundRoute::Fallback(sound_kind) => {
+                tauri::async_runtime::spawn_blocking(move || {
+                    play_capture_sound_blocking(sound_kind.as_str())
+                })
+                .await
+                .map_err(|error| format!("Falha ao executar o som de contingencia: {error}"))?
             }
         }
-        tauri::async_runtime::spawn_blocking(move || {
-            play_capture_sound_blocking(sound_kind.as_str())
-        })
-        .await
-        .map_err(|error| format!("Falha ao executar o som de contingencia: {error}"))?
     }
 
     #[cfg(not(windows))]
     {
         let _ = kind;
         Err("Som nativo indisponivel nesta plataforma".to_string())
+    }
+}
+
+#[cfg(any(windows, test))]
+fn capture_sound_route(
+    queue: Option<&dyn CaptureSoundQueue>,
+    kind: CaptureSoundKind,
+) -> CaptureSoundRoute {
+    if queue.is_some_and(|queue| queue.enqueue(kind).is_ok()) {
+        CaptureSoundRoute::Queued
+    } else {
+        CaptureSoundRoute::Fallback(kind)
     }
 }
 
@@ -2759,7 +2869,10 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
 
     struct FakeAudioControl {
         start_error: Option<String>,
@@ -2808,6 +2921,137 @@ mod tests {
         fn stop(&self) -> Result<(), String> {
             self.stop_calls.set(self.stop_calls.get() + 1);
             Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeIntegrationState {
+        events: RefCell<Vec<&'static str>>,
+        audio_active: Cell<bool>,
+        shortcuts_active: Cell<bool>,
+    }
+
+    struct FakeTransactionalAudio {
+        state: Rc<FakeIntegrationState>,
+        stop_error: Option<String>,
+    }
+
+    impl FakeTransactionalAudio {
+        fn ready(state: Rc<FakeIntegrationState>) -> Self {
+            Self {
+                state,
+                stop_error: None,
+            }
+        }
+
+        fn stop_failure(state: Rc<FakeIntegrationState>, error: &str) -> Self {
+            Self {
+                state,
+                stop_error: Some(error.to_string()),
+            }
+        }
+    }
+
+    impl AudioControl for FakeTransactionalAudio {
+        fn start(&self, _timeout: Duration) -> Result<(), String> {
+            self.state.events.borrow_mut().push("audio.start");
+            self.state.audio_active.set(true);
+            Ok(())
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.state.events.borrow_mut().push("audio.stop");
+            if let Some(error) = self.stop_error.clone() {
+                return Err(error);
+            }
+            self.state.audio_active.set(false);
+            Ok(())
+        }
+    }
+
+    struct FakeShortcutControl {
+        state: Rc<FakeIntegrationState>,
+        register_next_error: Option<String>,
+        restore_previous_error: Option<String>,
+    }
+
+    impl FakeShortcutControl {
+        fn ready(state: Rc<FakeIntegrationState>) -> Self {
+            Self {
+                state,
+                register_next_error: None,
+                restore_previous_error: None,
+            }
+        }
+
+        fn registration_failure(state: Rc<FakeIntegrationState>, error: &str) -> Self {
+            Self {
+                register_next_error: Some(error.to_string()),
+                ..Self::ready(state)
+            }
+        }
+    }
+
+    impl ShortcutControl for FakeShortcutControl {
+        fn unregister_previous(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.unregister_previous");
+            self.state.shortcuts_active.set(false);
+            Ok(())
+        }
+
+        fn register_next(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.register_next");
+            if let Some(error) = self.register_next_error.clone() {
+                return Err(error);
+            }
+            self.state.shortcuts_active.set(true);
+            Ok(())
+        }
+
+        fn restore_previous(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.restore_previous");
+            if let Some(error) = self.restore_previous_error.clone() {
+                return Err(error);
+            }
+            self.state.shortcuts_active.set(true);
+            Ok(())
+        }
+    }
+
+    struct FakeCaptureSoundQueue {
+        enqueue_error: Option<String>,
+        enqueue_calls: Cell<usize>,
+    }
+
+    impl FakeCaptureSoundQueue {
+        fn ready() -> Self {
+            Self {
+                enqueue_error: None,
+                enqueue_calls: Cell::new(0),
+            }
+        }
+
+        fn unavailable(error: &str) -> Self {
+            Self {
+                enqueue_error: Some(error.to_string()),
+                ..Self::ready()
+            }
+        }
+    }
+
+    impl CaptureSoundQueue for FakeCaptureSoundQueue {
+        fn enqueue(&self, _kind: CaptureSoundKind) -> Result<(), String> {
+            self.enqueue_calls.set(self.enqueue_calls.get() + 1);
+            self.enqueue_error.clone().map_or(Ok(()), Err)
         }
     }
 
@@ -2957,6 +3201,96 @@ mod tests {
         prepare_shortcut_audio(&audio, false, false).unwrap();
         assert_eq!(audio.start_calls(), 0);
         assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn shortcut_transaction_starts_audio_before_initial_registration() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::ready(Rc::clone(&shared));
+        let shortcuts = FakeShortcutControl::ready(Rc::clone(&shared));
+
+        apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap();
+
+        assert_eq!(
+            *shared.events.borrow(),
+            vec!["audio.start", "shortcuts.register_next"]
+        );
+        assert!(shared.audio_active.get());
+        assert!(shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn shortcut_transaction_cleans_up_audio_after_registration_failure() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::ready(Rc::clone(&shared));
+        let shortcuts =
+            FakeShortcutControl::registration_failure(Rc::clone(&shared), "register failed");
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap_err();
+
+        assert!(error.contains("register failed"));
+        assert_eq!(
+            *shared.events.borrow(),
+            vec!["audio.start", "shortcuts.register_next", "audio.stop"]
+        );
+        assert!(!shared.audio_active.get());
+        assert!(!shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn shortcut_transaction_reports_registration_cleanup_failure() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::stop_failure(Rc::clone(&shared), "stop failed");
+        let shortcuts =
+            FakeShortcutControl::registration_failure(Rc::clone(&shared), "register failed");
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap_err();
+
+        assert!(error.contains("register failed"));
+        assert!(error.contains("stop failed"));
+    }
+
+    #[test]
+    fn shortcut_transaction_restores_shortcuts_when_disable_stop_fails() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        shared.audio_active.set(true);
+        shared.shortcuts_active.set(true);
+        let audio = FakeTransactionalAudio::stop_failure(Rc::clone(&shared), "stop failed");
+        let shortcuts = FakeShortcutControl::ready(Rc::clone(&shared));
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, false, true).unwrap_err();
+
+        assert!(error.contains("stop failed"));
+        assert_eq!(
+            *shared.events.borrow(),
+            vec![
+                "shortcuts.unregister_previous",
+                "audio.stop",
+                "shortcuts.restore_previous"
+            ]
+        );
+        assert!(shared.audio_active.get());
+        assert!(shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn capture_sound_route_uses_the_persistent_queue_as_primary() {
+        let queue = FakeCaptureSoundQueue::ready();
+
+        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Topic);
+
+        assert_eq!(route, CaptureSoundRoute::Queued);
+        assert_eq!(queue.enqueue_calls.get(), 1);
+    }
+
+    #[test]
+    fn capture_sound_route_uses_fallback_when_the_queue_fails() {
+        let queue = FakeCaptureSoundQueue::unavailable("queue unavailable");
+
+        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Undo);
+
+        assert_eq!(route, CaptureSoundRoute::Fallback(CaptureSoundKind::Undo));
+        assert_eq!(queue.enqueue_calls.get(), 1);
     }
 
     #[test]
