@@ -14,6 +14,7 @@ const FADE_IN_SECONDS: f32 = 0.006;
 const FADE_OUT_SECONDS: f32 = 0.012;
 const PENDING_SOUND_FRESHNESS: Duration = Duration::from_secs(2);
 const COMMAND_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+const ACTIVE_OUTPUT_ID_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const RETRY_DELAYS: [Duration; 5] = [
     Duration::from_millis(100),
     Duration::from_millis(250),
@@ -176,6 +177,7 @@ pub(crate) struct OpenOutput<S> {
     pub stream: S,
     pub sample_rate: u32,
     pub channels: u16,
+    pub device_id: String,
 }
 
 #[cfg_attr(test, allow(dead_code))]
@@ -189,6 +191,8 @@ pub(crate) trait OutputBackend: Send + 'static {
     ) -> Result<OpenOutput<Self::Stream>, String>
     where
         F: FnMut(String) + Send + 'static;
+
+    fn current_default_output_id(&mut self) -> Result<Option<String>, String>;
 }
 
 #[cfg_attr(test, allow(dead_code))]
@@ -207,6 +211,12 @@ impl CpalOutputBackend {
         let device = host
             .default_output_device()
             .ok_or_else(|| "Nenhum dispositivo de audio disponivel".to_string())?;
+        let device_id = device
+            .id()
+            .map_err(|error| {
+                format!("Nao foi possivel identificar a saida de audio atual: {error}")
+            })?
+            .to_string();
         let supported = device
             .default_output_config()
             .map_err(|error| format!("Nao foi possivel consultar a saida de audio: {error}"))?;
@@ -272,7 +282,23 @@ impl CpalOutputBackend {
             stream,
             sample_rate,
             channels,
+            device_id,
         })
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub(crate) fn current_default_output_id() -> Result<Option<String>, String> {
+        let host = cpal::default_host();
+        host.default_output_device()
+            .map(|device| {
+                device
+                    .id()
+                    .map(|device_id| device_id.to_string())
+                    .map_err(|error| {
+                        format!("Nao foi possivel identificar a saida de audio atual: {error}")
+                    })
+            })
+            .transpose()
     }
 }
 
@@ -288,6 +314,10 @@ impl OutputBackend for CpalOutputBackend {
         F: FnMut(String) + Send + 'static,
     {
         Self::open(mixer, on_error)
+    }
+
+    fn current_default_output_id(&mut self) -> Result<Option<String>, String> {
+        Self::current_default_output_id()
     }
 }
 
@@ -388,6 +418,8 @@ struct PendingSound {
     kind: Option<CaptureSoundKind>,
     queued_at: Instant,
 }
+
+type ActiveOutput<S> = (S, Arc<Mutex<CaptureSoundMixer>>, String);
 
 impl PendingSound {
     fn new(kind: CaptureSoundKind, queued_at: Instant) -> Self {
@@ -519,6 +551,7 @@ fn run_audio_worker<B: OutputBackend>(
     let mut desired_active = false;
     let mut stream: Option<B::Stream> = None;
     let mut mixer: Option<Arc<Mutex<CaptureSoundMixer>>> = None;
+    let mut active_device_id: Option<String> = None;
     let mut pending: Option<PendingSound> = None;
     let mut retry_index: Option<usize> = None;
 
@@ -529,9 +562,10 @@ fn run_audio_worker<B: OutputBackend>(
                 Err(RecvTimeoutError::Timeout) => {
                     if desired_active && stream.is_none() {
                         match open_output(&mut backend, &command_tx, &mut pending) {
-                            Ok((new_stream, new_mixer)) => {
+                            Ok((new_stream, new_mixer, new_device_id)) => {
                                 stream = Some(new_stream);
                                 mixer = Some(new_mixer);
+                                active_device_id = Some(new_device_id);
                                 retry_index = None;
                                 update_snapshot(&snapshot, |value| {
                                     value.state = AudioRuntimeState::Ready;
@@ -553,6 +587,20 @@ fn run_audio_worker<B: OutputBackend>(
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             },
+            None if desired_active && stream.is_some() => {
+                match command_rx.recv_timeout(ACTIVE_OUTPUT_ID_POLL_INTERVAL) {
+                    Ok(command) => Some(command),
+                    Err(RecvTimeoutError::Timeout) => {
+                        if default_output_changed(&mut backend, active_device_id.as_deref())
+                            .unwrap_or(false)
+                        {
+                            let _ = command_tx.send(AudioCommand::Rebuild);
+                        }
+                        None
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            }
             None => match command_rx.recv() {
                 Ok(command) => Some(command),
                 Err(_) => break,
@@ -582,9 +630,10 @@ fn run_audio_worker<B: OutputBackend>(
                     value.last_error = None;
                 });
                 let result = match open_output(&mut backend, &command_tx, &mut pending) {
-                    Ok((new_stream, new_mixer)) => {
+                    Ok((new_stream, new_mixer, new_device_id)) => {
                         stream = Some(new_stream);
                         mixer = Some(new_mixer);
+                        active_device_id = Some(new_device_id);
                         update_snapshot(&snapshot, |value| {
                             value.state = AudioRuntimeState::Ready;
                             value.last_error = None;
@@ -604,7 +653,7 @@ fn run_audio_worker<B: OutputBackend>(
                 let started = result.is_ok();
                 if reply.send(result).is_err() && started {
                     desired_active = false;
-                    clear_audio(&mut stream, &mut mixer, &mut pending);
+                    clear_audio(&mut stream, &mut mixer, &mut active_device_id, &mut pending);
                     update_snapshot(&snapshot, |value| {
                         value.state = AudioRuntimeState::Stopped;
                         value.last_error = None;
@@ -618,6 +667,20 @@ fn run_audio_worker<B: OutputBackend>(
                     ));
                     continue;
                 }
+
+                if desired_active
+                    && stream.is_some()
+                    && default_output_changed(&mut backend, active_device_id.as_deref())
+                        .unwrap_or(false)
+                {
+                    pending = Some(PendingSound::new(kind, Instant::now()));
+                    let _ = command_tx.send(AudioCommand::Rebuild);
+                    if reply.send(Ok(())).is_err() {
+                        pending.take();
+                    }
+                    continue;
+                }
+
                 if reply.send(Ok(())).is_err() {
                     continue;
                 }
@@ -634,7 +697,7 @@ fn run_audio_worker<B: OutputBackend>(
             AudioCommand::Stop(reply) => {
                 desired_active = false;
                 retry_index = None;
-                clear_audio(&mut stream, &mut mixer, &mut pending);
+                clear_audio(&mut stream, &mut mixer, &mut active_device_id, &mut pending);
                 update_snapshot(&snapshot, |value| {
                     value.state = AudioRuntimeState::Stopped;
                     value.last_error = None;
@@ -646,16 +709,17 @@ fn run_audio_worker<B: OutputBackend>(
                     continue;
                 }
 
-                clear_active_output(&mut stream, &mut mixer);
+                clear_active_output(&mut stream, &mut mixer, &mut active_device_id);
                 update_snapshot(&snapshot, |value| {
                     value.state = AudioRuntimeState::Reconnecting;
                     value.reconnect_count = value.reconnect_count.saturating_add(1);
                     value.last_error = Some(AudioRuntimeErrorCode::DeviceInvalidated);
                 });
                 match open_output(&mut backend, &command_tx, &mut pending) {
-                    Ok((new_stream, new_mixer)) => {
+                    Ok((new_stream, new_mixer, new_device_id)) => {
                         stream = Some(new_stream);
                         mixer = Some(new_mixer);
+                        active_device_id = Some(new_device_id);
                         retry_index = None;
                         update_snapshot(&snapshot, |value| {
                             value.state = AudioRuntimeState::Ready;
@@ -670,7 +734,7 @@ fn run_audio_worker<B: OutputBackend>(
                 }
             }
             AudioCommand::Shutdown => {
-                clear_audio(&mut stream, &mut mixer, &mut pending);
+                clear_audio(&mut stream, &mut mixer, &mut active_device_id, &mut pending);
                 break;
             }
         }
@@ -681,7 +745,7 @@ fn open_output<B: OutputBackend>(
     backend: &mut B,
     command_tx: &Sender<AudioCommand>,
     pending: &mut Option<PendingSound>,
-) -> Result<(B::Stream, Arc<Mutex<CaptureSoundMixer>>), String> {
+) -> Result<ActiveOutput<B::Stream>, String> {
     let mixer = Arc::new(Mutex::new(CaptureSoundMixer::new(48_000, 2)));
     let rebuild_tx = command_tx.clone();
     let rebuild_requested = Arc::new(AtomicBool::new(false));
@@ -701,21 +765,33 @@ fn open_output<B: OutputBackend>(
         }
     }
 
-    Ok((output.stream, mixer))
+    Ok((output.stream, mixer, output.device_id))
+}
+
+fn default_output_changed<B: OutputBackend>(
+    backend: &mut B,
+    active_device_id: Option<&str>,
+) -> Result<bool, String> {
+    Ok(match backend.current_default_output_id()? {
+        Some(current_device_id) => active_device_id != Some(current_device_id.as_str()),
+        None => true,
+    })
 }
 
 fn clear_audio<S>(
     stream: &mut Option<S>,
     mixer: &mut Option<Arc<Mutex<CaptureSoundMixer>>>,
+    active_device_id: &mut Option<String>,
     pending: &mut Option<PendingSound>,
 ) {
     pending.take();
-    clear_active_output(stream, mixer);
+    clear_active_output(stream, mixer, active_device_id);
 }
 
 fn clear_active_output<S>(
     stream: &mut Option<S>,
     mixer: &mut Option<Arc<Mutex<CaptureSoundMixer>>>,
+    active_device_id: &mut Option<String>,
 ) {
     if let Some(active_mixer) = mixer.as_ref() {
         active_mixer
@@ -725,6 +801,7 @@ fn clear_active_output<S>(
     }
     stream.take();
     mixer.take();
+    active_device_id.take();
 }
 
 fn retry_delay(index: usize) -> Duration {
@@ -766,6 +843,8 @@ mod tests {
         failure: Option<String>,
         current_error_callback: Mutex<Option<FakeErrorCallback>>,
         current_mixer: Mutex<Option<Arc<Mutex<CaptureSoundMixer>>>>,
+        current_default_device: Mutex<String>,
+        current_open_device_id: Mutex<String>,
         next_open_gate: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
@@ -787,6 +866,8 @@ mod tests {
                     failure,
                     current_error_callback: Mutex::new(None),
                     current_mixer: Mutex::new(None),
+                    current_default_device: Mutex::new("wasapi:bluetooth-headset".to_string()),
+                    current_open_device_id: Mutex::new(String::new()),
                     next_open_gate: Mutex::new(None),
                 }),
             }
@@ -837,6 +918,14 @@ mod tests {
             let (release_tx, release_rx) = mpsc::sync_channel(1);
             *self.shared.next_open_gate.lock().unwrap() = Some(release_rx);
             release_tx
+        }
+
+        fn set_default_device(&self, device_id: &str) {
+            *self.shared.current_default_device.lock().unwrap() = device_id.to_string();
+        }
+
+        fn current_open_device_id(&self) -> String {
+            self.shared.current_open_device_id.lock().unwrap().clone()
         }
     }
 
@@ -899,8 +988,10 @@ mod tests {
                 let _ = open_gate.recv();
             }
 
+            let device_id = self.shared.current_default_device.lock().unwrap().clone();
             *self.shared.current_error_callback.lock().unwrap() = Some(Box::new(on_error));
             *self.shared.current_mixer.lock().unwrap() = Some(mixer);
+            *self.shared.current_open_device_id.lock().unwrap() = device_id.clone();
             Ok(OpenOutput {
                 stream: FakeStream {
                     shared: Arc::clone(&self.shared),
@@ -908,7 +999,14 @@ mod tests {
                 },
                 sample_rate: 48_000,
                 channels: 2,
+                device_id,
             })
+        }
+
+        fn current_default_output_id(&mut self) -> Result<Option<String>, String> {
+            Ok(Some(
+                self.shared.current_default_device.lock().unwrap().clone(),
+            ))
         }
     }
 
@@ -1012,6 +1110,44 @@ mod tests {
         ));
         assert_eq!(runtime.snapshot().state, AudioRuntimeState::Ready);
         assert_eq!(backend.drop_count(), 1);
+    }
+
+    #[test]
+    fn runtime_rebuilds_when_default_output_changes_without_stream_error() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        let initial_device = backend.current_open_device_id();
+
+        backend.set_default_device("wasapi:computer-speakers");
+
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        assert_ne!(backend.current_open_device_id(), initial_device);
+    }
+
+    #[test]
+    fn runtime_keeps_fresh_sound_when_enqueue_observes_default_output_change() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        let initial_device = backend.current_open_device_id();
+
+        backend.set_default_device("wasapi:computer-speakers");
+        runtime.enqueue(CaptureSoundKind::Text).unwrap();
+
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        assert_ne!(backend.current_open_device_id(), initial_device);
+        assert!(backend.queued_frames() > 0);
     }
 
     #[test]
