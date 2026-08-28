@@ -1,13 +1,26 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 const GAP_SECONDS: f32 = 0.015;
 const FADE_IN_SECONDS: f32 = 0.006;
 const FADE_OUT_SECONDS: f32 = 0.012;
+const PENDING_SOUND_FRESHNESS: Duration = Duration::from_secs(2);
+const COMMAND_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+const RETRY_DELAYS: [Duration; 5] = [
+    Duration::from_millis(100),
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+];
 
 const TEXT_PROFILE: [ToneStep; 2] = [
     ToneStep::new(620.0, 0.07, 0.30),
@@ -137,9 +150,20 @@ impl CaptureSoundMixer {
     }
 
     pub(crate) fn fill_f32(&mut self, output: &mut [f32]) {
+        self.fill(output);
+    }
+
+    fn fill<T>(&mut self, output: &mut [T])
+    where
+        T: cpal::FromSample<f32>,
+    {
         for sample in output.iter_mut() {
-            *sample = self.samples.pop_front().unwrap_or(0.0);
+            *sample = T::from_sample_(self.samples.pop_front().unwrap_or(0.0));
         }
+    }
+
+    fn clear(&mut self) {
+        self.samples.clear();
     }
 
     pub(crate) fn queued_frames(&self) -> usize {
@@ -159,6 +183,7 @@ pub(crate) trait OutputBackend: Send + 'static {
     type Stream: Send + 'static;
 
     fn open<F>(
+        &mut self,
         mixer: Arc<Mutex<CaptureSoundMixer>>,
         on_error: F,
     ) -> Result<OpenOutput<Self::Stream>, String>
@@ -255,6 +280,7 @@ impl OutputBackend for CpalOutputBackend {
     type Stream = cpal::Stream;
 
     fn open<F>(
+        &mut self,
         mixer: Arc<Mutex<CaptureSoundMixer>>,
         on_error: F,
     ) -> Result<OpenOutput<Self::Stream>, String>
@@ -290,18 +316,27 @@ where
 {
     device
         .build_output_stream(
-            config.clone(),
+            *config,
             move |output: &mut [T], _| {
-                let mut samples = vec![0.0; output.len()];
                 if let Ok(mut mixer) = mixer.try_lock() {
-                    mixer.fill_f32(&mut samples);
+                    mixer.fill(output);
+                } else {
+                    write_silence(output);
                 }
-                write_converted_samples(&samples, output);
             },
             move |error| on_error(error.to_string()),
             None,
         )
         .map_err(|error| format!("Nao foi possivel abrir a saida de audio: {error}"))
+}
+
+fn write_silence<T>(output: &mut [T])
+where
+    T: cpal::FromSample<f32>,
+{
+    for sample in output {
+        *sample = T::from_sample_(0.0);
+    }
 }
 
 fn write_converted_samples<T>(input: &[f32], output: &mut [T])
@@ -313,9 +348,569 @@ where
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AudioRuntimeState {
+    Stopped,
+    Starting,
+    Ready,
+    Reconnecting,
+    Failed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AudioRuntimeErrorCode {
+    OutputUnavailable,
+    DeviceInvalidated,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct AudioRuntimeSnapshot {
+    pub(crate) state: AudioRuntimeState,
+    pub(crate) backend: &'static str,
+    pub(crate) reconnect_count: u32,
+    pub(crate) last_error: Option<AudioRuntimeErrorCode>,
+}
+
+impl Default for AudioRuntimeSnapshot {
+    fn default() -> Self {
+        Self {
+            state: AudioRuntimeState::Stopped,
+            backend: "wasapi_shared",
+            reconnect_count: 0,
+            last_error: None,
+        }
+    }
+}
+
+struct PendingSound {
+    kind: Option<CaptureSoundKind>,
+    queued_at: Instant,
+}
+
+impl PendingSound {
+    fn new(kind: CaptureSoundKind, queued_at: Instant) -> Self {
+        Self {
+            kind: Some(kind),
+            queued_at,
+        }
+    }
+
+    fn take_if_fresh(&mut self, now: Instant) -> Option<CaptureSoundKind> {
+        let kind = self.kind.take()?;
+        let age = now
+            .checked_duration_since(self.queued_at)
+            .unwrap_or_default();
+        (age <= PENDING_SOUND_FRESHNESS).then_some(kind)
+    }
+}
+
+enum AudioCommand {
+    Start(SyncSender<Result<(), String>>),
+    Enqueue(CaptureSoundKind, SyncSender<Result<(), String>>),
+    Stop(SyncSender<Result<(), String>>),
+    Rebuild,
+    Shutdown,
+}
+
+pub(crate) struct AudioRuntime {
+    command_tx: Sender<AudioCommand>,
+    snapshot: Arc<Mutex<AudioRuntimeSnapshot>>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl AudioRuntime {
+    pub(crate) fn new() -> Self {
+        Self::with_backend(CpalOutputBackend)
+    }
+
+    fn with_backend<B: OutputBackend>(backend: B) -> Self {
+        let (command_tx, command_rx) = mpsc::channel();
+        let snapshot = Arc::new(Mutex::new(AudioRuntimeSnapshot::default()));
+        let worker_snapshot = Arc::clone(&snapshot);
+        let worker_tx = command_tx.clone();
+        let worker = thread::Builder::new()
+            .name("capture-audio-supervisor".to_string())
+            .spawn(move || run_audio_worker(backend, command_rx, worker_tx, worker_snapshot))
+            .expect("failed to start capture audio supervisor");
+
+        Self {
+            command_tx,
+            snapshot,
+            worker: Mutex::new(Some(worker)),
+        }
+    }
+
+    pub(crate) fn start(&self, timeout: Duration) -> Result<(), String> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        self.command_tx
+            .send(AudioCommand::Start(reply_tx))
+            .map_err(|_| "O supervisor de audio nao esta disponivel".to_string())?;
+        reply_rx
+            .recv_timeout(timeout)
+            .map_err(|error| match error {
+                RecvTimeoutError::Timeout => {
+                    "Tempo esgotado ao preparar a saida persistente de audio".to_string()
+                }
+                RecvTimeoutError::Disconnected => {
+                    "O supervisor de audio foi encerrado antes de responder".to_string()
+                }
+            })?
+    }
+
+    pub(crate) fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        self.command_tx
+            .send(AudioCommand::Enqueue(kind, reply_tx))
+            .map_err(|_| "O supervisor de audio nao esta disponivel".to_string())?;
+        receive_command_reply(reply_rx)
+    }
+
+    pub(crate) fn stop(&self) -> Result<(), String> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        self.command_tx
+            .send(AudioCommand::Stop(reply_tx))
+            .map_err(|_| "O supervisor de audio nao esta disponivel".to_string())?;
+        receive_command_reply(reply_rx)
+    }
+
+    pub(crate) fn snapshot(&self) -> AudioRuntimeSnapshot {
+        lock_snapshot(&self.snapshot).clone()
+    }
+}
+
+impl Default for AudioRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for AudioRuntime {
+    fn drop(&mut self) {
+        let _ = self.command_tx.send(AudioCommand::Shutdown);
+        let mut worker = self
+            .worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(worker) = worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn receive_command_reply(reply_rx: Receiver<Result<(), String>>) -> Result<(), String> {
+    reply_rx
+        .recv_timeout(COMMAND_RESPONSE_TIMEOUT)
+        .map_err(|error| match error {
+            RecvTimeoutError::Timeout => "O supervisor de audio nao respondeu a tempo".to_string(),
+            RecvTimeoutError::Disconnected => {
+                "O supervisor de audio foi encerrado antes de responder".to_string()
+            }
+        })?
+}
+
+fn run_audio_worker<B: OutputBackend>(
+    mut backend: B,
+    command_rx: Receiver<AudioCommand>,
+    command_tx: Sender<AudioCommand>,
+    snapshot: Arc<Mutex<AudioRuntimeSnapshot>>,
+) {
+    let mut desired_active = false;
+    let mut stream: Option<B::Stream> = None;
+    let mut mixer: Option<Arc<Mutex<CaptureSoundMixer>>> = None;
+    let mut pending: Option<PendingSound> = None;
+    let mut retry_index: Option<usize> = None;
+
+    loop {
+        let command = match retry_index {
+            Some(index) => match command_rx.recv_timeout(retry_delay(index)) {
+                Ok(command) => Some(command),
+                Err(RecvTimeoutError::Timeout) => {
+                    if desired_active && stream.is_none() {
+                        match open_output(&mut backend, &command_tx, &mut pending) {
+                            Ok((new_stream, new_mixer)) => {
+                                stream = Some(new_stream);
+                                mixer = Some(new_mixer);
+                                retry_index = None;
+                                update_snapshot(&snapshot, |value| {
+                                    value.state = AudioRuntimeState::Ready;
+                                });
+                            }
+                            Err(_) => {
+                                retry_index = Some(index.saturating_add(1));
+                                update_snapshot(&snapshot, |value| {
+                                    value.state = AudioRuntimeState::Reconnecting;
+                                    value.last_error =
+                                        Some(AudioRuntimeErrorCode::OutputUnavailable);
+                                });
+                            }
+                        }
+                    } else {
+                        retry_index = None;
+                    }
+                    None
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match command_rx.recv() {
+                Ok(command) => Some(command),
+                Err(_) => break,
+            },
+        };
+
+        let Some(command) = command else {
+            continue;
+        };
+
+        match command {
+            AudioCommand::Start(reply) => {
+                if desired_active && stream.is_some() {
+                    let _ = reply.send(Ok(()));
+                    continue;
+                }
+                if desired_active {
+                    let _ = reply.send(Err(
+                        "A saida persistente de audio esta sendo reconectada".to_string()
+                    ));
+                    continue;
+                }
+
+                desired_active = true;
+                update_snapshot(&snapshot, |value| {
+                    value.state = AudioRuntimeState::Starting;
+                    value.last_error = None;
+                });
+                let result = match open_output(&mut backend, &command_tx, &mut pending) {
+                    Ok((new_stream, new_mixer)) => {
+                        stream = Some(new_stream);
+                        mixer = Some(new_mixer);
+                        update_snapshot(&snapshot, |value| {
+                            value.state = AudioRuntimeState::Ready;
+                            value.last_error = None;
+                        });
+                        Ok(())
+                    }
+                    Err(error) => {
+                        desired_active = false;
+                        update_snapshot(&snapshot, |value| {
+                            value.state = AudioRuntimeState::Failed;
+                            value.last_error = Some(AudioRuntimeErrorCode::OutputUnavailable);
+                        });
+                        Err(error)
+                    }
+                };
+
+                let started = result.is_ok();
+                if reply.send(result).is_err() && started {
+                    desired_active = false;
+                    clear_audio(&mut stream, &mut mixer, &mut pending);
+                    update_snapshot(&snapshot, |value| {
+                        value.state = AudioRuntimeState::Stopped;
+                        value.last_error = None;
+                    });
+                }
+            }
+            AudioCommand::Enqueue(kind, reply) => {
+                if mixer.is_none() && !desired_active {
+                    let _ = reply.send(Err(
+                        "A saida persistente de audio nao esta ativa".to_string()
+                    ));
+                    continue;
+                }
+                if reply.send(Ok(())).is_err() {
+                    continue;
+                }
+
+                if let Some(active_mixer) = mixer.as_ref() {
+                    let mut active_mixer = active_mixer
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    active_mixer.enqueue(kind);
+                } else if desired_active {
+                    pending = Some(PendingSound::new(kind, Instant::now()));
+                }
+            }
+            AudioCommand::Stop(reply) => {
+                desired_active = false;
+                retry_index = None;
+                clear_audio(&mut stream, &mut mixer, &mut pending);
+                update_snapshot(&snapshot, |value| {
+                    value.state = AudioRuntimeState::Stopped;
+                    value.last_error = None;
+                });
+                let _ = reply.send(Ok(()));
+            }
+            AudioCommand::Rebuild => {
+                if !desired_active || stream.is_none() {
+                    continue;
+                }
+
+                clear_active_output(&mut stream, &mut mixer);
+                update_snapshot(&snapshot, |value| {
+                    value.state = AudioRuntimeState::Reconnecting;
+                    value.reconnect_count = value.reconnect_count.saturating_add(1);
+                    value.last_error = Some(AudioRuntimeErrorCode::DeviceInvalidated);
+                });
+                match open_output(&mut backend, &command_tx, &mut pending) {
+                    Ok((new_stream, new_mixer)) => {
+                        stream = Some(new_stream);
+                        mixer = Some(new_mixer);
+                        retry_index = None;
+                        update_snapshot(&snapshot, |value| {
+                            value.state = AudioRuntimeState::Ready;
+                        });
+                    }
+                    Err(_) => {
+                        retry_index = Some(0);
+                        update_snapshot(&snapshot, |value| {
+                            value.last_error = Some(AudioRuntimeErrorCode::OutputUnavailable);
+                        });
+                    }
+                }
+            }
+            AudioCommand::Shutdown => {
+                clear_audio(&mut stream, &mut mixer, &mut pending);
+                break;
+            }
+        }
+    }
+}
+
+fn open_output<B: OutputBackend>(
+    backend: &mut B,
+    command_tx: &Sender<AudioCommand>,
+    pending: &mut Option<PendingSound>,
+) -> Result<(B::Stream, Arc<Mutex<CaptureSoundMixer>>), String> {
+    let mixer = Arc::new(Mutex::new(CaptureSoundMixer::new(48_000, 2)));
+    let rebuild_tx = command_tx.clone();
+    let rebuild_requested = Arc::new(AtomicBool::new(false));
+    let output = backend.open(Arc::clone(&mixer), move |_| {
+        if !rebuild_requested.swap(true, Ordering::AcqRel) {
+            let _ = rebuild_tx.send(AudioCommand::Rebuild);
+        }
+    })?;
+
+    {
+        let mut active_mixer = mixer.lock().unwrap_or_else(|error| error.into_inner());
+        *active_mixer = CaptureSoundMixer::new(output.sample_rate, output.channels);
+        if let Some(mut queued) = pending.take() {
+            if let Some(kind) = queued.take_if_fresh(Instant::now()) {
+                active_mixer.enqueue(kind);
+            }
+        }
+    }
+
+    Ok((output.stream, mixer))
+}
+
+fn clear_audio<S>(
+    stream: &mut Option<S>,
+    mixer: &mut Option<Arc<Mutex<CaptureSoundMixer>>>,
+    pending: &mut Option<PendingSound>,
+) {
+    pending.take();
+    clear_active_output(stream, mixer);
+}
+
+fn clear_active_output<S>(
+    stream: &mut Option<S>,
+    mixer: &mut Option<Arc<Mutex<CaptureSoundMixer>>>,
+) {
+    if let Some(active_mixer) = mixer.as_ref() {
+        active_mixer
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+    }
+    stream.take();
+    mixer.take();
+}
+
+fn retry_delay(index: usize) -> Duration {
+    RETRY_DELAYS[index.min(RETRY_DELAYS.len() - 1)]
+}
+
+fn lock_snapshot(
+    snapshot: &Mutex<AudioRuntimeSnapshot>,
+) -> std::sync::MutexGuard<'_, AudioRuntimeSnapshot> {
+    snapshot.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn update_snapshot(
+    snapshot: &Mutex<AudioRuntimeSnapshot>,
+    update: impl FnOnce(&mut AudioRuntimeSnapshot),
+) {
+    update(&mut lock_snapshot(snapshot));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[derive(Clone)]
+    struct FakeBackend {
+        shared: Arc<FakeBackendShared>,
+    }
+
+    type FakeErrorCallback = Box<dyn FnMut(String) + Send>;
+
+    struct FakeBackendShared {
+        open_count: AtomicUsize,
+        drop_count: AtomicUsize,
+        failures_remaining: AtomicUsize,
+        failure: Option<String>,
+        current_error_callback: Mutex<Option<FakeErrorCallback>>,
+        current_mixer: Mutex<Option<Arc<Mutex<CaptureSoundMixer>>>>,
+        next_open_gate: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    impl FakeBackend {
+        fn succeeds() -> Self {
+            Self::with_failures(0, None)
+        }
+
+        fn fails_with(error: &str) -> Self {
+            Self::with_failures(usize::MAX, Some(error.to_string()))
+        }
+
+        fn with_failures(failures: usize, failure: Option<String>) -> Self {
+            Self {
+                shared: Arc::new(FakeBackendShared {
+                    open_count: AtomicUsize::new(0),
+                    drop_count: AtomicUsize::new(0),
+                    failures_remaining: AtomicUsize::new(failures),
+                    failure,
+                    current_error_callback: Mutex::new(None),
+                    current_mixer: Mutex::new(None),
+                    next_open_gate: Mutex::new(None),
+                }),
+            }
+        }
+
+        fn open_count(&self) -> usize {
+            self.shared.open_count.load(Ordering::SeqCst)
+        }
+
+        fn drop_count(&self) -> usize {
+            self.shared.drop_count.load(Ordering::SeqCst)
+        }
+
+        fn invalidate_current_stream(&self) {
+            let callback = self.shared.current_error_callback.lock().unwrap().take();
+            if let Some(mut callback) = callback {
+                callback("device invalidated".to_string());
+            }
+        }
+
+        fn invalidate_current_stream_twice(&self) {
+            let callback = self.shared.current_error_callback.lock().unwrap().take();
+            if let Some(mut callback) = callback {
+                callback("device invalidated".to_string());
+                callback("device invalidated again".to_string());
+            }
+        }
+
+        fn wait_for_open_count(&self, expected: usize, timeout: Duration) -> bool {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                if self.open_count() >= expected {
+                    return true;
+                }
+                thread::yield_now();
+            }
+            self.open_count() >= expected
+        }
+
+        fn queued_frames(&self) -> usize {
+            let mixer = self.shared.current_mixer.lock().unwrap().clone();
+            mixer
+                .map(|mixer| mixer.lock().unwrap().queued_frames())
+                .unwrap_or(0)
+        }
+
+        fn block_next_open(&self) -> mpsc::SyncSender<()> {
+            let (release_tx, release_rx) = mpsc::sync_channel(1);
+            *self.shared.next_open_gate.lock().unwrap() = Some(release_rx);
+            release_tx
+        }
+    }
+
+    struct FakeStream {
+        shared: Arc<FakeBackendShared>,
+        owner_thread: thread::ThreadId,
+    }
+
+    impl Drop for FakeStream {
+        fn drop(&mut self) {
+            assert_eq!(thread::current().id(), self.owner_thread);
+            self.shared.drop_count.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn wait_for_state(
+        runtime: &AudioRuntime,
+        expected: AudioRuntimeState,
+        timeout: Duration,
+    ) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if runtime.snapshot().state == expected {
+                return true;
+            }
+            thread::yield_now();
+        }
+        runtime.snapshot().state == expected
+    }
+
+    impl OutputBackend for FakeBackend {
+        type Stream = FakeStream;
+
+        fn open<F>(
+            &mut self,
+            mixer: Arc<Mutex<CaptureSoundMixer>>,
+            on_error: F,
+        ) -> Result<OpenOutput<Self::Stream>, String>
+        where
+            F: FnMut(String) + Send + 'static,
+        {
+            self.shared.open_count.fetch_add(1, Ordering::SeqCst);
+            if self
+                .shared
+                .failures_remaining
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
+                    remaining.checked_sub(1)
+                })
+                .is_ok()
+            {
+                return Err(self
+                    .shared
+                    .failure
+                    .clone()
+                    .unwrap_or_else(|| "temporary failure".to_string()));
+            }
+
+            let open_gate = self.shared.next_open_gate.lock().unwrap().take();
+            if let Some(open_gate) = open_gate {
+                let _ = open_gate.recv();
+            }
+
+            *self.shared.current_error_callback.lock().unwrap() = Some(Box::new(on_error));
+            *self.shared.current_mixer.lock().unwrap() = Some(mixer);
+            Ok(OpenOutput {
+                stream: FakeStream {
+                    shared: Arc::clone(&self.shared),
+                    owner_thread: thread::current().id(),
+                },
+                sample_rate: 48_000,
+                channels: 2,
+            })
+        }
+    }
 
     #[test]
     fn profiles_preserve_the_existing_native_sound_contract() {
@@ -388,5 +983,173 @@ mod tests {
         assert!(validate_output_config(0, 48_000).is_err());
         assert!(validate_output_config(2, 0).is_err());
         assert!(validate_output_config(2, 48_000).is_ok());
+    }
+
+    #[test]
+    fn runtime_keeps_the_output_open_until_shortcuts_stop() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        runtime.start(Duration::from_secs(1)).unwrap();
+        assert_eq!(runtime.snapshot().state, AudioRuntimeState::Ready);
+        assert_eq!(backend.open_count(), 1);
+        runtime.stop().unwrap();
+        assert_eq!(runtime.snapshot().state, AudioRuntimeState::Stopped);
+        assert_eq!(backend.drop_count(), 1);
+    }
+
+    #[test]
+    fn runtime_rebuilds_an_invalidated_default_output() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend.invalidate_current_stream();
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        assert_eq!(runtime.snapshot().state, AudioRuntimeState::Ready);
+        assert_eq!(backend.drop_count(), 1);
+    }
+
+    #[test]
+    fn runtime_snapshot_keeps_normalized_recovery_history() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend.invalidate_current_stream();
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        let snapshot = runtime.snapshot();
+        assert_eq!(snapshot.reconnect_count, 1);
+        assert_eq!(
+            snapshot.last_error,
+            Some(AudioRuntimeErrorCode::DeviceInvalidated)
+        );
+    }
+
+    #[test]
+    fn runtime_coalesces_repeated_errors_from_the_same_stream() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend.invalidate_current_stream_twice();
+        runtime.stop().unwrap();
+        assert_eq!(backend.open_count(), 2);
+    }
+
+    #[test]
+    fn runtime_refuses_to_report_ready_when_no_output_can_open() {
+        let backend = FakeBackend::fails_with("device unavailable");
+        let runtime = AudioRuntime::with_backend(backend);
+        let error = runtime.start(Duration::from_millis(200)).unwrap_err();
+        assert!(error.contains("device unavailable"));
+        assert_eq!(runtime.snapshot().state, AudioRuntimeState::Failed);
+    }
+
+    #[test]
+    fn runtime_retries_rebuild_until_the_default_output_recovers() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend.shared.failures_remaining.store(2, Ordering::SeqCst);
+        backend.invalidate_current_stream();
+        assert!(backend.wait_for_open_count(4, Duration::from_secs(2)));
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        assert_eq!(runtime.snapshot().state, AudioRuntimeState::Ready);
+    }
+
+    #[test]
+    fn stop_clears_samples_waiting_in_the_persistent_mixer() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        runtime.enqueue(CaptureSoundKind::Topic).unwrap();
+        assert!(backend.queued_frames() > 0);
+        runtime.stop().unwrap();
+        assert_eq!(backend.queued_frames(), 0);
+    }
+
+    #[test]
+    fn timed_out_enqueue_is_not_replayed_after_a_blocked_rebuild() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        let release_open = backend.block_next_open();
+        backend.invalidate_current_stream();
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+
+        thread::scope(|scope| {
+            let (result_tx, result_rx) = mpsc::sync_channel(1);
+            let runtime_ref = &runtime;
+            scope.spawn(move || {
+                let _ = result_tx.send(runtime_ref.enqueue(CaptureSoundKind::Text));
+            });
+            let error = result_rx
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap_err();
+            assert!(error.contains("nao respondeu a tempo"));
+            release_open.send(()).unwrap();
+        });
+
+        assert!(wait_for_state(
+            &runtime,
+            AudioRuntimeState::Ready,
+            Duration::from_secs(1)
+        ));
+        runtime.start(Duration::from_secs(1)).unwrap();
+        assert_eq!(backend.queued_frames(), 0);
+    }
+
+    #[test]
+    fn stale_confirmation_is_not_replayed_after_a_long_reconnect() {
+        let mut pending = PendingSound::new(CaptureSoundKind::Text, Instant::now());
+        assert!(pending
+            .take_if_fresh(Instant::now() + Duration::from_secs(3))
+            .is_none());
+    }
+
+    #[test]
+    fn worker_shutdown_does_not_wait_for_the_retry_cap() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend
+            .shared
+            .failures_remaining
+            .store(usize::MAX, Ordering::SeqCst);
+        backend.invalidate_current_stream();
+        assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+        let started = Instant::now();
+        runtime.stop().unwrap();
+        assert!(started.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn retry_schedule_reaches_and_stays_at_the_two_second_cap() {
+        let delays: Vec<_> = (0..7).map(retry_delay).collect();
+        assert_eq!(
+            delays,
+            vec![
+                Duration::from_millis(100),
+                Duration::from_millis(250),
+                Duration::from_millis(500),
+                Duration::from_secs(1),
+                Duration::from_secs(2),
+                Duration::from_secs(2),
+                Duration::from_secs(2),
+            ]
+        );
     }
 }
