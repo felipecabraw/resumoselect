@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 arboard = "3.6"
 base64 = "0.22"
+cpal = "0.18.2"
 ed25519-dalek = "3.0"
 image = "0.24"
 keyring = "4.1"

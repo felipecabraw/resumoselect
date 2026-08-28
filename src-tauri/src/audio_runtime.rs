@@ -1,6 +1,9 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 const GAP_SECONDS: f32 = 0.015;
 const FADE_IN_SECONDS: f32 = 0.006;
@@ -144,6 +147,172 @@ impl CaptureSoundMixer {
     }
 }
 
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) struct OpenOutput<S> {
+    pub stream: S,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) trait OutputBackend: Send + 'static {
+    type Stream: Send + 'static;
+
+    fn open<F>(
+        mixer: Arc<Mutex<CaptureSoundMixer>>,
+        on_error: F,
+    ) -> Result<OpenOutput<Self::Stream>, String>
+    where
+        F: FnMut(String) + Send + 'static;
+}
+
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) struct CpalOutputBackend;
+
+impl CpalOutputBackend {
+    #[cfg_attr(test, allow(dead_code))]
+    pub(crate) fn open<F>(
+        mixer: Arc<Mutex<CaptureSoundMixer>>,
+        on_error: F,
+    ) -> Result<OpenOutput<cpal::Stream>, String>
+    where
+        F: FnMut(String) + Send + 'static,
+    {
+        let host = cpal::default_host();
+        let device = host
+            .default_output_device()
+            .ok_or_else(|| "Nenhum dispositivo de audio disponivel".to_string())?;
+        let supported = device
+            .default_output_config()
+            .map_err(|error| format!("Nao foi possivel consultar a saida de audio: {error}"))?;
+        let sample_rate = supported.sample_rate();
+        let channels = supported.channels();
+        validate_output_config(channels, sample_rate)?;
+
+        let config = supported.config();
+        let stream = match supported.sample_format() {
+            cpal::SampleFormat::I8 => {
+                build_output_stream::<i8, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::I16 => {
+                build_output_stream::<i16, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::I24 => {
+                build_output_stream::<cpal::I24, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::I32 => {
+                build_output_stream::<i32, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::I64 => {
+                build_output_stream::<i64, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::U8 => {
+                build_output_stream::<u8, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::U16 => {
+                build_output_stream::<u16, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::U24 => {
+                build_output_stream::<cpal::U24, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::U32 => {
+                build_output_stream::<u32, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::U64 => {
+                build_output_stream::<u64, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::F32 => {
+                build_output_stream::<f32, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::F64 => {
+                build_output_stream::<f64, F>(&device, &config, mixer, on_error)
+            }
+            cpal::SampleFormat::DsdU8 | cpal::SampleFormat::DsdU16 | cpal::SampleFormat::DsdU32 => {
+                Err(format!(
+                    "Formato de audio sem conversao PCM suportada: {}",
+                    supported.sample_format()
+                ))
+            }
+            _ => Err(format!(
+                "Formato de audio nao suportado: {}",
+                supported.sample_format()
+            )),
+        }?;
+
+        stream
+            .play()
+            .map_err(|error| format!("Nao foi possivel iniciar a saida de audio: {error}"))?;
+
+        Ok(OpenOutput {
+            stream,
+            sample_rate,
+            channels,
+        })
+    }
+}
+
+impl OutputBackend for CpalOutputBackend {
+    type Stream = cpal::Stream;
+
+    fn open<F>(
+        mixer: Arc<Mutex<CaptureSoundMixer>>,
+        on_error: F,
+    ) -> Result<OpenOutput<Self::Stream>, String>
+    where
+        F: FnMut(String) + Send + 'static,
+    {
+        Self::open(mixer, on_error)
+    }
+}
+
+fn validate_output_config(channels: u16, sample_rate: u32) -> Result<(), String> {
+    if channels == 0 {
+        return Err("A saida de audio deve ter pelo menos um canal".to_string());
+    }
+
+    if sample_rate == 0 {
+        return Err("A saida de audio deve ter taxa de amostragem positiva".to_string());
+    }
+
+    Ok(())
+}
+
+#[cfg_attr(test, allow(dead_code))]
+fn build_output_stream<T, F>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    mixer: Arc<Mutex<CaptureSoundMixer>>,
+    mut on_error: F,
+) -> Result<cpal::Stream, String>
+where
+    T: cpal::SizedSample + cpal::FromSample<f32>,
+    F: FnMut(String) + Send + 'static,
+{
+    device
+        .build_output_stream(
+            config.clone(),
+            move |output: &mut [T], _| {
+                let mut samples = vec![0.0; output.len()];
+                if let Ok(mut mixer) = mixer.try_lock() {
+                    mixer.fill_f32(&mut samples);
+                }
+                write_converted_samples(&samples, output);
+            },
+            move |error| on_error(error.to_string()),
+            None,
+        )
+        .map_err(|error| format!("Nao foi possivel abrir a saida de audio: {error}"))
+}
+
+fn write_converted_samples<T>(input: &[f32], output: &mut [T])
+where
+    T: cpal::FromSample<f32>,
+{
+    for (input_sample, output_sample) in input.iter().zip(output.iter_mut()) {
+        *output_sample = T::from_sample_(*input_sample);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +373,20 @@ mod tests {
         mixer.fill_f32(&mut output);
         assert_eq!(mixer.queued_frames(), 0);
         assert!(output.iter().any(|sample| *sample != 0.0));
+    }
+
+    #[test]
+    fn output_writer_converts_f32_samples_without_changing_silence_or_polarity() {
+        let input = [-1.0_f32, 0.0, 1.0];
+        let mut i16_output = [0_i16; 3];
+        write_converted_samples(&input, &mut i16_output);
+        assert_eq!(i16_output, [i16::MIN, 0, i16::MAX]);
+    }
+
+    #[test]
+    fn default_output_config_requires_at_least_one_channel_and_positive_rate() {
+        assert!(validate_output_config(0, 48_000).is_err());
+        assert!(validate_output_config(2, 0).is_err());
+        assert!(validate_output_config(2, 48_000).is_ok());
     }
 }
