@@ -344,6 +344,16 @@ struct DiagnosticStorage {
 }
 
 #[derive(Debug, Serialize)]
+struct DiagnosticAudio {
+    state: audio_runtime::AudioRuntimeState,
+    backend: &'static str,
+    #[serde(rename = "reconnectCount")]
+    reconnect_count: u32,
+    #[serde(rename = "lastError")]
+    last_error: Option<audio_runtime::AudioRuntimeErrorCode>,
+}
+
+#[derive(Debug, Serialize)]
 struct DiagnosticReport {
     #[serde(rename = "reportSchemaVersion")]
     report_schema_version: u32,
@@ -352,6 +362,7 @@ struct DiagnosticReport {
     application: DiagnosticApplication,
     runtime: DiagnosticRuntime,
     storage: DiagnosticStorage,
+    audio: DiagnosticAudio,
 }
 
 fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -765,6 +776,7 @@ fn table_count(connection: &Connection, table: &str) -> Result<i64, String> {
 fn build_diagnostic_report(
     connection: &Connection,
     database: &Path,
+    audio: audio_runtime::AudioRuntimeSnapshot,
 ) -> Result<DiagnosticReport, String> {
     let database_bytes = fs::metadata(database)
         .map(|metadata| metadata.len())
@@ -780,7 +792,7 @@ fn build_diagnostic_report(
         .map_err(|error| format!("Não foi possível consultar a versão do SQLite: {error}"))?;
 
     Ok(DiagnosticReport {
-        report_schema_version: 1,
+        report_schema_version: 2,
         generated_at: database_timestamp(connection)?,
         application: DiagnosticApplication {
             name: "ResumoSelect",
@@ -803,6 +815,12 @@ fn build_diagnostic_report(
             deleted_document_count: table_count(connection, "deleted_documents")?,
             journal_mode,
             schema_version,
+        },
+        audio: DiagnosticAudio {
+            state: audio.state,
+            backend: audio.backend,
+            reconnect_count: audio.reconnect_count,
+            last_error: audio.last_error,
         },
     })
 }
@@ -2613,7 +2631,8 @@ fn export_diagnostic_report(app: AppHandle, window: WebviewWindow) -> Result<boo
     ensure_window(&window, "main")?;
     let database = database_path(&app)?;
     let connection = open_database(&app)?;
-    let report = build_diagnostic_report(&connection, &database)?;
+    let audio = app.state::<AppState>().audio_runtime.snapshot();
+    let report = build_diagnostic_report(&connection, &database, audio)?;
     let bytes = serde_json::to_vec_pretty(&report)
         .map_err(|error| format!("Não foi possível preparar o diagnóstico: {error}"))?;
     let Some(path) = app
@@ -3690,6 +3709,7 @@ mod tests {
         let report = build_diagnostic_report(
             &connection,
             Path::new("C:/Users/Pessoa/segredo/resumoselect.sqlite"),
+            audio_runtime::AudioRuntimeSnapshot::default(),
         )
         .unwrap();
         let json = serde_json::to_string(&report).unwrap();
@@ -3699,6 +3719,30 @@ mod tests {
         assert!(!json.contains("Users"));
         assert!(!json.contains("Pessoa"));
         assert!(!json.contains("segredo"));
+    }
+
+    #[test]
+    fn diagnostic_report_contains_audio_metadata_but_no_device_identifiers() {
+        let connection = Connection::open_in_memory().unwrap();
+        prepare_database(&connection).unwrap();
+        let audio = audio_runtime::AudioRuntimeSnapshot {
+            state: audio_runtime::AudioRuntimeState::Reconnecting,
+            backend: "wasapi_shared",
+            reconnect_count: 2,
+            last_error: Some(audio_runtime::AudioRuntimeErrorCode::DeviceInvalidated),
+        };
+
+        let report = build_diagnostic_report(
+            &connection,
+            Path::new("C:/Users/Pessoa/segredo/resumoselect.sqlite"),
+            audio,
+        )
+        .unwrap();
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("\"backend\":\"wasapi_shared\""));
+        assert!(json.contains("\"reconnectCount\":2"));
+        assert!(!json.contains("Headphones"));
+        assert!(!json.contains("Bluetooth device name"));
     }
 
     #[test]
