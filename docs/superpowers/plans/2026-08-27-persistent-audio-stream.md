@@ -702,3 +702,79 @@ git commit -m "test: verify persistent capture audio runtime"
 ```
 
 Do not add the generated installer, `media/`, or `public/social/`. Do not push or publish.
+
+### Task 8: Detect silent changes to the Windows default output
+
+**Files:**
+- Modify: `src-tauri/src/audio_runtime.rs`
+- Test: `src-tauri/src/audio_runtime.rs`
+
+**Interfaces:**
+- Consumes: the Task 4 supervisor, Task 3 `OutputBackend`, and the current CPAL default-output adapter.
+- Produces:
+  - `OpenOutput<S> { stream: S, sample_rate: u32, channels: u16, device_id: String }`
+  - `OutputBackend::current_default_output_id(&mut self) -> Result<Option<String>, String>`
+  - `CpalOutputBackend::current_default_output_id()` based on `default_output_device().id().to_string()`
+
+- [ ] **Step 1: Write the failing silent-output-switch test**
+
+Extend the existing fake backend only inside the test module with a mutable default-device identity and add:
+
+```rust
+#[test]
+fn runtime_rebuilds_when_default_output_changes_without_stream_error() {
+    let backend = FakeBackend::succeeds();
+    let runtime = AudioRuntime::with_backend(backend.clone());
+    runtime.start(Duration::from_secs(1)).unwrap();
+    let initial_device = backend.current_open_device_id();
+
+    backend.set_default_device("wasapi:computer-speakers");
+
+    assert!(backend.wait_for_open_count(2, Duration::from_secs(1)));
+    assert!(wait_for_state(
+        &runtime,
+        AudioRuntimeState::Ready,
+        Duration::from_secs(1)
+    ));
+    assert_ne!(backend.current_open_device_id(), initial_device);
+}
+```
+
+The fake must not invoke the stream error callback in this test; the only trigger is the changed default-device identity.
+
+- [ ] **Step 2: Run the test and verify RED**
+
+```powershell
+cargo test --locked --manifest-path src-tauri/Cargo.toml runtime_rebuilds_when_default_output_changes_without_stream_error
+```
+
+Expected: the test compiles with the fake identity helpers but fails because the current supervisor blocks on `recv()` and never polls the default output.
+
+- [ ] **Step 3: Track the active output identity**
+
+Add `device_id` to `OpenOutput`, populate it from CPAL's `DeviceTrait::id()`, and make the fake backend return its current identity when opening. Store the identity beside the worker's active stream; do not include it in `AudioRuntimeSnapshot` or diagnostics.
+
+- [ ] **Step 4: Poll the default output while the stream is active**
+
+When `desired_active && stream.is_some()`, replace the indefinite `command_rx.recv()` wait with `recv_timeout(Duration::from_millis(250))`. On timeout, call `current_default_output_id()` and enqueue `AudioCommand::Rebuild` when the identity differs from the active one or no default output exists. Ignore a transient identity-query error and let the existing stream-error recovery handle it.
+
+Before directly enqueuing a sound, perform the same identity comparison. If the default changed, put the fresh `PendingSound` in the bounded pending slot and enqueue `Rebuild` before acknowledging the command, so the first capture after an immediate output switch follows the new device.
+
+- [ ] **Step 5: Run GREEN and regression checks**
+
+```powershell
+cargo test --locked --manifest-path src-tauri/Cargo.toml runtime_rebuilds_when_default_output_changes_without_stream_error
+cargo test --locked --manifest-path src-tauri/Cargo.toml audio_runtime::tests
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+```
+
+Expected: the new test and the complete Rust suite pass; the sound profiles, queue semantics, reconnection behavior, and diagnostics remain unchanged.
+
+- [ ] **Step 6: Commit the silent-output recovery**
+
+```powershell
+git add -- src-tauri/src/audio_runtime.rs
+git commit -m "fix: detect default audio output changes"
+```
