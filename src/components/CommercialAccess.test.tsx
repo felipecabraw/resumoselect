@@ -140,6 +140,134 @@ function renderActiveSubscription(
 }
 
 describe('CommercialAccess email confirmation', () => {
+  it('opens the password recovery form from sign-in', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, errorCode: 'authentication_required' }}
+          busy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    const forgot = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('Esqueci minha senha'))
+    expect(forgot).not.toBeUndefined()
+    act(() => forgot?.click())
+
+    expect(container.textContent).toContain('Recupere o acesso à sua conta')
+    expect(container.querySelector('button[type="submit"]')).not.toBeNull()
+  })
+
+  it('submits the password recovery form with the entered email', async () => {
+    const onRequestPasswordReset = vi.fn().mockResolvedValue(undefined)
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, errorCode: 'authentication_required' }}
+          busy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onRequestPasswordReset={onRequestPasswordReset}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+    const forgot = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('Esqueci minha senha'))
+    act(() => forgot?.click())
+    const email = container.querySelector<HTMLInputElement>('input[type="email"]')
+    expect(email).not.toBeNull()
+    act(() => {
+      if (email) {
+        email.value = ' USER@Example.COM '
+        email.dispatchEvent(new Event('input', { bubbles: true }))
+        email.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+    })
+    const form = container.querySelector('form')
+    await act(async () => {
+      form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+
+    expect(onRequestPasswordReset).toHaveBeenCalledWith('USER@Example.COM')
+  })
+
+  it('shows the new-password form for a recovery callback', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, userId: 'user-1', errorCode: null }}
+          busy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onRequestPasswordReset={vi.fn()}
+          onUpdatePassword={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={vi.fn()}
+          onVerifyEmail={vi.fn()}
+          passwordRecovery
+          open
+        />,
+      )
+    })
+
+    expect(container.textContent).toContain('Escolha uma nova senha')
+    expect(container.querySelectorAll('input[type="password"]').length).toBe(2)
+  })
+
   it('collects full name only when creating an account', () => {
     container = window.document.createElement('div')
     window.document.body.append(container)

@@ -47,6 +47,8 @@ type Props = {
   onChooseAnnual?: () => Promise<void>
   onCheckPayment: () => Promise<void>
   onSignIn: (email: string, password: string) => Promise<void>
+  onRequestPasswordReset?: (email: string) => Promise<void>
+  onUpdatePassword?: (password: string, confirmation: string) => Promise<void>
   onGoogleSignIn?: () => Promise<void>
   googleBusy?: boolean
   onSignUp: (fullName: string, email: string, password: string) => Promise<void>
@@ -55,6 +57,7 @@ type Props = {
   onResendConfirmation: (email: string) => Promise<void>
   onVerifyEmail: (email: string, token: string) => Promise<void>
   onSignOut: () => Promise<void>
+  passwordRecovery?: boolean
 }
 
 const IDLE_CHECKOUT: CheckoutUiState = { plan: null, phase: 'idle', message: null }
@@ -94,6 +97,8 @@ export function CommercialAccess({
   onChooseAnnual = NOOP_ASYNC,
   onCheckPayment,
   onSignIn,
+  onRequestPasswordReset = NOOP_ASYNC,
+  onUpdatePassword = NOOP_ASYNC,
   onGoogleSignIn,
   googleBusy = false,
   onSignUp,
@@ -102,12 +107,15 @@ export function CommercialAccess({
   onResendConfirmation,
   onVerifyEmail,
   onSignOut,
+  passwordRecovery = false,
 }: Props) {
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmationCode, setConfirmationCode] = useState('')
+  const [passwordConfirmation, setPasswordConfirmation] = useState('')
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false)
   const [showPlans, setShowPlans] = useState(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const fullAccess = access.capabilities.edit
@@ -372,6 +380,67 @@ export function CommercialAccess({
                   Continuar no aplicativo
                 </button>
               </div>
+            ) : passwordRecovery ? (
+              <form
+                className="access-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void onUpdatePassword(password, passwordConfirmation)
+                }}
+              >
+                <p className="access-confirmation-copy">Escolha uma nova senha para recuperar o acesso à sua conta.</p>
+                <label className="field-group">
+                  <span>Nova senha</span>
+                  <input
+                    autoComplete="new-password"
+                    minLength={8}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={password}
+                  />
+                </label>
+                <label className="field-group">
+                  <span>Confirme a nova senha</span>
+                  <input
+                    autoComplete="new-password"
+                    minLength={8}
+                    onChange={(event) => setPasswordConfirmation(event.target.value)}
+                    required
+                    type="password"
+                    value={passwordConfirmation}
+                  />
+                </label>
+                <button className="confirm-button" disabled={busy} type="submit">
+                  {busy ? 'Salvando…' : 'Salvar nova senha'}
+                </button>
+              </form>
+            ) : passwordRecoveryMode ? (
+              <form
+                className="access-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void onRequestPasswordReset(email)
+                }}
+              >
+                <p className="access-confirmation-copy">Recupere o acesso à sua conta. Enviaremos instruções para o e-mail informado.</p>
+                <label className="field-group">
+                  <span>E-mail</span>
+                  <input
+                    autoComplete="email"
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                    type="email"
+                    value={email}
+                  />
+                </label>
+                <button className="confirm-button" disabled={busy} type="submit">
+                  {busy ? 'Enviando…' : 'Enviar instruções'}
+                </button>
+                <button className="access-link" disabled={busy} onClick={() => setPasswordRecoveryMode(false)} type="button">
+                  Voltar para entrar
+                </button>
+              </form>
             ) : confirmationEmail ? (
               <form
                 className="access-form"
@@ -501,6 +570,11 @@ export function CommercialAccess({
                     />
                     {mode === 'signUp' && <small>Use pelo menos 8 caracteres.</small>}
                   </label>
+                  {mode === 'signIn' && (
+                    <button className="access-link" onClick={() => setPasswordRecoveryMode(true)} type="button">
+                      Esqueci minha senha
+                    </button>
+                  )}
                   <button className="confirm-button" disabled={busy} type="submit">
                   {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta gratuita'}
                   </button>

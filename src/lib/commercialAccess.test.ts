@@ -74,6 +74,11 @@ function client(session = true) {
         error: null,
       })),
       resend: vi.fn(async () => ({ data: {}, error: null })),
+      resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
+      updateUser: vi.fn(async () => ({
+        data: { user: { id: 'user-1', email: 'user@example.com' } },
+        error: null,
+      })),
       signOut: vi.fn(async () => ({ error: null })),
     },
     functions: { invoke },
@@ -231,6 +236,34 @@ describe('commercial access service', () => {
       email: 'user@example.com',
       type: 'signup',
     })
+  })
+
+  it('requests password recovery through the stable callback URL', async () => {
+    const remote = client(false)
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    await service.requestPasswordReset(' USER@Example.COM ', 'https://app.resumoselect.com')
+
+    expect(remote.implementation.auth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'user@example.com',
+      { redirectTo: 'https://app.resumoselect.com/auth/callback?flow=recovery' },
+    )
+  })
+
+  it('validates and updates a new password through Supabase Auth', async () => {
+    const remote = client(false)
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    await expect(service.updatePassword('short', 'short')).rejects.toMatchObject({
+      code: 'invalid_password',
+    })
+    await expect(service.updatePassword('safe-password', 'different-password')).rejects.toMatchObject({
+      code: 'password_mismatch',
+    })
+
+    await service.updatePassword('safe-password', 'safe-password')
+
+    expect(remote.implementation.auth.updateUser).toHaveBeenCalledWith({ password: 'safe-password' })
   })
 
   it('opens the confirmation-code step when an existing account is not confirmed', async () => {

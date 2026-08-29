@@ -21,6 +21,10 @@ export function googleAuthRedirectUrl(origin: string): string {
   return `${origin.replace(/\/$/u, '')}/auth/callback`
 }
 
+export function passwordRecoveryRedirectUrl(origin: string): string {
+  return `${googleAuthRedirectUrl(origin)}?flow=recovery`
+}
+
 function callbackCode(href: string): string | null {
   const url = new URL(href)
   const hashQuery = url.hash.includes('?')
@@ -31,6 +35,15 @@ function callbackCode(href: string): string | null {
 
 export function hasGoogleAuthCallbackCode(href = window.location.href): boolean {
   return Boolean(callbackCode(href))
+}
+
+export function hasPasswordRecoveryCallback(href = window.location.href): boolean {
+  const url = new URL(href)
+  const hashQuery = url.hash.includes('?')
+    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
+    : new URLSearchParams()
+  return (url.searchParams.get('flow') ?? hashQuery.get('flow')) === 'recovery'
+    && Boolean(callbackCode(href))
 }
 
 export async function startGoogleAuth(

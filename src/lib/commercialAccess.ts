@@ -14,6 +14,8 @@ import {
   type EntitlementState,
 } from './entitlement'
 import { getSupabaseClient } from './supabase'
+import { validatePasswordChange } from './authRecovery'
+import { passwordRecoveryRedirectUrl } from './googleAuth'
 
 type ServiceError = {
   message: string
@@ -54,6 +56,14 @@ export type CommercialClient = {
     }>
     resend: (credentials: { email: string; type: 'signup' }) => Promise<{
       data: unknown
+      error: ServiceError | null
+    }>
+    resetPasswordForEmail: (email: string, options: { redirectTo: string }) => Promise<{
+      data: unknown
+      error: ServiceError | null
+    }>
+    updateUser: (attributes: { password: string }) => Promise<{
+      data: { user: AuthUser | null }
       error: ServiceError | null
     }>
     signOut: (options: { scope: 'local' }) => Promise<{ error: ServiceError | null }>
@@ -101,6 +111,8 @@ export type CommercialAccessController = {
   signUp: (fullName: string, email: string, password: string) => Promise<CommercialAuthResult>
   verifyEmail: (email: string, token: string) => Promise<CommercialAuthResult>
   resendConfirmation: (email: string) => Promise<void>
+  requestPasswordReset: (email: string, origin: string) => Promise<void>
+  updatePassword: (password: string, confirmation: string) => Promise<void>
   signIn: (email: string, password: string) => Promise<CommercialAuthResult>
   signOut: () => Promise<CommercialAccessSnapshot>
 }
@@ -158,6 +170,14 @@ class LocalOfflineCommercialAccessService implements CommercialAccessController 
   }
 
   async resendConfirmation(): Promise<void> {
+    throw this.unavailable()
+  }
+
+  async requestPasswordReset(): Promise<void> {
+    throw this.unavailable()
+  }
+
+  async updatePassword(): Promise<void> {
     throw this.unavailable()
   }
 
@@ -264,6 +284,8 @@ function serviceError(error: ServiceError, fallbackCode: string): CommercialAcce
     token_already_used: 'Este código já foi utilizado. Solicite um novo código.',
     over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
     email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
+    password_reset_failed: 'Não foi possível enviar as instruções de recuperação agora.',
+    password_update_failed: 'Não foi possível atualizar sua senha agora.',
   }
   const rawMessage = error.message.trim()
   const message = friendlyMessages[code]
@@ -387,6 +409,25 @@ export class CommercialAccessService {
       type: 'signup',
     })
     if (error) throw serviceError(error, 'email_confirmation_resend_failed')
+  }
+
+  async requestPasswordReset(email: string, origin: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/u.test(normalizedEmail)) {
+      throw new CommercialAccessError('invalid_email', 'Digite um e-mail válido para continuar.')
+    }
+    const { error } = await this.client.auth.resetPasswordForEmail(
+      normalizedEmail,
+      { redirectTo: passwordRecoveryRedirectUrl(origin) },
+    )
+    if (error) throw serviceError(error, 'password_reset_failed')
+  }
+
+  async updatePassword(password: string, confirmation: string): Promise<void> {
+    const validation = validatePasswordChange(password, confirmation)
+    if (validation) throw new CommercialAccessError(validation.code, validation.message)
+    const { error } = await this.client.auth.updateUser({ password })
+    if (error) throw serviceError(error, 'password_update_failed')
   }
 
   async signIn(email: string, password: string): Promise<CommercialAuthResult> {

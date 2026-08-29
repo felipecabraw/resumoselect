@@ -5,7 +5,8 @@ import { v7 as uuid } from 'uuid'
 import { LandingPage } from '../landing/LandingPage'
 import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
 import { getSupabaseClient } from '../lib/supabase'
-import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
+import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, hasPasswordRecoveryCallback, passwordRecoveryRedirectUrl, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
+import { validatePasswordChange } from '../lib/authRecovery'
 import { PaymentService, type CheckoutSnapshot } from '../lib/payments'
 import { SubscriptionService, type OneTimePaymentSummary, type SubscriptionSummary } from '../lib/subscriptions'
 import { WebAuthCard } from './WebAuthCard'
@@ -67,7 +68,7 @@ export function WebPortal() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
-  const [authMode, setAuthMode] = useState<'signIn' | 'signUp'>(() => (
+  const [authMode, setAuthMode] = useState<'signIn' | 'signUp' | 'requestReset' | 'updatePassword'>(() => (
     window.location.hash.startsWith('#/criar-conta') ? 'signUp' : 'signIn'
   ))
   const [message, setMessage] = useState<string | null>(null)
@@ -119,8 +120,13 @@ export function WebPortal() {
     const initialize = async () => {
       try {
         const callbackHref = window.location.href
+        const recoveryCallback = hasPasswordRecoveryCallback(callbackHref)
         const callbackResult = await runGoogleAuthCallback(callbackHref)
-        if ((callbackResult || hasGoogleAuthCallbackCode(callbackHref)) && !disposed) {
+        if (recoveryCallback && !disposed) {
+          window.history.replaceState({}, document.title, '/')
+          setAuthMode('updatePassword')
+          setRoute({ name: 'auth', plan: null })
+        } else if ((callbackResult || hasGoogleAuthCallbackCode(callbackHref)) && !disposed) {
           window.history.replaceState({}, document.title, '/')
           navigate(routeToHash('account'))
         }
@@ -168,6 +174,48 @@ export function WebPortal() {
       setBusy(false)
     }
   }, [authMode, navigate, refreshAccount, route.plan, supabase])
+
+  const handlePasswordResetRequest = useCallback(async (email: string) => {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+        { redirectTo: passwordRecoveryRedirectUrl(window.location.origin) },
+      )
+      if (resetError) throw resetError
+      setAuthMode('signIn')
+      setMessage('Se o e-mail estiver cadastrado, enviaremos instruções para recuperar sua conta.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Não foi possível iniciar a recuperação da senha.')
+    } finally {
+      setBusy(false)
+    }
+  }, [supabase])
+
+  const handlePasswordUpdate = useCallback(async (password: string, confirmation: string) => {
+    const validation = validatePasswordChange(password, confirmation)
+    if (validation) {
+      setError(validation.message)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password })
+      if (updateError) throw updateError
+      await refreshAccount()
+      setAuthMode('signIn')
+      setMessage('Senha alterada com sucesso. Sua conta continua protegida.')
+      navigate(routeToHash('account'))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Não foi possível atualizar sua senha.')
+    } finally {
+      setBusy(false)
+    }
+  }, [navigate, refreshAccount, supabase])
 
   const handleGoogle = useCallback(async () => {
     setGoogleBusy(true)
@@ -268,10 +316,13 @@ export function WebPortal() {
         onGoogle={handleGoogle}
         onModeChange={(nextMode) => {
           setAuthMode(nextMode)
+          if (nextMode === 'requestReset' || nextMode === 'updatePassword') return
           const planQuery = route.plan ? `?next=assinar&plan=${route.plan}` : ''
           navigate(nextMode === 'signUp' ? `#/criar-conta${planQuery}` : `#/entrar${planQuery}`)
         }}
+        onResetPassword={handlePasswordResetRequest}
         onSubmit={handleAuthSubmit}
+        onUpdatePassword={handlePasswordUpdate}
       />
     </main>
   )

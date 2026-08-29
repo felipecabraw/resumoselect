@@ -4,7 +4,9 @@ import {
   completeGoogleAuth,
   createGoogleAuthCallbackRunner,
   hasGoogleAuthCallbackCode,
+  hasPasswordRecoveryCallback,
   googleAuthRedirectUrl,
+  passwordRecoveryRedirectUrl,
   startGoogleAuth,
   type GoogleAuthClient,
 } from './googleAuth'
@@ -23,6 +25,18 @@ describe('Google authentication', () => {
     expect(googleAuthRedirectUrl('https://app.resumoselect.com')).toBe(
       'https://app.resumoselect.com/auth/callback',
     )
+  })
+
+  it('builds a recovery callback URL without reusing the Google flow', () => {
+    expect(passwordRecoveryRedirectUrl('https://app.resumoselect.com')).toBe(
+      'https://app.resumoselect.com/auth/callback?flow=recovery',
+    )
+    expect(hasPasswordRecoveryCallback(
+      'https://app.resumoselect.com/auth/callback?flow=recovery&code=abc',
+    )).toBe(true)
+    expect(hasPasswordRecoveryCallback(
+      'https://app.resumoselect.com/auth/callback?code=abc',
+    )).toBe(false)
   })
 
   it('starts Google OAuth with PKCE and the selected callback', async () => {

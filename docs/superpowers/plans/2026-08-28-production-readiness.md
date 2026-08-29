@@ -55,6 +55,7 @@
 ### Task 2: Add password recovery to desktop and web authentication
 
 **Files:**
+- Create: `src/lib/authRecovery.ts`
 - Modify: `src/lib/commercialAccess.ts`
 - Modify: `src/components/CommercialAccess.tsx`
 - Modify: `src/web/WebAuthCard.tsx`

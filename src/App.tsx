@@ -58,7 +58,7 @@ import {
 } from './lib/subscriptions'
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
-import { completeGoogleAuth, startGoogleAuth } from './lib/googleAuth'
+import { completeGoogleAuth, hasPasswordRecoveryCallback, startGoogleAuth } from './lib/googleAuth'
 import { buildWebPortalUrl } from './lib/webPortal'
 import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from './lib/sounds'
 import {
@@ -226,6 +226,7 @@ function App() {
   const [pendingCheckoutId, setPendingCheckoutId] = useState<string | null>(() => loadPendingCheckoutId())
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [trashItems, setTrashItems] = useState<DeletedDocumentMetadata[]>([])
   const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
@@ -403,9 +404,14 @@ function App() {
   useEffect(() => {
     let cancelled = false
     commercialInitializationRef.current ??= (async () => {
+      const recoveryCallback = hasPasswordRecoveryCallback()
       const googleSession = await completeGoogleAuth()
       if (googleSession) {
         window.history.replaceState({}, document.title, window.location.pathname)
+      }
+      if (recoveryCallback) {
+        setPasswordRecovery(true)
+        setIsAccessOpen(true)
       }
       return commercialServiceRef.current.initialize()
     })()
@@ -432,6 +438,37 @@ function App() {
 
     return () => {
       cancelled = true
+    }
+  }, [refreshSubscription])
+
+  const handlePasswordResetRequest = useCallback(async (email: string) => {
+    setIsAccessBusy(true)
+    setAccessMessage(null)
+    try {
+      await commercialServiceRef.current.requestPasswordReset(email, window.location.origin)
+      setAccessMessage('Se o e-mail estiver cadastrado, enviaremos instruções para recuperar sua conta.')
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível iniciar a recuperação da senha.'))
+    } finally {
+      setIsAccessBusy(false)
+    }
+  }, [])
+
+  const handlePasswordUpdate = useCallback(async (password: string, confirmation: string) => {
+    setIsAccessBusy(true)
+    setAccessMessage(null)
+    try {
+      await commercialServiceRef.current.updatePassword(password, confirmation)
+      const next = await commercialServiceRef.current.refresh()
+      setCommercialAccess(next)
+      setPasswordRecovery(false)
+      setAccessMessage('Senha alterada com sucesso. Sua conta continua protegida.')
+      if (next.userId) void refreshSubscription(next.userId).catch(() => undefined)
+      if (next.capabilities.edit) setIsAccessOpen(false)
+    } catch (error) {
+      setAccessMessage(errorMessage(error, 'Não foi possível atualizar sua senha.'))
+    } finally {
+      setIsAccessBusy(false)
     }
   }, [refreshSubscription])
 
@@ -1979,11 +2016,14 @@ function App() {
         onChooseAnnual={() => handlePurchase('annual')}
         onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
+        onRequestPasswordReset={handlePasswordResetRequest}
+        onUpdatePassword={handlePasswordUpdate}
         onGoogleSignIn={handleGoogleSignIn}
         googleBusy={isGoogleBusy}
         onSignOut={() => runAccessAction(() => commercialServiceRef.current.signOut())}
         onSignUp={(fullName, email, password) => runAccessAction(() => commercialServiceRef.current.signUp(fullName, email, password))}
         confirmationEmail={confirmationEmail}
+        passwordRecovery={passwordRecovery}
         onCancelConfirmation={() => {
           setConfirmationEmail(null)
           setAccessMessage(null)
