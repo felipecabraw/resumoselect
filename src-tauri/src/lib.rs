@@ -3458,14 +3458,18 @@ mod tests {
             );
             assert!(
                 pcm[..REQUIRED_WAKE_BYTES]
-                    .chunks_exact(2)
-                    .all(|sample| sample == [0, 0]),
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|sample| *sample == [0, 0]),
                 "{kind} must use an inaudible wake-up pre-roll"
             );
             assert!(
                 pcm[REQUIRED_WAKE_BYTES..]
-                    .chunks_exact(2)
-                    .any(|sample| sample != [0, 0]),
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .any(|sample| *sample != [0, 0]),
                 "{kind} must preserve its audible confirmation after the pre-roll"
             );
         }
