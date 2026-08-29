@@ -193,6 +193,9 @@ pub(crate) trait OutputBackend: Send + 'static {
         F: FnMut(String) + Send + 'static;
 
     fn current_default_output_id(&mut self) -> Result<Option<String>, String>;
+
+    #[cfg(test)]
+    fn before_active_mixer_enqueue(&self) {}
 }
 
 #[cfg_attr(test, allow(dead_code))]
@@ -697,6 +700,8 @@ fn run_audio_worker<B: OutputBackend>(
                 }
 
                 if let Some(active_mixer) = mixer.as_ref() {
+                    #[cfg(test)]
+                    backend.before_active_mixer_enqueue();
                     let mut active_mixer = active_mixer
                         .lock()
                         .unwrap_or_else(|error| error.into_inner());
@@ -880,6 +885,7 @@ mod tests {
         current_open_device_id: Mutex<String>,
         next_open_gate: Mutex<Option<mpsc::Receiver<()>>>,
         next_default_id_gate: Mutex<Option<FakeDefaultIdGate>>,
+        next_active_mixer_enqueue_gate: Mutex<Option<mpsc::SyncSender<()>>>,
     }
 
     impl FakeBackend {
@@ -904,6 +910,7 @@ mod tests {
                     current_open_device_id: Mutex::new(String::new()),
                     next_open_gate: Mutex::new(None),
                     next_default_id_gate: Mutex::new(None),
+                    next_active_mixer_enqueue_gate: Mutex::new(None),
                 }),
             }
         }
@@ -968,6 +975,12 @@ mod tests {
             let (release_tx, release_rx) = mpsc::sync_channel(1);
             *self.shared.next_default_id_gate.lock().unwrap() = Some((entered_tx, release_rx));
             (entered_rx, release_tx)
+        }
+
+        fn wait_for_next_active_mixer_enqueue(&self) -> mpsc::Receiver<()> {
+            let (entered_tx, entered_rx) = mpsc::sync_channel(1);
+            *self.shared.next_active_mixer_enqueue_gate.lock().unwrap() = Some(entered_tx);
+            entered_rx
         }
     }
 
@@ -1054,6 +1067,18 @@ mod tests {
             Ok(Some(
                 self.shared.current_default_device.lock().unwrap().clone(),
             ))
+        }
+
+        fn before_active_mixer_enqueue(&self) {
+            let gate = self
+                .shared
+                .next_active_mixer_enqueue_gate
+                .lock()
+                .unwrap()
+                .take();
+            if let Some(gate) = gate {
+                let _ = gate.send(());
+            }
         }
     }
 
@@ -1307,6 +1332,7 @@ mod tests {
         let runtime = AudioRuntime::with_backend(backend.clone());
         runtime.start(Duration::from_secs(1)).unwrap();
 
+        let enqueue_entered = backend.wait_for_next_active_mixer_enqueue();
         let mixer = backend
             .shared
             .current_mixer
@@ -1322,6 +1348,10 @@ mod tests {
             scope.spawn(move || {
                 let _ = result_tx.send(runtime_ref.enqueue(CaptureSoundKind::Topic));
             });
+
+            enqueue_entered
+                .recv_timeout(Duration::from_secs(1))
+                .unwrap();
 
             assert!(matches!(
                 result_rx.recv_timeout(Duration::from_millis(100)),
