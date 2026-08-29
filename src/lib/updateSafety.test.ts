@@ -41,4 +41,16 @@ describe('prepareForUpdate', () => {
       backup: vi.fn(),
     })).rejects.toBe(failure)
   })
+
+  it('does not mask an unexpected flush failure when documents exist', async () => {
+    const failure = new Error('database_locked')
+    const backup = vi.fn(async () => ({ createdAt: '2026-07-26', fileName: 'recovery.json' }))
+
+    await expect(prepareForUpdate({
+      hasDocuments: true,
+      flush: vi.fn(async () => { throw failure }),
+      backup,
+    })).rejects.toBe(failure)
+    expect(backup).not.toHaveBeenCalled()
+  })
 })

@@ -317,18 +317,10 @@ function App() {
     await persistDocumentsQueued(pending)
   }, [persistDocumentsQueued])
 
-  const installUpdate = useCallback(async (update: AvailableUpdate, automatic: boolean) => {
+  const installUpdate = useCallback(async (update: AvailableUpdate) => {
     setIsInstallingUpdate(true)
     setUpdateStatus('downloading')
     setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
-    if (automatic) {
-      setIsUpdateDialogOpen(false)
-      setUpdateNotice({
-        tone: 'info',
-        title: 'Atualizando o ResumoSelect',
-        message: `A versão ${update.version} será baixada e instalada automaticamente.`,
-      })
-    }
 
     try {
       await prepareForUpdate({
@@ -342,24 +334,6 @@ function App() {
       })
       setUpdateStatus('ready')
       setIsInstallingUpdate(false)
-
-      if (!automatic) return
-
-      setUpdateNotice({
-        tone: 'success',
-        title: 'Atualização instalada',
-        message: 'O aplicativo será reiniciado agora para concluir a atualização.',
-      })
-      try {
-        await update.restart()
-      } catch {
-        setUpdateNotice({
-          tone: 'error',
-          title: 'Atualização pronta para reiniciar',
-          message: 'O download foi concluído. Reinicie o aplicativo para finalizar.',
-        })
-        setIsUpdateDialogOpen(true)
-      }
     } catch {
       setIsInstallingUpdate(false)
       setUpdateStatus('error')
@@ -609,7 +583,11 @@ function App() {
       }
       if (update) {
         setUpdateStatus('available')
-        await installUpdate(update, true)
+        setUpdateNotice({
+          tone: 'info',
+          title: 'Atualização disponível',
+          message: `A versão ${update.version} está pronta. Abra o controle de atualização para escolher quando baixar.`,
+        })
       } else if (!silent) {
         setUpdateNotice({
           tone: 'success',
@@ -2195,7 +2173,7 @@ function App() {
           installing={isInstallingUpdate}
           ready={updateStatus === 'ready'}
           onClose={() => { if (!isInstallingUpdate) setIsUpdateDialogOpen(false) }}
-          onInstall={() => { void installUpdate(availableUpdate, false) }}
+          onInstall={() => { void installUpdate(availableUpdate) }}
           onRestart={async () => {
             try {
               await flushPendingDocuments()

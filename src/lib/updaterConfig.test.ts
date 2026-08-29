@@ -86,4 +86,12 @@ describe('signed updater configuration', () => {
     expect(nsis?.languages).toEqual(['PortugueseBR'])
     expect(nsis?.displayLanguageSelector).toBe(false)
   })
+
+  it('requires explicit user confirmation before installing a startup update', async () => {
+    const source = await readFile(resolve(process.cwd(), 'src/App.tsx'), 'utf8')
+
+    expect(source).toContain("setUpdateStatus('available')")
+    expect(source).toContain('Atualização disponível')
+    expect(source).not.toContain('await installUpdate(update, true)')
+  })
 })

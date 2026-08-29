@@ -1,4 +1,4 @@
-import type { AutomaticBackupResult } from './desktop'
+import { isLicenseAccessDenied, type AutomaticBackupResult } from './desktop'
 
 type UpdateSafetyOptions = {
   hasDocuments: boolean
@@ -15,7 +15,7 @@ export async function prepareForUpdate({ hasDocuments, flush, backup }: UpdateSa
   try {
     await flush()
   } catch (flushError) {
-    if (!hasDocuments) throw flushError
+    if (!hasDocuments || !isLicenseAccessDenied(flushError)) throw flushError
     return backup()
   }
   return hasDocuments ? backup() : null
