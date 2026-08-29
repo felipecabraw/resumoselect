@@ -265,7 +265,11 @@ function fromLicenseStatus(
   return snapshot('offline_unverified', { offline, errorCode: errorCode ?? status.status })
 }
 
-function serviceError(error: ServiceError, fallbackCode: string): CommercialAccessError {
+function serviceError(
+  error: ServiceError,
+  fallbackCode: string,
+  hideUnknownMessage = false,
+): CommercialAccessError {
   const code = error.code ?? fallbackCode
   const friendlyMessages: Record<string, string> = {
     invalid_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
@@ -290,7 +294,9 @@ function serviceError(error: ServiceError, fallbackCode: string): CommercialAcce
   const message = friendlyMessages[code]
     ?? (/failed to fetch|network|timeout/iu.test(rawMessage)
       ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
-      : rawMessage || 'Não foi possível concluir o acesso.')
+      : hideUnknownMessage
+        ? friendlyMessages[fallbackCode] ?? 'Não foi possível concluir o acesso.'
+        : rawMessage || 'Não foi possível concluir o acesso.')
   return new CommercialAccessError(code, message)
 }
 
@@ -419,14 +425,14 @@ export class CommercialAccessService {
       normalizedEmail,
       { redirectTo },
     )
-    if (error) throw serviceError(error, 'password_reset_failed')
+    if (error) throw serviceError(error, 'password_reset_failed', true)
   }
 
   async updatePassword(password: string, confirmation: string): Promise<void> {
     const validation = validatePasswordChange(password, confirmation)
     if (validation) throw new CommercialAccessError(validation.code, validation.message)
     const { error } = await this.client.auth.updateUser({ password })
-    if (error) throw serviceError(error, 'password_update_failed')
+    if (error) throw serviceError(error, 'password_update_failed', true)
   }
 
   async signIn(email: string, password: string): Promise<CommercialAuthResult> {

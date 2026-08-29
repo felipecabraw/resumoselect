@@ -269,6 +269,31 @@ describe('commercial access service', () => {
     expect(remote.implementation.auth.updateUser).toHaveBeenCalledWith({ password: 'safe-password' })
   })
 
+  it('does not expose an unknown provider error during password recovery', async () => {
+    const remote = client(false)
+    remote.implementation.auth.resetPasswordForEmail = vi.fn(async () => ({
+      data: {},
+      error: { code: 'provider_internal_error', message: 'internal provider details' },
+    }))
+    remote.implementation.auth.updateUser = vi.fn(async () => ({
+      data: { user: null },
+      error: { code: 'provider_internal_error', message: 'internal provider details' },
+    }))
+    const service = new CommercialAccessService(remote.implementation, bridge())
+
+    await expect(service.requestPasswordReset(
+      'user@example.com',
+      'https://app.resumoselect.com/auth/callback?flow=recovery',
+    )).rejects.toMatchObject({
+      code: 'provider_internal_error',
+      message: 'Não foi possível enviar as instruções de recuperação agora.',
+    })
+    await expect(service.updatePassword('safe-password', 'safe-password')).rejects.toMatchObject({
+      code: 'provider_internal_error',
+      message: 'Não foi possível atualizar sua senha agora.',
+    })
+  })
+
   it('opens the confirmation-code step when an existing account is not confirmed', async () => {
     const remote = client(false)
     remote.implementation.auth.signInWithPassword = vi.fn(async () => ({
