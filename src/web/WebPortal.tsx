@@ -41,16 +41,41 @@ function webAuthErrorMessage(reason: unknown, fallback: string): string {
   const messages: Record<string, string> = {
     invalid_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
     invalid_login_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    user_already_exists: 'Este e-mail já possui uma conta. Use a opção Entrar.',
+    email_exists: 'Este e-mail já possui uma conta. Use a opção Entrar.',
+    email_address_invalid: 'Digite um e-mail válido para continuar.',
+    invalid_email: 'Digite um e-mail válido para continuar.',
+    weak_password: 'Escolha uma senha mais forte, com pelo menos 8 caracteres.',
+    password_too_short: 'A senha precisa ter pelo menos 8 caracteres.',
+    signup_disabled: 'Novos cadastros estão temporariamente indisponíveis.',
     email_not_confirmed: 'Confirme seu e-mail com o código de 6 dígitos antes de entrar.',
     over_request_rate_limit: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    request_rate_limit_exceeded: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
     over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
     email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
     otp_expired: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
     token_already_used: 'Este código já foi utilizado. Solicite um novo código.',
+    invalid_email_code: 'Digite o código de 6 dígitos recebido por e-mail.',
+    email_confirmation_failed: 'Não foi possível confirmar o e-mail agora.',
+    email_confirmation_resend_failed: 'Não foi possível reenviar o código agora.',
     invalid_auth_session: 'A sessão não pôde ser iniciada. Tente novamente.',
     same_password: 'Escolha uma senha diferente da anterior.',
+    password_reset_failed: 'Não foi possível enviar as instruções de recuperação agora.',
+    password_update_failed: 'Não foi possível atualizar sua senha agora.',
     web_portal_not_configured: 'O portal web ainda não foi configurado para recuperar a senha.',
+    access_status_failed: 'Não foi possível verificar o acesso agora.',
+    invalid_server_response: 'O servidor retornou uma resposta inválida. Tente novamente.',
+    payments_disabled: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+    checkout_creation_failed: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
+    checkout_order_not_found: 'Não encontramos essa tentativa de pagamento. Inicie uma nova compra.',
     checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',
+    invalid_user_token: 'Sua sessão expirou. Entre novamente para continuar.',
+    invalid_card_token: 'Preencha novamente os dados seguros do cartão.',
+    active_subscription_exists: 'Sua assinatura mensal já está ativa nesta conta.',
+    invalid_payment_payer: 'Confira os dados de identificação do pagador.',
+    mercado_pago_test_credentials_required: 'O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.',
+    subscription_not_found: 'Nenhuma assinatura mensal foi encontrada nesta conta.',
+    subscription_not_cancellable: 'Esta assinatura não pode mais ser cancelada.',
     subscription_status_failed: 'Não foi possível atualizar o status da conta. Tente novamente em alguns instantes.',
     subscription_cancellation_failed: 'Não foi possível pausar a renovação agora.',
     subscription_resume_failed: 'Não foi possível reativar a assinatura agora.',
@@ -365,10 +390,14 @@ export function WebPortal() {
   }, [navigate, supabase])
 
   const handleCheckoutComplete = useCallback(async (orderId: string) => {
-    const snapshot = await paymentService.status(orderId)
-    setCheckoutSnapshot(snapshot)
-    await refreshAccount()
-    if (snapshot.status === 'approved') navigate(routeToHash('account'))
+    try {
+      const snapshot = await paymentService.status(orderId)
+      setCheckoutSnapshot(snapshot)
+      await refreshAccount()
+      if (snapshot.status === 'approved') navigate(routeToHash('account'))
+    } catch (reason) {
+      throw new Error(webAuthErrorMessage(reason, 'Não foi possível atualizar o status do pagamento.'), { cause: reason })
+    }
   }, [navigate, paymentService, refreshAccount])
 
   const handleCheckPendingAnnual = useCallback(async () => {
