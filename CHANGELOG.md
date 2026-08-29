@@ -14,6 +14,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 - Confirmação de cadastro por código de seis dígitos também no portal web, com reenvio controlado e recuperação de senha por callback HTTPS.
 - Estado de pagamento anual pendente na área da conta, com consulta explícita do status confirmado pelo servidor.
 - Reuso e persistência do `orderId` entre o aplicativo e o portal, permitindo reconciliar o checkout depois do retorno do navegador.
+- Prévia da landing agora inclui a confirmação sonora de abertura de novo tópico, usando o mesmo perfil do aplicativo desktop.
 
 ### Corrigido
 

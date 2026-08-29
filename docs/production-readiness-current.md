@@ -44,8 +44,8 @@ checkout real do Mercado Pago ainda não possui homologação completa.
 
 - Arquivo gerado localmente:
   `src-tauri/target/release/bundle/nsis/ResumoSelect_0.5.0-beta.10_x64-setup.exe`.
-- Tamanho: `11.786.541` bytes. SHA-256:
-  `28022A8E0E88E5A9624DD5B9DAA9BC24EA1F1D3146937AC244529DC1E551EE08`.
+- Tamanho: `11.784.367` bytes. SHA-256:
+  `EC333ABB27B43C68F92A70CCC54FFA803A3B106BCCEC31F47610418F529874B5`.
 - O instalador foi criado pela configuração de preview em português-BR,
   sem artefatos do atualizador; `Authenticode: NotSigned` é esperado neste
   setup de teste. A assinatura oficial permanece uma etapa do workflow remoto.
@@ -125,7 +125,7 @@ deve entrar no ciclo de manutenção seguinte.
   reutiliza após o login para permitir reconciliação do pagamento.
 - Erros desconhecidos de autenticação, cobrança e assinatura são convertidos
   em mensagens seguras antes de chegar à interface.
-- Validação web atual: 36 arquivos e 181 testes, lint e build aprovados.
+- Validação web atual: 37 arquivos e 183 testes, lint e build aprovados.
 - Validação Rust atual: 76 testes, fmt e Clippy local aprovados.
 
 ## Portões que ainda exigem intervenção humana
