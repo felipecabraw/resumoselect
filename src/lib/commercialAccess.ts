@@ -15,6 +15,7 @@ import {
 } from './entitlement'
 import { getSupabaseClient } from './supabase'
 import { validatePasswordChange } from './authRecovery'
+import { parseEntitlementStatus, type RemoteEntitlement } from './accessStatus'
 
 type ServiceError = {
   message: string
@@ -72,6 +73,13 @@ export type CommercialClient = {
       name: 'start-trial' | 'activate-device' | 'issue-license',
       options: { body: Record<string, unknown> },
     ) => Promise<{ data: unknown; error: ServiceError | null }>
+  }
+  schema: (schema: 'commercial') => {
+    from: (table: 'entitlements') => {
+      select: (columns: 'state, valid_until, grace_until') => {
+        maybeSingle: () => Promise<{ data: RemoteEntitlement | null; error: ServiceError | null }>
+      }
+    }
   }
 }
 
@@ -289,6 +297,7 @@ function serviceError(
     email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
     password_reset_failed: 'Não foi possível enviar as instruções de recuperação agora.',
     password_update_failed: 'Não foi possível atualizar sua senha agora.',
+    access_status_failed: 'Não foi possível verificar o acesso agora.',
   }
   const rawMessage = error.message.trim()
   const message = friendlyMessages[code]
@@ -335,6 +344,10 @@ export class CommercialAccessService {
     if (!data.session) return fromLicenseStatus(cached, true, 'authentication_required')
 
     try {
+      const current = await this.readCurrentStatus(data.session.user.id)
+      const cachedBelongsToUser = cached.status === 'valid'
+        && cached.claims?.userId === data.session.user.id
+      if (current && cachedBelongsToUser) return current
       return await this.provision(data.session.user)
     } catch (provisionError) {
       return fromLicenseStatus(cached, true, errorCode(provisionError))
@@ -347,7 +360,8 @@ export class CommercialAccessService {
     if (!data.session) {
       throw new CommercialAccessError('authentication_required', 'Entre na sua conta para verificar o acesso.')
     }
-    return this.provision(data.session.user)
+    const current = await this.readCurrentStatus(data.session.user.id)
+    return current ?? this.provision(data.session.user)
   }
 
   async signUp(fullName: string, email: string, password: string): Promise<CommercialAuthResult> {
@@ -519,6 +533,28 @@ export class CommercialAccessService {
     const { data, error } = await this.client.functions.invoke(name, { body })
     if (error) throw serviceError(error, `${name}_failed`)
     return record(data)
+  }
+
+  private async readCurrentStatus(userId: string): Promise<CommercialAccessSnapshot | null> {
+    const { data, error } = await this.client
+      .schema('commercial')
+      .from('entitlements')
+      .select('state, valid_until, grace_until')
+      .maybeSingle()
+    if (error) throw serviceError(error, 'access_status_failed', true)
+    if (!data) return null
+    try {
+      const status = parseEntitlementStatus(data)
+      return snapshot(status.state, {
+        userId,
+        expiresAt: status.expiresAt,
+      })
+    } catch {
+      throw new CommercialAccessError(
+        'invalid_server_response',
+        'O servidor retornou uma resposta inválida de acesso.',
+      )
+    }
   }
 
   private async safeCachedStatus(): Promise<InstalledLicenseStatus> {

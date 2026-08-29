@@ -10,6 +10,7 @@ import {
   type CommercialClient,
   type CommercialDesktopBridge,
 } from './commercialAccess'
+import type { RemoteEntitlement } from './accessStatus'
 
 const deviceHash = 'a'.repeat(64)
 
@@ -34,7 +35,7 @@ function claims(
   }
 }
 
-function client(session = true) {
+function client(session = true, entitlement: RemoteEntitlement | null = null) {
   const invoke = vi.fn<CommercialClient['functions']['invoke']>(async (name) => {
     if (name === 'start-trial') return { data: { state: 'trialing' }, error: null }
     if (name === 'activate-device') return { data: { state: 'trialing' }, error: null }
@@ -82,6 +83,13 @@ function client(session = true) {
       signOut: vi.fn(async () => ({ error: null })),
     },
     functions: { invoke },
+    schema: vi.fn(() => ({
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          maybeSingle: vi.fn(async () => ({ data: entitlement, error: null })),
+        })),
+      })),
+    })),
   }
   return { implementation, invoke }
 }
@@ -138,6 +146,21 @@ describe('commercial access service', () => {
     }))
   })
 
+  it('uses the remote entitlement on startup when the local license is still valid', async () => {
+    const remote = client(true, {
+      state: 'active',
+      valid_until: '2026-09-29T12:00:00.000Z',
+      grace_until: null,
+    })
+    const native = bridge({ status: 'valid', claims: claims('subscription', 'active') })
+
+    const access = await new CommercialAccessService(remote.implementation, native).initialize()
+
+    expect(access.state).toBe('active')
+    expect(remote.invoke).not.toHaveBeenCalled()
+    expect(native.installSignedLicense).not.toHaveBeenCalled()
+  })
+
   it('uses a valid signed cached license when offline', async () => {
     const remote = client()
     remote.implementation.auth.getSession = vi.fn(async () => ({
@@ -180,6 +203,23 @@ describe('commercial access service', () => {
     expect(access.capabilities.read).toBe(true)
     expect(access.capabilities.export).toBe(true)
     expect(access.capabilities.edit).toBe(false)
+    expect(remote.invoke).not.toHaveBeenCalled()
+  })
+
+  it('refreshes an existing entitlement through a read-only path', async () => {
+    const remote = client(true, {
+      state: 'active',
+      valid_until: '2026-09-29T12:00:00.000Z',
+      grace_until: null,
+    })
+    const access = await new CommercialAccessService(remote.implementation, bridge()).refresh()
+
+    expect(access).toMatchObject({
+      state: 'active',
+      userId: 'user-1',
+      expiresAt: '2026-09-29T12:00:00.000Z',
+      offline: false,
+    })
     expect(remote.invoke).not.toHaveBeenCalled()
   })
 

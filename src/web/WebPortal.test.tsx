@@ -26,6 +26,11 @@ const state = vi.hoisted(() => {
       ? { data: { state: 'trialing', expires_at: '2026-09-05T12:00:00.000Z' }, error: null }
       : { data: { subscription: null, one_time_payment: null }, error: null }),
   }
+  let currentEntitlement: {
+    state: string
+    valid_until: string | null
+    grace_until: string | null
+  } | null = null
   const payment = {
     status: vi.fn(),
   }
@@ -34,11 +39,27 @@ const state = vi.hoisted(() => {
     cancel: vi.fn(),
     resume: vi.fn(),
   }
-  return { auth, functions, payment, session, subscription }
+  const schema = vi.fn(() => ({
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        maybeSingle: vi.fn(async () => ({ data: currentEntitlement, error: null })),
+      })),
+    })),
+  }))
+  return {
+    auth,
+    get entitlement() { return currentEntitlement },
+    set entitlement(value) { currentEntitlement = value },
+    functions,
+    payment,
+    schema,
+    session,
+    subscription,
+  }
 })
 
 vi.mock('../lib/supabase', () => ({
-  getSupabaseClient: () => ({ auth: state.auth, functions: state.functions }),
+  getSupabaseClient: () => ({ auth: state.auth, functions: state.functions, schema: state.schema }),
 }))
 
 vi.mock('../lib/googleAuth', () => ({
@@ -106,6 +127,7 @@ function renderPortal(hash: string) {
 
 beforeEach(() => {
   state.auth.session = null
+  state.entitlement = null
   state.auth.signUp.mockReset()
   state.auth.signInWithPassword.mockReset()
   state.auth.verifyOtp.mockReset()
@@ -179,6 +201,11 @@ describe('WebPortal', () => {
 
   it('keeps an annual pending payment visible and lets the account recheck it', async () => {
     state.auth.session = state.session
+    state.entitlement = {
+      state: 'active',
+      valid_until: '2026-09-29T12:00:00.000Z',
+      grace_until: null,
+    }
     state.payment.status
       .mockResolvedValueOnce({
         orderId: 'order-1',
@@ -203,6 +230,7 @@ describe('WebPortal', () => {
 
     renderPortal('#/assinar?plan=annual')
     await flush()
+    expect(state.functions.invoke).not.toHaveBeenCalledWith('start-trial', expect.anything())
     act(() => { container?.querySelector<HTMLButtonElement>('[data-testid="complete-checkout"]')?.click() })
     await flush()
     act(() => { container?.querySelector<HTMLButtonElement>('[data-testid="back-to-account"]')?.click() })

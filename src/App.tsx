@@ -1716,22 +1716,27 @@ function App() {
   const handlePurchase = async (plan: PaymentPlan) => {
     if (
       !commercialAccess.userId
-      || ['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)
+      || ['preparing', 'authorizing', 'verifying', 'payment_pending'].includes(checkoutState.phase)
     ) return
     checkoutGenerationRef.current += 1
     setCheckoutState({ plan, phase: 'preparing', message: null })
     setAccessMessage(null)
+    let preparedOrderId: string | null = null
     try {
-      const route = `assinar?plan=${plan}`
+      const prepared = plan === 'monthly'
+        ? await paymentServiceRef.current.prepareMonthly()
+        : await paymentServiceRef.current.prepareAnnual()
+      preparedOrderId = prepared.orderId
+      const route = `assinar?plan=${plan}&order=${prepared.orderId}`
       const portalUrl = buildWebPortalUrl(import.meta.env.VITE_WEB_APP_URL, route)
       if (!portalUrl) throw new Error('web_portal_not_configured')
+      updatePendingCheckout(prepared.orderId)
       if (isTauri()) {
         const { openUrl } = await import('@tauri-apps/plugin-opener')
         await openUrl(portalUrl)
       } else {
         window.open(portalUrl, '_blank', 'noopener,noreferrer')
       }
-      updatePendingCheckout(null)
       setCheckoutState({
         plan,
         phase: 'payment_pending',
@@ -1739,6 +1744,7 @@ function App() {
       })
       setAccessMessage('Portal de pagamento aberto. Ao retornar ao aplicativo, o acesso será atualizado automaticamente.')
     } catch (error) {
+      if (preparedOrderId) updatePendingCheckout(null)
       const message = errorMessage(error, 'Não foi possível iniciar o pagamento.')
       setCheckoutState({ plan, phase: 'error', message })
       setAccessMessage(message)

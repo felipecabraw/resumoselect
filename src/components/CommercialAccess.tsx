@@ -119,7 +119,7 @@ export function CommercialAccess({
   const [showPlans, setShowPlans] = useState(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const fullAccess = access.capabilities.edit
-  const checkoutInFlight = ['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)
+  const checkoutInFlight = ['preparing', 'authorizing', 'verifying', 'payment_pending'].includes(checkoutState.phase)
   const monthlyPreparing = checkoutState.plan === 'monthly' && checkoutState.phase === 'preparing'
   const annualPreparing = checkoutState.plan === 'annual' && checkoutState.phase === 'preparing'
   const monthlyCardVisible = checkoutState.plan === 'monthly'

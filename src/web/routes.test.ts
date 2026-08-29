@@ -17,4 +17,17 @@ describe('web portal routes', () => {
     expect(parseWebRoute('#/assinar?plan=invalid')).toEqual({ name: 'checkout', plan: null })
     expect(parseWebRoute('#/unknown')).toEqual({ name: 'home', plan: null })
   })
+
+  it('keeps only a valid checkout order id across the login redirect', () => {
+    const orderId = '10000000-0000-4000-8000-000000000001'
+    expect(parseWebRoute(`#/assinar?plan=annual&order=${orderId}`)).toEqual({
+      name: 'checkout',
+      plan: 'annual',
+      orderId,
+    })
+    expect(parseWebRoute('#/assinar?plan=annual&order=not-an-order')).toEqual({
+      name: 'checkout',
+      plan: 'annual',
+    })
+  })
 })

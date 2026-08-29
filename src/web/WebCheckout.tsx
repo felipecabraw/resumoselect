@@ -14,6 +14,7 @@ import {
 type Props = {
   plan: PaymentPlan
   email: string
+  orderId?: string
   paymentService: PaymentService
   onBack: () => void
   onComplete: (orderId: string) => Promise<void>
@@ -29,7 +30,7 @@ type BrickFormData = {
 
 type PaymentSubmit = NonNullable<ComponentProps<typeof Payment>['onSubmit']>
 
-export function WebCheckout({ plan, email, paymentService, onBack, onComplete }: Props) {
+export function WebCheckout({ plan, email, orderId, paymentService, onBack, onComplete }: Props) {
   const [monthlyIntent, setMonthlyIntent] = useState<MonthlyCheckoutIntent | null>(null)
   const [annualIntent, setAnnualIntent] = useState<AnnualCheckoutIntent | null>(null)
   const [busy, setBusy] = useState(true)
@@ -49,8 +50,8 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
       setAnnualIntent(null)
       setSubmitting(false)
       try {
-        if (plan === 'monthly') setMonthlyIntent(await paymentService.prepareMonthly())
-        else setAnnualIntent(await paymentService.prepareAnnual())
+        if (plan === 'monthly') setMonthlyIntent(await paymentService.prepareMonthly(orderId))
+        else setAnnualIntent(await paymentService.prepareAnnual(orderId))
       } catch (reason) {
         if (!cancelled) setError(reason instanceof Error ? reason.message : 'Não foi possível preparar o checkout.')
       } finally {
@@ -58,7 +59,7 @@ export function WebCheckout({ plan, email, paymentService, onBack, onComplete }:
       }
     })()
     return () => { cancelled = true }
-  }, [paymentService, plan])
+  }, [orderId, paymentService, plan])
 
   const handleMonthlyAuthorize = useCallback(async (token: string) => {
     if (!monthlyIntent || submitting) return

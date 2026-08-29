@@ -5,6 +5,7 @@ import { v7 as uuid } from 'uuid'
 import { LandingPage } from '../landing/LandingPage'
 import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
 import { getSupabaseClient } from '../lib/supabase'
+import { parseEntitlementStatus } from '../lib/accessStatus'
 import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, hasPasswordRecoveryCallback, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
 import { validatePasswordChange } from '../lib/authRecovery'
 import { buildWebAuthCallbackUrl } from '../lib/webPortal'
@@ -69,11 +70,16 @@ function requiresEmailConfirmation(reason: unknown): boolean {
   return code === 'email_not_confirmed' || /\bemail(?: address)? not confirmed\b/iu.test(rawMessage)
 }
 
-function routeToHash(name: 'home' | 'auth' | 'checkout' | 'account', plan: WebPlan | null = null) {
+function routeToHash(
+  name: 'home' | 'auth' | 'checkout' | 'account',
+  plan: WebPlan | null = null,
+  orderId: string | undefined = undefined,
+) {
   if (name === 'home') return '#/inicio'
   if (name === 'account') return '#/conta'
-  if (name === 'checkout') return `#/assinar?plan=${plan ?? 'monthly'}`
-  return plan ? `#/entrar?next=assinar&plan=${plan}` : '#/entrar'
+  const orderQuery = orderId ? `&order=${orderId}` : ''
+  if (name === 'checkout') return `#/assinar?plan=${plan ?? 'monthly'}${orderQuery}`
+  return plan ? `#/entrar?next=assinar&plan=${plan}${orderQuery}` : '#/entrar'
 }
 
 function accessLabel(access: Access | null): string {
@@ -130,14 +136,29 @@ export function WebPortal() {
       setAnnualPayment(null)
       return null
     }
-    const { data: trial, error: trialError } = await supabase.functions.invoke('start-trial', {
-      body: { requestId: uuid() },
-    })
-    if (trialError) throw trialError
-    setAccess({
-      state: typeof trial?.state === 'string' ? trial.state : 'unknown',
-      expiresAt: typeof trial?.expires_at === 'string' ? trial.expires_at : null,
-    })
+    const { data: entitlement, error: entitlementError } = await supabase
+      .schema('commercial')
+      .from('entitlements')
+      .select('state, valid_until, grace_until')
+      .maybeSingle()
+    if (entitlementError) throw entitlementError
+    if (entitlement) {
+      const current = parseEntitlementStatus(entitlement)
+      setAccess({ state: current.state, expiresAt: current.expiresAt })
+    } else {
+      const { data: trial, error: trialError } = await supabase.functions.invoke('start-trial', {
+        body: { requestId: uuid() },
+      })
+      if (trialError) throw trialError
+      setAccess({
+        state: typeof trial?.state === 'string' ? trial.state : 'unknown',
+        expiresAt: typeof trial?.ends_at === 'string'
+          ? trial.ends_at
+          : typeof trial?.expires_at === 'string'
+            ? trial.expires_at
+            : null,
+      })
+    }
     const billing = await subscriptionService.billingStatus()
     setSubscription(billing.subscription)
     setAnnualPayment(billing.oneTimePayment)
@@ -212,7 +233,7 @@ export function WebPortal() {
       setConfirmationEmail(null)
       setSession(result.data.session as Session)
       await refreshAccount()
-      navigate(route.plan ? routeToHash('checkout', route.plan) : routeToHash('account'))
+      navigate(route.plan ? routeToHash('checkout', route.plan, route.orderId) : routeToHash('account'))
     } catch (reason) {
       if (authMode === 'signIn' && requiresEmailConfirmation(reason)) {
         setConfirmationEmail(normalizedEmail)
@@ -224,7 +245,7 @@ export function WebPortal() {
     } finally {
       setBusy(false)
     }
-  }, [authMode, navigate, refreshAccount, route.plan, supabase])
+  }, [authMode, navigate, refreshAccount, route.orderId, route.plan, supabase])
 
   const handleEmailConfirmation = useCallback(async (email: string, token: string) => {
     const normalizedEmail = email.trim().toLowerCase()
@@ -247,13 +268,13 @@ export function WebPortal() {
       setConfirmationEmail(null)
       setSession(data.session as Session)
       await refreshAccount()
-      navigate(route.plan ? routeToHash('checkout', route.plan) : routeToHash('account'))
+      navigate(route.plan ? routeToHash('checkout', route.plan, route.orderId) : routeToHash('account'))
     } catch (reason) {
       setError(webAuthErrorMessage(reason, 'Não foi possível confirmar o e-mail.'))
     } finally {
       setBusy(false)
     }
-  }, [navigate, refreshAccount, route.plan, supabase])
+  }, [navigate, refreshAccount, route.orderId, route.plan, supabase])
 
   const handleResendConfirmation = useCallback(async (email: string) => {
     const normalizedEmail = email.trim().toLowerCase()
@@ -444,7 +465,9 @@ export function WebPortal() {
           setAuthMode(nextMode)
           if (nextMode === 'requestReset' || nextMode === 'updatePassword' || nextMode === 'confirmEmail') return
           setConfirmationEmail(null)
-          const planQuery = route.plan ? `?next=assinar&plan=${route.plan}` : ''
+          const planQuery = route.plan
+            ? `?next=assinar&plan=${route.plan}${route.orderId ? `&order=${route.orderId}` : ''}`
+            : ''
           navigate(nextMode === 'signUp' ? `#/criar-conta${planQuery}` : `#/entrar${planQuery}`)
         }}
         onResetPassword={handlePasswordResetRequest}
@@ -539,6 +562,7 @@ export function WebPortal() {
         email={session.user.email}
         onBack={() => navigate(routeToHash('account'))}
         onComplete={handleCheckoutComplete}
+        orderId={route.orderId}
         paymentService={paymentService}
         plan={route.plan ?? 'monthly'}
       />

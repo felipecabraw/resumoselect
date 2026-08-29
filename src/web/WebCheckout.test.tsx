@@ -53,7 +53,7 @@ function renderCheckout(paymentService: {
   prepareAnnual: () => Promise<unknown>
   authorizeMonthly: () => Promise<unknown>
   payAnnual: () => Promise<unknown>
-}, plan: 'monthly' | 'annual' = 'monthly') {
+}, plan: 'monthly' | 'annual' = 'monthly', orderId?: string) {
   container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -64,6 +64,7 @@ function renderCheckout(paymentService: {
         email="buyer@example.com"
         onBack={vi.fn()}
         onComplete={vi.fn().mockResolvedValue(undefined)}
+        orderId={orderId}
         paymentService={paymentService as never}
         plan={plan}
       />,
@@ -103,5 +104,25 @@ describe('WebCheckout', () => {
     resolveAuthorization?.()
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
     expect(monthly.props).toMatchObject({ authorizing: false })
+  })
+
+  it('reuses the order created by the desktop app', async () => {
+    const paymentService = {
+      prepareMonthly: vi.fn().mockResolvedValue({
+        orderId: '10000000-0000-4000-8000-000000000001',
+        publicKey: 'TEST-public-key-1234567890',
+        environment: 'test',
+        payerEmail: 'buyer@example.com',
+        status: 'card_required',
+      }),
+      prepareAnnual: vi.fn(),
+      authorizeMonthly: vi.fn(),
+      payAnnual: vi.fn(),
+    }
+
+    renderCheckout(paymentService, 'monthly', '10000000-0000-4000-8000-000000000001')
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+    expect(paymentService.prepareMonthly).toHaveBeenCalledWith('10000000-0000-4000-8000-000000000001')
   })
 })
