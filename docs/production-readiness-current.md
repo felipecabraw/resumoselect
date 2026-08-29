@@ -44,8 +44,8 @@ checkout real do Mercado Pago ainda não possui homologação completa.
 
 - Arquivo gerado localmente:
   `src-tauri/target/release/bundle/nsis/ResumoSelect_0.5.0-beta.10_x64-setup.exe`.
-- Tamanho: `11.784.367` bytes. SHA-256:
-  `EC333ABB27B43C68F92A70CCC54FFA803A3B106BCCEC31F47610418F529874B5`.
+- Tamanho: `11.786.170` bytes. SHA-256:
+  `4EAF17C37A0124BE198C5421E47D3BF6F5D5DEC3147514BB1BBF700EE3B23980`.
 - O instalador foi criado pela configuração de preview em português-BR,
   sem artefatos do atualizador; `Authenticode: NotSigned` é esperado neste
   setup de teste. A assinatura oficial permanece uma etapa do workflow remoto.
@@ -118,6 +118,8 @@ deve entrar no ciclo de manutenção seguinte.
   validação de senha e mensagens controladas.
 - O atualizador de início aguarda confirmação explícita e interrompe a
   instalação diante de falha inesperada ao salvar documentos.
+- A landing apresenta os quatro atalhos padrão com keycaps visuais: `Alt + A`,
+  `Alt + S`, `Alt + Q` e `Alt + Z`.
 - A atualização normal de acesso consulta a entitlement própria em modo de
   leitura; a provisão de trial, dispositivo e licença não é repetida a cada
   foco ou retorno ao aplicativo.
