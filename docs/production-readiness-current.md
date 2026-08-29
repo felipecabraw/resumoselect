@@ -14,7 +14,7 @@ checkout real do Mercado Pago ainda não possui homologação completa.
 
 - Repositório de código: `felipecabraw/resumoselect`, privado.
 - Branch local: `codex/commercial-licensing`.
-- HEAD local: `b78bdda`.
+- HEAD local: `c586005`.
 - A branch local está 20 commits à frente de
   `origin/codex/commercial-licensing`.
 - O PR #1 continua aberto como rascunho, com estado remoto `UNSTABLE`.

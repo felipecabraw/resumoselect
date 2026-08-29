@@ -95,8 +95,9 @@ npm run tauri:build:release
 1. Atualize a versão de forma idêntica em `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json`.
 2. Mova as notas de **Não publicado** no `CHANGELOG.md` para a nova versão.
 3. Execute `npm run version:check` e toda a validação local.
-4. Para um beta, use uma versão como `0.5.0-beta.1`. O workflow exige uma tag
-   correspondente e cria somente um rascunho. Para que `/releases/latest`
+4. Para a beta atual, use a tag correspondente à versão aprovada, atualmente
+   `v0.5.0-beta.10`. O workflow exige uma tag correspondente e cria somente um
+   rascunho. Para que `/releases/latest`
    encontre esse beta após os testes, publique-o sem marcar como prerelease.
 5. Crie e envie a tag correspondente, por exemplo: `git tag v0.4.0` e `git push origin v0.4.0`.
 6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.

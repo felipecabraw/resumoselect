@@ -4,7 +4,7 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
 
 ## Estado verificado em 29/08/2026
 
-- O código local está em `b78bdda`, 20 commits à frente da branch remota; não
+- O código local está em `c586005`, 21 commits à frente da branch remota; não
   houve push ou merge.
 - O PR #1 continua como rascunho e `UNSTABLE`; o CI remoto disponível é de um
   commit anterior e falhou no Clippy do Rust estável mais novo.

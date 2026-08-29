@@ -86,7 +86,8 @@ um token fine-grained restrito ao repositório público e permissão
 
 Depois de aprovar código, termos e homologação:
 
-1. envie a tag `v0.5.0-beta.1`;
+1. envie a tag correspondente à versão aprovada no branch, atualmente
+   `v0.5.0-beta.10`;
 2. aguarde o workflow criar o rascunho assinado;
 3. teste o setup e a atualização a partir da versão anterior;
 4. publique a release sem marcá-la como prerelease, pois o canal usa
