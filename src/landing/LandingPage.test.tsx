@@ -53,6 +53,9 @@ describe('LandingPage sound preview', () => {
       .find((button) => button.textContent?.includes('Abrir novo tópico'))
     expect(topicButton).not.toBeUndefined()
     expect(container.textContent).toContain('quatro confirmações sonoras curtas')
+    const shortcuts = [...container.querySelectorAll('.landing-shortcut-row')]
+      .map((row) => [...row.querySelectorAll('kbd')].map((key) => key.textContent).join('+'))
+    expect(shortcuts).toEqual(['Alt+A', 'Alt+S', 'Alt+Q', 'Alt+Z'])
 
     act(() => { topicButton?.click() })
     expect(sounds.playTopicCapturedSound).toHaveBeenCalledOnce()

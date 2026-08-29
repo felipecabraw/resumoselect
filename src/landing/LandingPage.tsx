@@ -638,9 +638,22 @@ export function LandingPage() {
             <h3>Capture pelo teclado</h3>
             <p>Texto, imagem, novo tópico e desfazer ficam a um atalho de distância.</p>
             <div className="landing-key-grid" aria-label="Atalhos padrão">
-              <kbd>Alt + A</kbd><span>Texto</span>
-              <kbd>Alt + S</kbd><span>Imagem</span>
-              <kbd>Alt + Q</kbd><span>Tópico</span>
+              <div className="landing-shortcut-row">
+                <div className="landing-shortcut-keys" aria-label="Alt mais A"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>A</kbd></div>
+                <div className="landing-shortcut-action"><TextT aria-hidden="true" /><span><strong>Texto</strong><small>capturar seleção</small></span></div>
+              </div>
+              <div className="landing-shortcut-row">
+                <div className="landing-shortcut-keys" aria-label="Alt mais S"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>S</kbd></div>
+                <div className="landing-shortcut-action"><ImageSquare aria-hidden="true" /><span><strong>Imagem</strong><small>capturar área da tela</small></span></div>
+              </div>
+              <div className="landing-shortcut-row">
+                <div className="landing-shortcut-keys" aria-label="Alt mais Q"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>Q</kbd></div>
+                <div className="landing-shortcut-action"><SquaresFour aria-hidden="true" /><span><strong>Novo tópico</strong><small>abrir sequência</small></span></div>
+              </div>
+              <div className="landing-shortcut-row">
+                <div className="landing-shortcut-keys" aria-label="Alt mais Z"><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd>Z</kbd></div>
+                <div className="landing-shortcut-action"><ClockCounterClockwise aria-hidden="true" /><span><strong>Desfazer</strong><small>voltar última ação</small></span></div>
+              </div>
             </div>
           </article>
 

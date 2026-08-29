@@ -614,30 +614,88 @@ summary:focus-visible {
 
 .landing-key-grid {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 8px 12px;
-  width: fit-content;
+  gap: 9px;
+  width: 100%;
   margin-top: 28px;
 }
 
-.landing-key-grid kbd {
-  min-width: 74px;
-  border: 1px solid var(--landing-line);
-  border-bottom-width: 3px;
-  border-radius: 9px;
-  padding: 7px 9px;
+.landing-shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(126px, auto) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--landing-accent) 20%, var(--landing-line));
+  border-radius: 13px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--landing-surface) 82%, var(--landing-accent-soft));
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.landing-shortcut-row:hover {
+  border-color: color-mix(in srgb, var(--landing-accent) 48%, var(--landing-line));
+  background: color-mix(in srgb, var(--landing-surface) 70%, var(--landing-accent-soft));
+  transform: translateX(3px);
+}
+
+.landing-shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.landing-shortcut-keys kbd {
+  display: grid;
+  min-width: 36px;
+  min-height: 34px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--landing-ink) 24%, var(--landing-line));
+  border-bottom: 3px solid color-mix(in srgb, var(--landing-ink) 34%, var(--landing-line));
+  border-radius: 8px;
+  padding: 5px 8px 4px;
   color: var(--landing-ink);
-  background: var(--landing-surface);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 800;
+  background: var(--landing-surface-strong);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .08);
+  font-family: var(--landing-mono);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
   text-align: center;
 }
 
-.landing-key-grid span {
-  color: var(--landing-muted);
+.landing-shortcut-keys kbd:first-child { min-width: 48px; }
+.landing-shortcut-keys > span { color: var(--landing-muted); font-size: 12px; font-weight: 800; }
+
+.landing-shortcut-action {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.landing-shortcut-action > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--landing-accent-dark);
+}
+
+.landing-shortcut-action > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.landing-shortcut-action strong {
+  color: var(--landing-ink);
   font-size: 12px;
+  line-height: 1.2;
+}
+
+.landing-shortcut-action small {
+  color: var(--landing-muted);
+  font-size: 10px;
+  line-height: 1.3;
 }
 
 .landing-feature-image {
@@ -2145,6 +2203,12 @@ summary:focus-visible {
   .landing-app-tour-panel { margin-top: 30px; border-radius: 16px; }
   .landing-app-tour-details { display: block; padding-inline: 20px; }
   .landing-bento { grid-template-columns: 1fr; grid-template-areas: "shortcuts" "workspace" "local" "export"; }
+  .landing-shortcut-row { grid-template-columns: 100px minmax(0, 1fr); gap: 10px; padding: 8px 10px; }
+  .landing-shortcut-keys { gap: 4px; }
+  .landing-shortcut-keys kbd { min-width: 32px; min-height: 32px; padding-inline: 6px; }
+  .landing-shortcut-keys kbd:first-child { min-width: 44px; }
+  .landing-shortcut-action strong { font-size: 11px; }
+  .landing-shortcut-action small { font-size: 9px; }
   .landing-feature-export { display: grid; grid-template-columns: auto 1fr; }
   .landing-system-card { min-height: 210px; }
 }
