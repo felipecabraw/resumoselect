@@ -99,11 +99,12 @@ npm run tauri:build:release
    `v0.5.0-beta.10`. O workflow exige uma tag correspondente e cria somente um
    rascunho. Para que `/releases/latest`
    encontre esse beta após os testes, publique-o sem marcar como prerelease.
-5. Crie e envie a tag correspondente, por exemplo: `git tag v0.4.0` e `git push origin v0.4.0`.
+5. Crie e envie a tag correspondente à versão aprovada. Para a beta atual:
+   `git tag v0.5.0-beta.10` e `git push origin v0.5.0-beta.10`.
 6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.
 7. Baixe e teste o setup do rascunho em uma instalação limpa. Depois, publique manualmente a release sem marcá-la como prerelease.
 
-Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, baixam o NSIS, validam a assinatura Tauri, instalam em modo passivo e reiniciam automaticamente. Antes da instalação, o aplicativo salva as alterações pendentes e cria um snapshot de recuperação; se o processo falhar, ele permanece aberto para uma nova tentativa manual.
+Após a publicação, instalações existentes consultam o `latest.json`, comparam a versão, exibem o aviso e aguardam a confirmação do usuário para baixar o NSIS. O aplicativo valida a assinatura Tauri, instala em modo passivo e só reinicia quando o usuário solicitar. Antes da instalação, salva as alterações pendentes e cria um snapshot de recuperação; se o processo falhar, ele permanece aberto para uma nova tentativa manual.
 
 Builds oficiais usam `src-tauri/tauri.release.conf.json`, que desabilita
 explicitamente DevTools. O recurso Cargo `devtools` também não é compilado no

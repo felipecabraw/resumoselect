@@ -2,12 +2,24 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
-## [0.5.0-beta.10] - 2026-08-26
+## [0.5.0-beta.10] - 2026-08-29
 
 ### Alterado
 
 - Hero da landing page substituído por um carrossel responsivo com telas reais do aplicativo, controles por teclado e pausa automática ao foco ou hover.
 - Hierarquia visual da vitrine de produto alinhada à paleta do ResumoSelect, sem o rótulo de janela que destoava da primeira dobra.
+
+### Adicionado
+
+- Confirmação de cadastro por código de seis dígitos também no portal web, com reenvio controlado e recuperação de senha por callback HTTPS.
+- Estado de pagamento anual pendente na área da conta, com consulta explícita do status confirmado pelo servidor.
+
+### Corrigido
+
+- Runtime de áudio mantém a confirmação enfileirada durante a troca da saída padrão, incluindo a alternância entre Bluetooth e alto-falantes do computador, sem alterar os sons existentes.
+- O atualizador não instala mais uma versão automaticamente ao iniciar: apresenta a atualização e aguarda a confirmação do usuário.
+- Falhas inesperadas ao salvar documentos interrompem a preparação da atualização; o backup alternativo só é usado para a indisponibilidade conhecida da licença.
+- Erros desconhecidos do provedor de autenticação e cobrança não são exibidos no portal ou no checkout.
 
 ## [0.5.0-beta.9] - 2026-08-23
 

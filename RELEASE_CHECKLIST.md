@@ -4,8 +4,8 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
 
 ## Estado verificado em 29/08/2026
 
-- O código local está em `c586005`, 21 commits à frente da branch remota; não
-  houve push ou merge.
+- O código local contém as correções atuais e ainda não houve push ou merge;
+  confirme o commit e a contagem de avanço antes de enviar a branch.
 - O PR #1 continua como rascunho e `UNSTABLE`; o CI remoto disponível é de um
   commit anterior e falhou no Clippy do Rust estável mais novo.
 - O site Vercel está online, mas a landing ainda informa checkout em
@@ -14,6 +14,10 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
   `v0.5.0-beta.7`; a beta.10 local ainda não foi publicada.
 - O projeto Supabase remoto está alinhado e com as Functions comerciais ativas;
   isso não equivale à homologação de pagamento real.
+- O portal web conclui confirmação de e-mail por código, mantém pagamento anual
+  pendente visível e não exibe mensagens desconhecidas do provedor.
+- O atualizador aguarda confirmação manual no início e falha fechado diante de
+  erro inesperado na persistência dos documentos.
 - Os portões de credenciais de produção, teste autenticado do Mercado Pago,
   aprovação legal/fiscal, publicação do instalador assinado e matriz física de
   áudio continuam pendentes.
@@ -29,6 +33,7 @@ concluídos apenas por esta consulta.
 - [x] Migração e reabertura dos documentos de uma instalação anterior validadas.
 - [ ] Backup manual criado e importado; backup automático confirmado em `Documentos\ResumoSelect Backups`.
 - [x] Instalação da atualização testada com documentos existentes e backup de segurança criado antes da troca de versão.
+- [x] Preparação da atualização exige confirmação explícita e não mascara falha inesperada de persistência.
 
 ## Fluxos do usuário
 
@@ -53,6 +58,7 @@ concluídos apenas por esta consulta.
 - [x] Secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` configurados no GitHub Actions.
 - [ ] Secret `RELEASES_TOKEN` fine-grained, restrito ao repositório público de releases, configurado.
 - [ ] Atualização validada em uma instalação da versão anterior: aceitar, adiar, reiniciar e operar sem rede.
+- [ ] Atualização beta.10 publicada e validada partindo da beta.7, com assinatura Tauri conferida.
 - [ ] Changelog, termos, privacidade, suporte e notas da release aprovados para divulgação.
 - [ ] Teste real do criador concluído e aprovação explícita registrada antes de publicar a release.
 

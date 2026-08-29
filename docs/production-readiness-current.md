@@ -14,9 +14,9 @@ checkout real do Mercado Pago ainda não possui homologação completa.
 
 - Repositório de código: `felipecabraw/resumoselect`, privado.
 - Branch local: `codex/commercial-licensing`.
-- HEAD local: `c586005`.
-- A branch local está 20 commits à frente de
-  `origin/codex/commercial-licensing`.
+- A branch local contém as correções desta verificação e ainda não foi enviada
+  para `origin/codex/commercial-licensing`; confirme o commit e a contagem de
+  avanço imediatamente antes do push.
 - O PR #1 continua aberto como rascunho, com estado remoto `UNSTABLE`.
 - O CI remoto disponível é referente ao commit antigo `fbb7864`.
 - Nesse CI, Edge Functions, pgTAP, preview do Windows e Vercel passaram; o
@@ -49,7 +49,9 @@ checkout real do Mercado Pago ainda não possui homologação completa.
   status, cancelamento, reativação e portal estão ativas no projeto remoto.
 - O aplicativo e o portal usam a mesma autenticação Supabase com PKCE.
 - O código local oferece cadastro com confirmação por código, Google OAuth,
-  trial, licença de dispositivo e recuperação de senha.
+  trial, licença de dispositivo e recuperação de senha. O portal web agora
+  também conclui a confirmação por código e permite consultar um pagamento
+  anual pendente.
 - O SMTP de confirmação, o login Google real e a recuperação de senha em
   produção ainda não foram testados com uma sessão real.
 
@@ -98,8 +100,12 @@ com tráfego real.
 - Conversão de pixels compatível com Clippy/Rust estável atual.
 - Recuperação de senha no aplicativo e no portal, com callback HTTPS estável,
   validação de senha e mensagens controladas.
-- Validação web atual: 34 arquivos e 167 testes, lint e build aprovados.
-- Validação Rust atual: 75 testes, fmt e Clippy local aprovados.
+- O atualizador de início aguarda confirmação explícita e interrompe a
+  instalação diante de falha inesperada ao salvar documentos.
+- Erros desconhecidos de autenticação, cobrança e assinatura são convertidos
+  em mensagens seguras antes de chegar à interface.
+- Validação web atual: 35 arquivos e 174 testes, lint e build aprovados.
+- Validação Rust atual: 76 testes, fmt e Clippy local aprovados.
 
 ## Portões que ainda exigem intervenção humana
 
@@ -119,4 +125,8 @@ com tráfego real.
 9. Testar fisicamente Bluetooth, alto-falantes do notebook, troca de saída sem
    reiniciar e reconexão, além do fluxo de cópia bem-sucedida/silenciosa em
    caso de falha.
-10. Só depois liberar os CTAs de compra e iniciar publicidade.
+10. Homologar uma rota de leitura de acesso para substituir o provisionamento
+    repetido em cada atualização de foco/conta.
+11. Definir como o aplicativo desktop receberá e persistirá o `orderId` do
+    checkout hospedado para reconciliar pagamentos pendentes ou recusados.
+12. Só depois liberar os CTAs de compra e iniciar publicidade.

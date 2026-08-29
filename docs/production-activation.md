@@ -94,9 +94,10 @@ Depois de aprovar código, termos e homologação:
    `/releases/latest/download/latest.json`;
 5. confirme que o endpoint `latest.json` responde 200 antes de divulgar.
 
-O aplicativo verifica atualizações ao iniciar e também sob demanda. Antes de
-instalar, salva alterações pendentes e cria um backup de recuperação fora da
-pasta interna do aplicativo.
+O aplicativo verifica atualizações ao iniciar e também sob demanda. Ao
+encontrar uma versão, exibe o aviso e aguarda a confirmação do usuário antes
+de baixar e instalar. Antes de instalar, salva alterações pendentes e cria um
+backup de recuperação fora da pasta interna do aplicativo.
 
 ## 5. Aprovação para divulgação
 
