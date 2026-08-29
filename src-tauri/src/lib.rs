@@ -1172,7 +1172,7 @@ fn validate_capture_region(region: CaptureRegion) -> Result<(), String> {
 }
 
 fn convert_gdi_bgrx_to_rgba(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         pixel[3] = 255;
     }
@@ -3407,6 +3407,19 @@ mod tests {
         convert_gdi_bgrx_to_rgba(&mut pixels);
 
         assert_eq!(pixels, vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0xFF]);
+
+        let mut pixels_with_remainder = vec![
+            0x33, 0x22, 0x11, 0x00, // BGRX for RGB #112233
+            0xCC, 0xBB, 0xAA, 0x7F, // BGRX for RGB #AABBCC
+            0xDE, 0xAD, 0xBE, // remainder
+        ];
+
+        convert_gdi_bgrx_to_rgba(&mut pixels_with_remainder);
+
+        assert_eq!(
+            pixels_with_remainder,
+            vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0xFF, 0xDE, 0xAD, 0xBE,]
+        );
     }
 
     #[cfg(windows)]
