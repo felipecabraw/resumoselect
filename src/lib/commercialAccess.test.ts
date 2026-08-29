@@ -242,7 +242,10 @@ describe('commercial access service', () => {
     const remote = client(false)
     const service = new CommercialAccessService(remote.implementation, bridge())
 
-    await service.requestPasswordReset(' USER@Example.COM ', 'https://app.resumoselect.com')
+    await service.requestPasswordReset(
+      ' USER@Example.COM ',
+      'https://app.resumoselect.com/auth/callback?flow=recovery',
+    )
 
     expect(remote.implementation.auth.resetPasswordForEmail).toHaveBeenCalledWith(
       'user@example.com',

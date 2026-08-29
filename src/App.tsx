@@ -59,7 +59,7 @@ import {
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { completeGoogleAuth, hasPasswordRecoveryCallback, startGoogleAuth } from './lib/googleAuth'
-import { buildWebPortalUrl } from './lib/webPortal'
+import { buildWebAuthCallbackUrl, buildWebPortalUrl } from './lib/webPortal'
 import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from './lib/sounds'
 import {
   clearPendingCheckoutId,
@@ -445,7 +445,12 @@ function App() {
     setIsAccessBusy(true)
     setAccessMessage(null)
     try {
-      await commercialServiceRef.current.requestPasswordReset(email, window.location.origin)
+      const redirectTo = buildWebAuthCallbackUrl(import.meta.env.VITE_WEB_APP_URL)
+      if (!redirectTo) {
+        setAccessMessage('O portal web ainda não foi configurado para recuperar a senha.')
+        return
+      }
+      await commercialServiceRef.current.requestPasswordReset(email, redirectTo)
       setAccessMessage('Se o e-mail estiver cadastrado, enviaremos instruções para recuperar sua conta.')
     } catch (error) {
       setAccessMessage(errorMessage(error, 'Não foi possível iniciar a recuperação da senha.'))

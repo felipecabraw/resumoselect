@@ -15,7 +15,6 @@ import {
 } from './entitlement'
 import { getSupabaseClient } from './supabase'
 import { validatePasswordChange } from './authRecovery'
-import { passwordRecoveryRedirectUrl } from './googleAuth'
 
 type ServiceError = {
   message: string
@@ -411,14 +410,14 @@ export class CommercialAccessService {
     if (error) throw serviceError(error, 'email_confirmation_resend_failed')
   }
 
-  async requestPasswordReset(email: string, origin: string): Promise<void> {
+  async requestPasswordReset(email: string, redirectTo: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/u.test(normalizedEmail)) {
       throw new CommercialAccessError('invalid_email', 'Digite um e-mail válido para continuar.')
     }
     const { error } = await this.client.auth.resetPasswordForEmail(
       normalizedEmail,
-      { redirectTo: passwordRecoveryRedirectUrl(origin) },
+      { redirectTo },
     )
     if (error) throw serviceError(error, 'password_reset_failed')
   }

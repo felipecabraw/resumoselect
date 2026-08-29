@@ -5,8 +5,9 @@ import { v7 as uuid } from 'uuid'
 import { LandingPage } from '../landing/LandingPage'
 import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
 import { getSupabaseClient } from '../lib/supabase'
-import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, hasPasswordRecoveryCallback, passwordRecoveryRedirectUrl, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
+import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, hasPasswordRecoveryCallback, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
 import { validatePasswordChange } from '../lib/authRecovery'
+import { buildWebAuthCallbackUrl } from '../lib/webPortal'
 import { PaymentService, type CheckoutSnapshot } from '../lib/payments'
 import { SubscriptionService, type OneTimePaymentSummary, type SubscriptionSummary } from '../lib/subscriptions'
 import { WebAuthCard } from './WebAuthCard'
@@ -28,6 +29,26 @@ type Access = {
 function dateLabel(value: string | null): string | null {
   if (!value) return null
   return new Date(value).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+}
+
+function webAuthErrorMessage(reason: unknown, fallback: string): string {
+  const code = reason && typeof reason === 'object' && 'code' in reason
+    && typeof reason.code === 'string'
+    ? reason.code
+    : null
+  const rawMessage = reason instanceof Error ? reason.message.trim() : ''
+  const messages: Record<string, string> = {
+    invalid_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    invalid_login_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    over_request_rate_limit: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
+    same_password: 'Escolha uma senha diferente da anterior.',
+    web_portal_not_configured: 'O portal web ainda não foi configurado para recuperar a senha.',
+  }
+  return messages[code ?? '']
+    ?? (/failed to fetch|network|timeout/iu.test(rawMessage)
+      ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
+      : fallback)
 }
 
 function routeToHash(name: 'home' | 'auth' | 'checkout' | 'account', plan: WebPlan | null = null) {
@@ -180,15 +201,17 @@ export function WebPortal() {
     setError(null)
     setMessage(null)
     try {
+      const redirectTo = buildWebAuthCallbackUrl(window.location.origin)
+      if (!redirectTo) throw new Error('web_portal_not_configured')
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
-        { redirectTo: passwordRecoveryRedirectUrl(window.location.origin) },
+        { redirectTo },
       )
       if (resetError) throw resetError
       setAuthMode('signIn')
       setMessage('Se o e-mail estiver cadastrado, enviaremos instruções para recuperar sua conta.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível iniciar a recuperação da senha.')
+      setError(webAuthErrorMessage(reason, 'Não foi possível iniciar a recuperação da senha.'))
     } finally {
       setBusy(false)
     }
@@ -211,7 +234,7 @@ export function WebPortal() {
       setMessage('Senha alterada com sucesso. Sua conta continua protegida.')
       navigate(routeToHash('account'))
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível atualizar sua senha.')
+      setError(webAuthErrorMessage(reason, 'Não foi possível atualizar sua senha.'))
     } finally {
       setBusy(false)
     }
