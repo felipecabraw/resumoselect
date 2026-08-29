@@ -2,6 +2,25 @@
 
 Use este documento como portão de qualidade. Nenhuma release pública deve ser promovida enquanto houver item obrigatório pendente.
 
+## Estado verificado em 29/08/2026
+
+- O código local está em `b78bdda`, 20 commits à frente da branch remota; não
+  houve push ou merge.
+- O PR #1 continua como rascunho e `UNSTABLE`; o CI remoto disponível é de um
+  commit anterior e falhou no Clippy do Rust estável mais novo.
+- O site Vercel está online, mas a landing ainda informa checkout em
+  homologação.
+- O repositório público de releases existe e sua versão `Latest` é a
+  `v0.5.0-beta.7`; a beta.10 local ainda não foi publicada.
+- O projeto Supabase remoto está alinhado e com as Functions comerciais ativas;
+  isso não equivale à homologação de pagamento real.
+- Os portões de credenciais de produção, teste autenticado do Mercado Pago,
+  aprovação legal/fiscal, publicação do instalador assinado e matriz física de
+  áudio continuam pendentes.
+
+Os itens abaixo mantêm o histórico da checklist e não devem ser marcados como
+concluídos apenas por esta consulta.
+
 ## Código e dados
 
 - [x] `npm run validate` concluído sem falhas.

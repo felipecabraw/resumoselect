@@ -3,6 +3,12 @@
 Estado verificado em 4 de agosto de 2026. Este roteiro deve ser executado na
 ordem. Não publique a beta enquanto um item obrigatório estiver pendente.
 
+Consulta atualizada em 29 de agosto de 2026: o projeto remoto continua sendo o
+mesmo, as migrations estão alinhadas e as Functions comerciais estão ativas.
+O repositório público de releases já possui até a `v0.5.0-beta.7`, mas a beta.10
+local ainda não foi publicada. O checkout, as credenciais de produção, a
+aprovação legal/fiscal e a matriz física de áudio permanecem pendentes.
+
 ## 1. Recuperar o projeto Supabase correto
 
 O aplicativo aponta para `oembaepwgmpvonoxstdl`. Em 4 de agosto de 2026,
@@ -72,8 +78,9 @@ são alteradas.
 
 ## 4. Publicar instalador e atualizador
 
-O repositório público `felipecabraw/resumoselect-releases` existe, mas ainda
-não possui release. No repositório privado, crie o secret `RELEASES_TOKEN` com
+O repositório público `felipecabraw/resumoselect-releases` existe e atualmente
+tem como versão mais recente a `v0.5.0-beta.7`. No repositório privado, confirme
+o secret `RELEASES_TOKEN` com
 um token fine-grained restrito ao repositório público e permissão
 `Contents: Read and write`.
 
