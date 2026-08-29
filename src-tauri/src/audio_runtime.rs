@@ -557,6 +557,7 @@ fn run_audio_worker<B: OutputBackend>(
     let mut active_device_id: Option<String> = None;
     let mut active_generation = 0_u64;
     let mut pending: Option<PendingSound> = None;
+    let mut pending_reply: Option<SyncSender<Result<(), String>>> = None;
     let mut retry_index: Option<usize> = None;
 
     loop {
@@ -572,15 +573,25 @@ fn run_audio_worker<B: OutputBackend>(
                             opening_generation,
                             &mut pending,
                         ) {
-                            Ok((new_stream, new_mixer, new_device_id)) => {
+                            Ok(((new_stream, new_mixer, new_device_id), pending_accepted)) => {
                                 stream = Some(new_stream);
-                                mixer = Some(new_mixer);
+                                mixer = Some(Arc::clone(&new_mixer));
                                 active_device_id = Some(new_device_id);
                                 active_generation = opening_generation;
                                 retry_index = None;
                                 update_snapshot(&snapshot, |value| {
                                     value.state = AudioRuntimeState::Ready;
                                 });
+                                let result = if pending_accepted {
+                                    Ok(())
+                                } else {
+                                    Err("O supervisor de audio nao respondeu a tempo".to_string())
+                                };
+                                finish_pending_enqueue(
+                                    &mut pending_reply,
+                                    result,
+                                    Some(&new_mixer),
+                                );
                             }
                             Err(_) => {
                                 retry_index = Some(index.saturating_add(1));
@@ -647,7 +658,7 @@ fn run_audio_worker<B: OutputBackend>(
                     opening_generation,
                     &mut pending,
                 ) {
-                    Ok((new_stream, new_mixer, new_device_id)) => {
+                    Ok(((new_stream, new_mixer, new_device_id), _)) => {
                         stream = Some(new_stream);
                         mixer = Some(new_mixer);
                         active_device_id = Some(new_device_id);
@@ -686,15 +697,30 @@ fn run_audio_worker<B: OutputBackend>(
                     continue;
                 }
 
+                if pending_reply.is_some() {
+                    let _ = reply.send(Err(
+                        "A saida persistente de audio esta sendo reconectada".to_string()
+                    ));
+                    continue;
+                }
+
                 if desired_active
                     && stream.is_some()
                     && default_output_changed(&mut backend, active_device_id.as_deref())
                         .unwrap_or(false)
                 {
-                    pending = Some(PendingSound::new(kind, Instant::now()));
-                    let _ = command_tx.send(AudioCommand::Rebuild(active_generation));
-                    if reply.send(Ok(())).is_err() {
+                    pending = Some(PendingSound::new(kind, requested_at));
+                    pending_reply = Some(reply);
+                    if command_tx
+                        .send(AudioCommand::Rebuild(active_generation))
+                        .is_err()
+                    {
                         pending.take();
+                        finish_pending_enqueue(
+                            &mut pending_reply,
+                            Err("O supervisor de audio nao esta disponivel".to_string()),
+                            None,
+                        );
                     }
                     continue;
                 }
@@ -727,6 +753,11 @@ fn run_audio_worker<B: OutputBackend>(
             AudioCommand::Stop(reply) => {
                 desired_active = false;
                 retry_index = None;
+                finish_pending_enqueue(
+                    &mut pending_reply,
+                    Err("A saida persistente de audio foi interrompida".to_string()),
+                    None,
+                );
                 clear_audio(&mut stream, &mut mixer, &mut active_device_id, &mut pending);
                 update_snapshot(&snapshot, |value| {
                     value.state = AudioRuntimeState::Stopped;
@@ -747,15 +778,21 @@ fn run_audio_worker<B: OutputBackend>(
                 });
                 let opening_generation = active_generation.saturating_add(1);
                 match open_output(&mut backend, &command_tx, opening_generation, &mut pending) {
-                    Ok((new_stream, new_mixer, new_device_id)) => {
+                    Ok(((new_stream, new_mixer, new_device_id), pending_accepted)) => {
                         stream = Some(new_stream);
-                        mixer = Some(new_mixer);
+                        mixer = Some(Arc::clone(&new_mixer));
                         active_device_id = Some(new_device_id);
                         active_generation = opening_generation;
                         retry_index = None;
                         update_snapshot(&snapshot, |value| {
                             value.state = AudioRuntimeState::Ready;
                         });
+                        let result = if pending_accepted {
+                            Ok(())
+                        } else {
+                            Err("O supervisor de audio nao respondeu a tempo".to_string())
+                        };
+                        finish_pending_enqueue(&mut pending_reply, result, Some(&new_mixer));
                     }
                     Err(_) => {
                         retry_index = Some(0);
@@ -766,6 +803,11 @@ fn run_audio_worker<B: OutputBackend>(
                 }
             }
             AudioCommand::Shutdown => {
+                finish_pending_enqueue(
+                    &mut pending_reply,
+                    Err("O supervisor de audio foi encerrado".to_string()),
+                    None,
+                );
                 clear_audio(&mut stream, &mut mixer, &mut active_device_id, &mut pending);
                 break;
             }
@@ -778,7 +820,7 @@ fn open_output<B: OutputBackend>(
     command_tx: &Sender<AudioCommand>,
     generation: u64,
     pending: &mut Option<PendingSound>,
-) -> Result<ActiveOutput<B::Stream>, String> {
+) -> Result<(ActiveOutput<B::Stream>, bool), String> {
     let mixer = Arc::new(Mutex::new(CaptureSoundMixer::new(48_000, 2)));
     let rebuild_tx = command_tx.clone();
     let rebuild_requested = Arc::new(AtomicBool::new(false));
@@ -788,17 +830,19 @@ fn open_output<B: OutputBackend>(
         }
     })?;
 
+    let mut pending_accepted = false;
     {
         let mut active_mixer = mixer.lock().unwrap_or_else(|error| error.into_inner());
         *active_mixer = CaptureSoundMixer::new(output.sample_rate, output.channels);
         if let Some(mut queued) = pending.take() {
             if let Some(kind) = queued.take_if_fresh(Instant::now()) {
                 active_mixer.enqueue(kind);
+                pending_accepted = true;
             }
         }
     }
 
-    Ok((output.stream, mixer, output.device_id))
+    Ok(((output.stream, mixer, output.device_id), pending_accepted))
 }
 
 fn default_output_changed<B: OutputBackend>(
@@ -845,6 +889,24 @@ fn command_timed_out(requested_at: Instant, now: Instant) -> bool {
     now.checked_duration_since(requested_at).unwrap_or_default() > COMMAND_RESPONSE_TIMEOUT
 }
 
+fn finish_pending_enqueue(
+    pending_reply: &mut Option<SyncSender<Result<(), String>>>,
+    result: Result<(), String>,
+    mixer: Option<&Arc<Mutex<CaptureSoundMixer>>>,
+) {
+    let accepted = result.is_ok();
+    if let Some(reply) = pending_reply.take() {
+        if reply.send(result).is_err() && accepted {
+            if let Some(mixer) = mixer {
+                mixer
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .clear();
+            }
+        }
+    }
+}
+
 fn lock_snapshot(
     snapshot: &Mutex<AudioRuntimeSnapshot>,
 ) -> std::sync::MutexGuard<'_, AudioRuntimeSnapshot> {
@@ -884,6 +946,7 @@ mod tests {
         current_default_device: Mutex<String>,
         current_open_device_id: Mutex<String>,
         next_open_gate: Mutex<Option<mpsc::Receiver<()>>>,
+        next_open_entered: Mutex<Option<mpsc::SyncSender<()>>>,
         next_default_id_gate: Mutex<Option<FakeDefaultIdGate>>,
         next_active_mixer_enqueue_gate: Mutex<Option<mpsc::SyncSender<()>>>,
     }
@@ -909,6 +972,7 @@ mod tests {
                     current_default_device: Mutex::new("wasapi:bluetooth-headset".to_string()),
                     current_open_device_id: Mutex::new(String::new()),
                     next_open_gate: Mutex::new(None),
+                    next_open_entered: Mutex::new(None),
                     next_default_id_gate: Mutex::new(None),
                     next_active_mixer_enqueue_gate: Mutex::new(None),
                 }),
@@ -960,6 +1024,12 @@ mod tests {
             let (release_tx, release_rx) = mpsc::sync_channel(1);
             *self.shared.next_open_gate.lock().unwrap() = Some(release_rx);
             release_tx
+        }
+
+        fn block_next_open_with_signal(&self) -> (mpsc::Receiver<()>, mpsc::SyncSender<()>) {
+            let (entered_tx, entered_rx) = mpsc::sync_channel(1);
+            *self.shared.next_open_entered.lock().unwrap() = Some(entered_tx);
+            (entered_rx, self.block_next_open())
         }
 
         fn set_default_device(&self, device_id: &str) {
@@ -1039,6 +1109,9 @@ mod tests {
             }
 
             let open_gate = self.shared.next_open_gate.lock().unwrap().take();
+            if let Some(entered) = self.shared.next_open_entered.lock().unwrap().take() {
+                let _ = entered.send(());
+            }
             if let Some(open_gate) = open_gate {
                 let _ = open_gate.recv();
             }
@@ -1219,6 +1292,38 @@ mod tests {
             Duration::from_secs(1)
         ));
         assert_ne!(backend.current_open_device_id(), initial_device);
+        assert!(backend.queued_frames() > 0);
+    }
+
+    #[test]
+    fn enqueue_during_default_output_rebuild_waits_for_reopened_mixer() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+        backend.set_default_device("wasapi:computer-speakers");
+        let (open_entered, release_open) = backend.block_next_open_with_signal();
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+
+        runtime
+            .command_tx
+            .send(AudioCommand::Enqueue(
+                CaptureSoundKind::Text,
+                Instant::now(),
+                reply_tx,
+            ))
+            .unwrap();
+
+        open_entered.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(matches!(
+            reply_rx.recv_timeout(Duration::from_millis(100)),
+            Err(RecvTimeoutError::Timeout)
+        ));
+
+        release_open.send(()).unwrap();
+        reply_rx
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap()
+            .unwrap();
         assert!(backend.queued_frames() > 0);
     }
 
