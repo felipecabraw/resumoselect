@@ -440,7 +440,7 @@ impl PendingSound {
 
 enum AudioCommand {
     Start(SyncSender<Result<(), String>>),
-    Enqueue(CaptureSoundKind, SyncSender<Result<(), String>>),
+    Enqueue(CaptureSoundKind, Instant, SyncSender<Result<(), String>>),
     Stop(SyncSender<Result<(), String>>),
     Rebuild(u64),
     Shutdown,
@@ -494,7 +494,7 @@ impl AudioRuntime {
     pub(crate) fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String> {
         let (reply_tx, reply_rx) = mpsc::sync_channel(1);
         self.command_tx
-            .send(AudioCommand::Enqueue(kind, reply_tx))
+            .send(AudioCommand::Enqueue(kind, Instant::now(), reply_tx))
             .map_err(|_| "O supervisor de audio nao esta disponivel".to_string())?;
         receive_command_reply(reply_rx)
     }
@@ -675,7 +675,7 @@ fn run_audio_worker<B: OutputBackend>(
                     });
                 }
             }
-            AudioCommand::Enqueue(kind, reply) => {
+            AudioCommand::Enqueue(kind, requested_at, reply) => {
                 if mixer.is_none() && !desired_active {
                     let _ = reply.send(Err(
                         "A saida persistente de audio nao esta ativa".to_string()
@@ -696,18 +696,28 @@ fn run_audio_worker<B: OutputBackend>(
                     continue;
                 }
 
-                if reply.send(Ok(())).is_err() {
-                    continue;
-                }
-
                 if let Some(active_mixer) = mixer.as_ref() {
                     let mut active_mixer = active_mixer
                         .lock()
                         .unwrap_or_else(|error| error.into_inner());
+                    if command_timed_out(requested_at, Instant::now()) {
+                        let _ = reply.send(Err(
+                            "O supervisor de audio nao respondeu a tempo".to_string()
+                        ));
+                        continue;
+                    }
                     active_mixer.enqueue(kind);
                 } else if desired_active {
+                    if command_timed_out(requested_at, Instant::now()) {
+                        let _ = reply.send(Err(
+                            "O supervisor de audio nao respondeu a tempo".to_string()
+                        ));
+                        continue;
+                    }
                     pending = Some(PendingSound::new(kind, Instant::now()));
                 }
+
+                let _ = reply.send(Ok(()));
             }
             AudioCommand::Stop(reply) => {
                 desired_active = false;
@@ -824,6 +834,10 @@ fn clear_active_output<S>(
 
 fn retry_delay(index: usize) -> Duration {
     RETRY_DELAYS[index.min(RETRY_DELAYS.len() - 1)]
+}
+
+fn command_timed_out(requested_at: Instant, now: Instant) -> bool {
+    now.checked_duration_since(requested_at).unwrap_or_default() > COMMAND_RESPONSE_TIMEOUT
 }
 
 fn lock_snapshot(
@@ -1198,7 +1212,11 @@ mod tests {
         let (reply_tx, reply_rx) = mpsc::sync_channel(1);
         runtime
             .command_tx
-            .send(AudioCommand::Enqueue(CaptureSoundKind::Text, reply_tx))
+            .send(AudioCommand::Enqueue(
+                CaptureSoundKind::Text,
+                Instant::now(),
+                reply_tx,
+            ))
             .unwrap();
         release_default_id.send(()).unwrap();
 
@@ -1281,6 +1299,44 @@ mod tests {
         assert!(backend.queued_frames() > 0);
         runtime.stop().unwrap();
         assert_eq!(backend.queued_frames(), 0);
+    }
+
+    #[test]
+    fn enqueue_returns_after_samples_reach_the_persistent_mixer() {
+        let backend = FakeBackend::succeeds();
+        let runtime = AudioRuntime::with_backend(backend.clone());
+        runtime.start(Duration::from_secs(1)).unwrap();
+
+        let mixer = backend
+            .shared
+            .current_mixer
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap();
+        let mixer_guard = mixer.lock().unwrap();
+
+        thread::scope(|scope| {
+            let runtime_ref = &runtime;
+            let (result_tx, result_rx) = mpsc::sync_channel(1);
+            scope.spawn(move || {
+                let _ = result_tx.send(runtime_ref.enqueue(CaptureSoundKind::Topic));
+            });
+
+            assert!(matches!(
+                result_rx.recv_timeout(Duration::from_millis(100)),
+                Err(RecvTimeoutError::Timeout)
+            ));
+
+            drop(mixer_guard);
+
+            result_rx
+                .recv_timeout(Duration::from_secs(1))
+                .unwrap()
+                .unwrap();
+        });
+
+        assert!(backend.queued_frames() > 0);
     }
 
     #[test]
