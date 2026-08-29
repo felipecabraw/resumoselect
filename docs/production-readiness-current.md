@@ -102,6 +102,11 @@ com tráfego real.
   validação de senha e mensagens controladas.
 - O atualizador de início aguarda confirmação explícita e interrompe a
   instalação diante de falha inesperada ao salvar documentos.
+- A atualização normal de acesso consulta a entitlement própria em modo de
+  leitura; a provisão de trial, dispositivo e licença não é repetida a cada
+  foco ou retorno ao aplicativo.
+- O aplicativo cria e persiste o `orderId` antes de abrir o portal, que o
+  reutiliza após o login para permitir reconciliação do pagamento.
 - Erros desconhecidos de autenticação, cobrança e assinatura são convertidos
   em mensagens seguras antes de chegar à interface.
 - Validação web atual: 35 arquivos e 174 testes, lint e build aprovados.
@@ -125,8 +130,4 @@ com tráfego real.
 9. Testar fisicamente Bluetooth, alto-falantes do notebook, troca de saída sem
    reiniciar e reconexão, além do fluxo de cópia bem-sucedida/silenciosa em
    caso de falha.
-10. Homologar uma rota de leitura de acesso para substituir o provisionamento
-    repetido em cada atualização de foco/conta.
-11. Definir como o aplicativo desktop receberá e persistirá o `orderId` do
-    checkout hospedado para reconciliar pagamentos pendentes ou recusados.
-12. Só depois liberar os CTAs de compra e iniciar publicidade.
+10. Só depois liberar os CTAs de compra e iniciar publicidade.

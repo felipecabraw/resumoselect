@@ -13,6 +13,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 - Confirmação de cadastro por código de seis dígitos também no portal web, com reenvio controlado e recuperação de senha por callback HTTPS.
 - Estado de pagamento anual pendente na área da conta, com consulta explícita do status confirmado pelo servidor.
+- Reuso e persistência do `orderId` entre o aplicativo e o portal, permitindo reconciliar o checkout depois do retorno do navegador.
 
 ### Corrigido
 
@@ -20,6 +21,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 - O atualizador não instala mais uma versão automaticamente ao iniciar: apresenta a atualização e aguarda a confirmação do usuário.
 - Falhas inesperadas ao salvar documentos interrompem a preparação da atualização; o backup alternativo só é usado para a indisponibilidade conhecida da licença.
 - Erros desconhecidos do provedor de autenticação e cobrança não são exibidos no portal ou no checkout.
+- Atualizações normais de acesso passaram a consultar a entitlement protegida; a provisão de trial, dispositivo e licença fica reservada ao onboarding ou reparo.
 
 ## [0.5.0-beta.9] - 2026-08-23
 

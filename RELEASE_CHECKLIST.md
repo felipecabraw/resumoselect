@@ -18,6 +18,8 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
   pendente visível e não exibe mensagens desconhecidas do provedor.
 - O atualizador aguarda confirmação manual no início e falha fechado diante de
   erro inesperado na persistência dos documentos.
+- A atualização de acesso usa leitura da entitlement quando já existe acesso;
+  o `orderId` do checkout é persistido antes de abrir o portal.
 - Os portões de credenciais de produção, teste autenticado do Mercado Pago,
   aprovação legal/fiscal, publicação do instalador assinado e matriz física de
   áudio continuam pendentes.
