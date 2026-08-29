@@ -211,9 +211,16 @@ async function serviceError(error: ServiceError, fallback: string): Promise<Paym
     mercado_pago_test_credentials_required: 'O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.',
     subscription_resume_failed: 'Não foi possível reativar a renovação agora.',
   }
+  const rawMessage = structuredMessage ?? error.message
+  const networkMessage = /failed to fetch|network|timeout/iu.test(rawMessage)
+    ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
+    : null
   return new PaymentServiceError(
     code,
-    friendlyMessages[code] ?? ((structuredMessage ?? error.message) || 'Não foi possível concluir o pagamento.'),
+    friendlyMessages[code]
+      ?? networkMessage
+      ?? friendlyMessages[fallback]
+      ?? 'Não foi possível concluir o pagamento.',
   )
 }
 

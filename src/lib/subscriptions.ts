@@ -175,7 +175,10 @@ function serviceError(error: ServiceError, fallbackCode: string): SubscriptionSe
     : null
   return new SubscriptionServiceError(
     code,
-    messages[code] ?? networkMessage ?? error.message ?? 'Não foi possível atualizar a assinatura.',
+    messages[code]
+      ?? networkMessage
+      ?? messages[fallbackCode]
+      ?? 'Não foi possível atualizar a assinatura.',
   )
 }
 

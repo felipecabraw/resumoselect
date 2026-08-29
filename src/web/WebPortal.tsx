@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CheckCircle, LockKey, SignOut, UserCircle } from '@phosphor-icons/react'
+import { ArrowRight, CheckCircle, ClockCountdown, LockKey, SignOut, UserCircle } from '@phosphor-icons/react'
 import { v7 as uuid } from 'uuid'
 
 import { LandingPage } from '../landing/LandingPage'
@@ -40,15 +40,33 @@ function webAuthErrorMessage(reason: unknown, fallback: string): string {
   const messages: Record<string, string> = {
     invalid_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
     invalid_login_credentials: 'E-mail ou senha incorretos. Confira os dados e tente novamente.',
+    email_not_confirmed: 'Confirme seu e-mail com o código de 6 dígitos antes de entrar.',
     over_request_rate_limit: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
     over_email_send_rate_limit: 'Aguarde alguns instantes antes de solicitar outro código.',
+    email_rate_limit_exceeded: 'Aguarde alguns instantes antes de solicitar outro código.',
+    otp_expired: 'Este código expirou ou já foi utilizado. Solicite um novo código.',
+    token_already_used: 'Este código já foi utilizado. Solicite um novo código.',
+    invalid_auth_session: 'A sessão não pôde ser iniciada. Tente novamente.',
     same_password: 'Escolha uma senha diferente da anterior.',
     web_portal_not_configured: 'O portal web ainda não foi configurado para recuperar a senha.',
+    checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',
+    subscription_status_failed: 'Não foi possível atualizar o status da conta. Tente novamente em alguns instantes.',
+    subscription_cancellation_failed: 'Não foi possível pausar a renovação agora.',
+    subscription_resume_failed: 'Não foi possível reativar a assinatura agora.',
   }
   return messages[code ?? '']
     ?? (/failed to fetch|network|timeout/iu.test(rawMessage)
       ? 'Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.'
       : fallback)
+}
+
+function requiresEmailConfirmation(reason: unknown): boolean {
+  const code = reason && typeof reason === 'object' && 'code' in reason
+    && typeof reason.code === 'string'
+    ? reason.code
+    : null
+  const rawMessage = reason instanceof Error ? reason.message : ''
+  return code === 'email_not_confirmed' || /\bemail(?: address)? not confirmed\b/iu.test(rawMessage)
 }
 
 function routeToHash(name: 'home' | 'auth' | 'checkout' | 'account', plan: WebPlan | null = null) {
@@ -89,9 +107,10 @@ export function WebPortal() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
-  const [authMode, setAuthMode] = useState<'signIn' | 'signUp' | 'requestReset' | 'updatePassword'>(() => (
+  const [authMode, setAuthMode] = useState<'signIn' | 'signUp' | 'requestReset' | 'updatePassword' | 'confirmEmail'>(() => (
     window.location.hash.startsWith('#/criar-conta') ? 'signUp' : 'signIn'
   ))
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [checkoutSnapshot, setCheckoutSnapshot] = useState<CheckoutSnapshot | null>(null)
@@ -153,7 +172,7 @@ export function WebPortal() {
         }
         await refreshAccount()
       } catch (reason) {
-        if (!disposed) setError(reason instanceof Error ? reason.message : 'Não foi possível carregar sua conta.')
+        if (!disposed) setError(webAuthErrorMessage(reason, 'Não foi possível carregar sua conta.'))
       } finally {
         if (!disposed) setLoading(false)
       }
@@ -173,28 +192,87 @@ export function WebPortal() {
     setBusy(true)
     setError(null)
     setMessage(null)
+    const normalizedEmail = values.email.trim().toLowerCase()
     try {
       const result = authMode === 'signIn'
-        ? await supabase.auth.signInWithPassword({ email: values.email.trim().toLowerCase(), password: values.password })
+        ? await supabase.auth.signInWithPassword({ email: normalizedEmail, password: values.password })
         : await supabase.auth.signUp({
-          email: values.email.trim().toLowerCase(),
+          email: normalizedEmail,
           password: values.password,
           options: { data: { full_name: values.fullName.trim().replace(/\s+/gu, ' ') } },
         })
       if (result.error) throw result.error
       if (!result.data.session) {
-        setMessage('Conta criada. Confirme o e-mail para liberar o acesso.')
+        if (authMode !== 'signUp') throw new Error('invalid_auth_session')
+        setConfirmationEmail(normalizedEmail)
+        setAuthMode('confirmEmail')
+        setMessage('Conta criada. Digite o código enviado ao seu e-mail para liberar o acesso.')
         return
       }
+      setConfirmationEmail(null)
       setSession(result.data.session as Session)
       await refreshAccount()
       navigate(route.plan ? routeToHash('checkout', route.plan) : routeToHash('account'))
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível concluir o acesso.')
+      if (authMode === 'signIn' && requiresEmailConfirmation(reason)) {
+        setConfirmationEmail(normalizedEmail)
+        setAuthMode('confirmEmail')
+        setMessage('Confirme seu e-mail com o código de 6 dígitos enviado para sua caixa de entrada.')
+      } else {
+        setError(webAuthErrorMessage(reason, 'Não foi possível concluir o acesso.'))
+      }
     } finally {
       setBusy(false)
     }
   }, [authMode, navigate, refreshAccount, route.plan, supabase])
+
+  const handleEmailConfirmation = useCallback(async (email: string, token: string) => {
+    const normalizedEmail = email.trim().toLowerCase()
+    const normalizedToken = token.replace(/\D/gu, '')
+    if (!/^\d{6}$/u.test(normalizedToken)) {
+      setError('Digite o código de 6 dígitos recebido por e-mail.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const { data, error: confirmationError } = await supabase.auth.verifyOtp({
+        email: normalizedEmail,
+        token: normalizedToken,
+        type: 'signup',
+      })
+      if (confirmationError) throw confirmationError
+      if (!data.session) throw new Error('invalid_auth_session')
+      setConfirmationEmail(null)
+      setSession(data.session as Session)
+      await refreshAccount()
+      navigate(route.plan ? routeToHash('checkout', route.plan) : routeToHash('account'))
+    } catch (reason) {
+      setError(webAuthErrorMessage(reason, 'Não foi possível confirmar o e-mail.'))
+    } finally {
+      setBusy(false)
+    }
+  }, [navigate, refreshAccount, route.plan, supabase])
+
+  const handleResendConfirmation = useCallback(async (email: string) => {
+    const normalizedEmail = email.trim().toLowerCase()
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        email: normalizedEmail,
+        type: 'signup',
+      })
+      if (resendError) throw resendError
+      setMessage('Novo código enviado. Confira sua caixa de entrada e o spam.')
+    } catch (reason) {
+      setError(webAuthErrorMessage(reason, 'Não foi possível reenviar o código.'))
+    } finally {
+      setBusy(false)
+    }
+  }, [supabase])
 
   const handlePasswordResetRequest = useCallback(async (email: string) => {
     setBusy(true)
@@ -247,7 +325,7 @@ export function WebPortal() {
       await startGoogleAuth(supabase as unknown as GoogleAuthClient)
     } catch (reason) {
       setGoogleBusy(false)
-      setError(reason instanceof Error ? reason.message : 'Não foi possível iniciar o login com Google.')
+      setError(webAuthErrorMessage(reason, 'Não foi possível iniciar o login com Google.'))
     }
   }, [supabase])
 
@@ -272,6 +350,29 @@ export function WebPortal() {
     if (snapshot.status === 'approved') navigate(routeToHash('account'))
   }, [navigate, paymentService, refreshAccount])
 
+  const handleCheckPendingAnnual = useCallback(async () => {
+    if (!checkoutSnapshot || checkoutSnapshot.status !== 'pending' || checkoutSnapshot.productCode !== 'resumoselect_pro_365d') return
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const next = await paymentService.status(checkoutSnapshot.orderId)
+      setCheckoutSnapshot(next)
+      await refreshAccount()
+      if (next.status === 'approved') {
+        setMessage('Pagamento anual aprovado. Seu acesso foi atualizado.')
+      } else if (next.status !== 'pending') {
+        setMessage('O pagamento anual não está mais pendente. Confira o status informado pelo servidor.')
+      } else {
+        setMessage('O pagamento anual ainda está em análise. Tente verificar novamente em instantes.')
+      }
+    } catch (reason) {
+      setError(webAuthErrorMessage(reason, 'Não foi possível consultar o pagamento anual.'))
+    } finally {
+      setBusy(false)
+    }
+  }, [checkoutSnapshot, paymentService, refreshAccount])
+
   const handleCancel = useCallback(async () => {
     setBusy(true)
     setError(null)
@@ -280,7 +381,7 @@ export function WebPortal() {
       setSubscription(next)
       setMessage('Renovação pausada. Você pode reativar o mensal enquanto o acesso estiver vigente.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível pausar a renovação.')
+      setError(webAuthErrorMessage(reason, 'Não foi possível pausar a renovação.'))
     } finally {
       setBusy(false)
     }
@@ -294,7 +395,7 @@ export function WebPortal() {
       setSubscription(next)
       setMessage('Assinatura mensal reativada. A próxima cobrança está programada.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível reativar a assinatura.')
+      setError(webAuthErrorMessage(reason, 'Não foi possível reativar a assinatura.'))
     } finally {
       setBusy(false)
     }
@@ -335,15 +436,19 @@ export function WebPortal() {
         busy={busy}
         error={error}
         googleBusy={googleBusy}
+        initialEmail={confirmationEmail ?? ''}
         mode={authMode}
+        onConfirmEmail={handleEmailConfirmation}
         onGoogle={handleGoogle}
         onModeChange={(nextMode) => {
           setAuthMode(nextMode)
-          if (nextMode === 'requestReset' || nextMode === 'updatePassword') return
+          if (nextMode === 'requestReset' || nextMode === 'updatePassword' || nextMode === 'confirmEmail') return
+          setConfirmationEmail(null)
           const planQuery = route.plan ? `?next=assinar&plan=${route.plan}` : ''
           navigate(nextMode === 'signUp' ? `#/criar-conta${planQuery}` : `#/entrar${planQuery}`)
         }}
         onResetPassword={handlePasswordResetRequest}
+        onResendConfirmation={handleResendConfirmation}
         onSubmit={handleAuthSubmit}
         onUpdatePassword={handlePasswordUpdate}
       />
@@ -396,6 +501,23 @@ export function WebPortal() {
             onChooseMonthly={() => navigate(routeToHash('checkout', 'monthly'))}
             payment={annualPayment}
           />
+        )}
+        {checkoutSnapshot?.status === 'pending'
+          && checkoutSnapshot.productCode === 'resumoselect_pro_365d'
+          && !annualPayment && (
+          <article className="web-annual-payment-pending" aria-labelledby="web-annual-payment-pending-title" role="status">
+            <div className="web-annual-payment-heading">
+              <span className="web-annual-payment-icon" aria-hidden="true"><ClockCountdown size={22} weight="duotone" /></span>
+              <div>
+                <span className="web-eyebrow">ResumoSelect Pro</span>
+                <h3 id="web-annual-payment-pending-title">Pagamento anual em análise</h3>
+                <p>O Mercado Pago ainda não confirmou este pagamento. Não refaça a compra enquanto o status estiver pendente.</p>
+              </div>
+            </div>
+            <button className="web-secondary-button web-annual-payment-action" disabled={busy} onClick={() => { void handleCheckPendingAnnual() }} type="button">
+              {busy ? 'Consultando pagamento…' : 'Verificar pagamento'}
+            </button>
+          </article>
         )}
         {!isLifetimeAccessState(access?.state) && !subscription && !annualPayment && (
           <div className="web-account-empty">

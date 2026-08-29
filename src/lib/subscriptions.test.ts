@@ -214,4 +214,19 @@ describe('SubscriptionService', () => {
       message: 'Esta assinatura não pode mais ser cancelada.',
     } satisfies Partial<SubscriptionServiceError>)
   })
+
+  it('does not expose unknown provider errors to the account page', async () => {
+    const service = new SubscriptionService(client({
+      data: null,
+      error: {
+        code: 'provider_internal_error',
+        message: 'private provider details',
+      },
+    }))
+
+    await expect(service.cancel()).rejects.toMatchObject({
+      code: 'provider_internal_error',
+      message: 'Não foi possível cancelar a renovação agora.',
+    } satisfies Partial<SubscriptionServiceError>)
+  })
 })

@@ -588,13 +588,22 @@
 .web-account-lifetime-details span { color: #6d7d79; font-size: 0.72rem; font-weight: 750; }
 .web-account-lifetime-details strong { color: #183a34; font-size: 0.9rem; }
 
-.web-annual-payment-card {
+.web-annual-payment-card,
+.web-annual-payment-pending {
   display: grid;
   gap: 20px;
   padding: 22px;
-  border: 1px solid #a8d8cf;
   border-radius: 18px;
+}
+
+.web-annual-payment-card {
+  border: 1px solid #a8d8cf;
   background: #eff9f6;
+}
+
+.web-annual-payment-pending {
+  border: 1px solid #e6d19e;
+  background: #fff9e9;
 }
 
 .web-annual-payment-heading {
@@ -612,6 +621,11 @@
   border-radius: 13px;
   color: #0c665d;
   background: #d9f0ea;
+}
+
+.web-annual-payment-pending .web-annual-payment-icon {
+  color: #896a19;
+  background: #f8edc7;
 }
 
 .web-annual-payment-heading h3 {

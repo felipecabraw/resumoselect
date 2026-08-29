@@ -24,7 +24,7 @@ afterEach(() => {
   unmount = null
 })
 
-function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword') {
+function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword' | 'confirmEmail') {
   container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -32,6 +32,8 @@ function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword
   const onModeChange = vi.fn()
   const onResetPassword = vi.fn().mockResolvedValue(undefined)
   const onUpdatePassword = vi.fn().mockResolvedValue(undefined)
+  const onConfirmEmail = vi.fn().mockResolvedValue(undefined)
+  const onResendConfirmation = vi.fn().mockResolvedValue(undefined)
   act(() => {
     root.render(
       <WebAuthCard
@@ -40,14 +42,16 @@ function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword
         googleBusy={false}
         mode={mode}
         onGoogle={vi.fn().mockResolvedValue(undefined)}
+        onConfirmEmail={onConfirmEmail}
         onModeChange={onModeChange}
         onResetPassword={onResetPassword}
+        onResendConfirmation={onResendConfirmation}
         onSubmit={vi.fn().mockResolvedValue(undefined)}
         onUpdatePassword={onUpdatePassword}
       />,
     )
   })
-  return { onModeChange, onResetPassword, onUpdatePassword }
+  return { onConfirmEmail, onModeChange, onResendConfirmation, onResetPassword, onUpdatePassword }
 }
 
 describe('WebAuthCard recovery states', () => {
@@ -85,5 +89,27 @@ describe('WebAuthCard recovery states', () => {
     })
     expect(onUpdatePassword).not.toHaveBeenCalled()
     expect(container?.textContent).toContain('As senhas não coincidem')
+  })
+
+  it('submits the confirmation code and can resend it', async () => {
+    const { onConfirmEmail, onResendConfirmation } = renderCard('confirmEmail')
+    const email = container?.querySelector<HTMLInputElement>('input[type="email"]')
+    const code = container?.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')
+    expect(email).not.toBeNull()
+    expect(code).not.toBeNull()
+    act(() => {
+      if (email) setField(email, ' USER@Example.COM ')
+      if (code) setField(code, '12a3456')
+    })
+    await act(async () => {
+      container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(onConfirmEmail).toHaveBeenCalledWith('USER@Example.COM', '123456')
+
+    const resend = [...(container?.querySelectorAll('button') ?? [])]
+      .find((item) => item.textContent?.includes('Reenviar código'))
+    act(() => resend?.click())
+    expect(onResendConfirmation).toHaveBeenCalledWith('USER@Example.COM')
   })
 })

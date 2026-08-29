@@ -302,6 +302,21 @@ describe('PaymentService', () => {
     })
   })
 
+  it('does not expose unknown provider errors to the checkout', async () => {
+    const service = new PaymentService(client({
+      data: null,
+      error: {
+        code: 'provider_internal_error',
+        message: 'private provider details',
+      },
+    }))
+
+    await expect(service.prepareAnnual()).rejects.toMatchObject({
+      code: 'provider_internal_error',
+      message: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
+    })
+  })
+
   it('rejects an unknown payment status', async () => {
     const service = new PaymentService(client({
       data: {

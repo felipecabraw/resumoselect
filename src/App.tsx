@@ -605,7 +605,7 @@ function App() {
         })
       }
     }
-  }, [installUpdate])
+  }, [])
 
   useEffect(() => {
     if (!updateNotice) return
