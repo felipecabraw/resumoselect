@@ -34,7 +34,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import useEmblaCarousel from 'embla-carousel-react'
 
-import { playImageCapturedSound, playTextCapturedSound, playUndoSound } from '../lib/sounds'
+import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from '../lib/sounds'
 import './landing.css'
 
 const RELEASES_URL = 'https://github.com/felipecabraw/resumoselect-releases/releases/latest'
@@ -430,9 +430,10 @@ export function LandingPage() {
     ? 'A assinatura está disponível depois dos 7 dias gratuitos: mensal por R$ 19,90/mês, com cobrança recorrente no cartão, ou anual por R$ 159,90 em pagamento único por 12 meses, com opção de parcelamento em até 12x no cartão.'
     : 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.'
 
-  const playFeedback = async (kind: 'text' | 'image' | 'undo') => {
+  const playFeedback = async (kind: 'text' | 'image' | 'topic' | 'undo') => {
     if (kind === 'text') await playTextCapturedSound()
     else if (kind === 'image') await playImageCapturedSound()
+    else if (kind === 'topic') await playTopicCapturedSound()
     else await playUndoSound()
   }
 
@@ -548,9 +549,10 @@ export function LandingPage() {
         <div className="landing-sound-copy" data-reveal>
           <span className="landing-eyebrow">Feedback que acompanha o ritmo</span>
           <h2>Ouça cada ação ser confirmada.</h2>
-          <p>O ResumoSelect usa três confirmações sonoras curtas para você manter os olhos no material e saber que a ação terminou.</p>
+          <p>O ResumoSelect usa quatro confirmações sonoras curtas para você manter os olhos no material e saber que a ação terminou.</p>
           <div className="landing-sound-key" aria-label="Sons disponíveis no aplicativo">
             <div><TextT aria-hidden="true" /><span><strong>Capturar texto</strong><small>dois toques curtos de confirmação</small></span></div>
+            <div><SquaresFour aria-hidden="true" /><span><strong>Abrir novo tópico</strong><small>três tons ascendentes</small></span></div>
             <div><ImageSquare aria-hidden="true" /><span><strong>Capturar imagem</strong><small>estalo rápido com tom agudo</small></span></div>
             <div><ClockCounterClockwise aria-hidden="true" /><span><strong>Desfazer última captura</strong><small>tom grave em queda</small></span></div>
           </div>
@@ -562,6 +564,7 @@ export function LandingPage() {
           <strong>Experimente as confirmações</strong>
           <span>Volume discreto. Resposta imediata.</span>
           <button type="button" onClick={() => void playFeedback('text')}><TextT aria-hidden="true" /><span>Capturar texto<small>dois toques curtos</small></span><SpeakerHigh aria-hidden="true" /></button>
+          <button type="button" onClick={() => void playFeedback('topic')}><SquaresFour aria-hidden="true" /><span>Abrir novo tópico<small>três tons ascendentes</small></span><SpeakerHigh aria-hidden="true" /></button>
           <button type="button" onClick={() => void playFeedback('image')}><ImageSquare aria-hidden="true" /><span>Capturar imagem<small>estalo + tom agudo</small></span><SpeakerHigh aria-hidden="true" /></button>
           <button type="button" onClick={() => void playFeedback('undo')}><ClockCounterClockwise aria-hidden="true" /><span>Desfazer última captura<small>tom grave em queda</small></span><SpeakerHigh aria-hidden="true" /></button>
         </div>

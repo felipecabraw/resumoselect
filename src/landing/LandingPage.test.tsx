@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const sounds = vi.hoisted(() => ({
+  playImageCapturedSound: vi.fn().mockResolvedValue(undefined),
+  playTextCapturedSound: vi.fn().mockResolvedValue(undefined),
+  playTopicCapturedSound: vi.fn().mockResolvedValue(undefined),
+  playUndoSound: vi.fn().mockResolvedValue(undefined),
+}))
+
+const emblaApi = vi.hoisted(() => ({
+  off: vi.fn(),
+  on: vi.fn(),
+  scrollNext: vi.fn(),
+  scrollPrev: vi.fn(),
+  scrollTo: vi.fn(),
+  selectedScrollSnap: vi.fn(() => 0),
+}))
+
+vi.mock('../lib/sounds', () => sounds)
+vi.mock('embla-carousel-react', () => ({
+  default: () => [vi.fn(), emblaApi],
+}))
+
+import { LandingPage } from './LandingPage'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let container: HTMLDivElement | null = null
+let unmount: (() => void) | null = null
+
+afterEach(() => {
+  if (unmount) act(unmount)
+  container?.remove()
+  container = null
+  unmount = null
+  vi.restoreAllMocks()
+})
+
+describe('LandingPage sound preview', () => {
+  it('offers and plays the new-topic confirmation alongside the other sounds', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const topicButton = [...(container.querySelectorAll('button') ?? [])]
+      .find((button) => button.textContent?.includes('Abrir novo tópico'))
+    expect(topicButton).not.toBeUndefined()
+    expect(container.textContent).toContain('quatro confirmações sonoras curtas')
+
+    act(() => { topicButton?.click() })
+    expect(sounds.playTopicCapturedSound).toHaveBeenCalledOnce()
+  })
+})
