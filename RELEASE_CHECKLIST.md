@@ -20,6 +20,8 @@ Use este documento como portão de qualidade. Nenhuma release pública deve ser 
   erro inesperado na persistência dos documentos.
 - A atualização de acesso usa leitura da entitlement quando já existe acesso;
   o `orderId` do checkout é persistido antes de abrir o portal.
+- O preview local beta.10 foi recriado em português-BR; é um setup de teste sem
+  assinatura Authenticode e sem publicação no canal do atualizador.
 - Os portões de credenciais de produção, teste autenticado do Mercado Pago,
   aprovação legal/fiscal, publicação do instalador assinado e matriz física de
   áudio continuam pendentes.

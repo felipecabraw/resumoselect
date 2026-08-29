@@ -40,6 +40,16 @@ checkout real do Mercado Pago ainda não possui homologação completa.
   para a versão que contém a correção de áudio ainda precisa ser publicada e
   testada.
 
+## Setup local para testes
+
+- Arquivo gerado localmente:
+  `src-tauri/target/release/bundle/nsis/ResumoSelect_0.5.0-beta.10_x64-setup.exe`.
+- Tamanho: `11.786.541` bytes. SHA-256:
+  `28022A8E0E88E5A9624DD5B9DAA9BC24EA1F1D3146937AC244529DC1E551EE08`.
+- O instalador foi criado pela configuração de preview em português-BR,
+  sem artefatos do atualizador; `Authenticode: NotSigned` é esperado neste
+  setup de teste. A assinatura oficial permanece uma etapa do workflow remoto.
+
 ## Supabase e autenticação
 
 - Projeto verificado: `oembaepwgmpvonoxstdl`.
@@ -89,6 +99,12 @@ Avisos de desempenho: três índices comerciais aparecem como não utilizados;
 são informativos e não bloqueiam a primeira beta, mas devem ser reavaliados
 com tráfego real.
 
+O `cargo audit` local terminou com código zero, mas registrou 19 avisos
+transitivos de manutenção/segurança, incluindo bindings GTK3 sem manutenção e
+`event-listener` com advisory de soundness. Não há correção segura por troca
+especulativa antes da beta; a atualização coordenada da cadeia Tauri/keyring
+deve entrar no ciclo de manutenção seguinte.
+
 ## Correções locais já realizadas
 
 - Runtime de áudio persistente com recuperação automática quando a saída padrão
@@ -109,7 +125,7 @@ com tráfego real.
   reutiliza após o login para permitir reconciliação do pagamento.
 - Erros desconhecidos de autenticação, cobrança e assinatura são convertidos
   em mensagens seguras antes de chegar à interface.
-- Validação web atual: 35 arquivos e 174 testes, lint e build aprovados.
+- Validação web atual: 36 arquivos e 181 testes, lint e build aprovados.
 - Validação Rust atual: 76 testes, fmt e Clippy local aprovados.
 
 ## Portões que ainda exigem intervenção humana
