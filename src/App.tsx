@@ -59,7 +59,7 @@ import {
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { completeGoogleAuth, hasPasswordRecoveryCallback, startGoogleAuth } from './lib/googleAuth'
-import { buildWebAuthCallbackUrl, buildWebPortalUrl } from './lib/webPortal'
+import { buildWebAuthCallbackUrl, buildWebPortalUrl, resolveWebAppUrl } from './lib/webPortal'
 import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from './lib/sounds'
 import {
   clearPendingCheckoutId,
@@ -419,7 +419,7 @@ function App() {
     setIsAccessBusy(true)
     setAccessMessage(null)
     try {
-      const redirectTo = buildWebAuthCallbackUrl(import.meta.env.VITE_WEB_APP_URL)
+      const redirectTo = buildWebAuthCallbackUrl(resolveWebAppUrl(import.meta.env.VITE_WEB_APP_URL))
       if (!redirectTo) {
         setAccessMessage('O portal web ainda não foi configurado para recuperar a senha.')
         return
@@ -464,7 +464,7 @@ function App() {
   }, [isGoogleBusy])
 
   const handleOpenWebPortal = useCallback(async (route = 'conta') => {
-    const url = buildWebPortalUrl(import.meta.env.VITE_WEB_APP_URL, route)
+    const url = buildWebPortalUrl(resolveWebAppUrl(import.meta.env.VITE_WEB_APP_URL), route)
     if (!url) {
       setAccessMessage('O portal web ainda não foi configurado para este instalador.')
       return
@@ -1728,7 +1728,7 @@ function App() {
         : await paymentServiceRef.current.prepareAnnual()
       preparedOrderId = prepared.orderId
       const route = `assinar?plan=${plan}&order=${prepared.orderId}`
-      const portalUrl = buildWebPortalUrl(import.meta.env.VITE_WEB_APP_URL, route)
+      const portalUrl = buildWebPortalUrl(resolveWebAppUrl(import.meta.env.VITE_WEB_APP_URL), route)
       if (!portalUrl) throw new Error('web_portal_not_configured')
       updatePendingCheckout(prepared.orderId)
       if (isTauri()) {

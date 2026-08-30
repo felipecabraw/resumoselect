@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildWebAuthCallbackUrl, buildWebPortalUrl } from './webPortal'
+import { buildWebAuthCallbackUrl, buildWebPortalUrl, resolveWebAppUrl } from './webPortal'
 
 describe('web portal links', () => {
+  it('falls back to the stable portal when a desktop build omits its URL', () => {
+    expect(resolveWebAppUrl(undefined)).toBe('https://resumoselect.vercel.app')
+    expect(resolveWebAppUrl('  ')).toBe('https://resumoselect.vercel.app')
+    expect(resolveWebAppUrl('https://portal.example')).toBe('https://portal.example')
+  })
+
   it('builds an account route from the configured HTTPS portal', () => {
     expect(buildWebPortalUrl('https://app.resumoselect.example/')).toBe(
       'https://app.resumoselect.example/#/conta',

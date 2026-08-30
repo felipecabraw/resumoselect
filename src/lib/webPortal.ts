@@ -1,3 +1,9 @@
+export const DEFAULT_WEB_APP_URL = 'https://resumoselect.vercel.app'
+
+export function resolveWebAppUrl(configured: string | undefined): string {
+  return configured?.trim() || DEFAULT_WEB_APP_URL
+}
+
 function configuredPortalUrl(configured: string | undefined): URL | null {
   const candidate = configured?.trim()
   if (!candidate) return null
