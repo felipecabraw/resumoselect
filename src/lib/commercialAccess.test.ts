@@ -280,17 +280,24 @@ describe('commercial access service', () => {
 
   it('requests password recovery through the stable callback URL', async () => {
     const remote = client(false)
-    const service = new CommercialAccessService(remote.implementation, bridge())
+    const recovery = client(false)
+    const service = new CommercialAccessService(
+      remote.implementation,
+      bridge(),
+      'ResumoSelect no Windows',
+      recovery.implementation,
+    )
 
     await service.requestPasswordReset(
       ' USER@Example.COM ',
       'https://app.resumoselect.com/auth/callback?flow=recovery',
     )
 
-    expect(remote.implementation.auth.resetPasswordForEmail).toHaveBeenCalledWith(
+    expect(recovery.implementation.auth.resetPasswordForEmail).toHaveBeenCalledWith(
       'user@example.com',
       { redirectTo: 'https://app.resumoselect.com/auth/callback?flow=recovery' },
     )
+    expect(remote.implementation.auth.resetPasswordForEmail).not.toHaveBeenCalled()
   })
 
   it('validates and updates a new password through Supabase Auth', async () => {

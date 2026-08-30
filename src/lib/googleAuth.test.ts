@@ -37,6 +37,9 @@ describe('Google authentication', () => {
     expect(hasPasswordRecoveryCallback(
       'https://app.resumoselect.com/auth/callback?code=abc',
     )).toBe(false)
+    expect(hasPasswordRecoveryCallback(
+      'https://app.resumoselect.com/auth/callback?flow=recovery#access_token=access&refresh_token=refresh&type=recovery',
+    )).toBe(true)
   })
 
   it('starts Google OAuth with PKCE and the selected callback', async () => {

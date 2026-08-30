@@ -7,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => {
   const session = {
     access_token: 'access-token',
+    refresh_token: 'refresh-token',
     user: { id: 'user-1', email: 'buyer@example.com', user_metadata: { full_name: 'Buyer' } },
   }
   const auth = {
     session: null as typeof session | null,
     getSession: vi.fn(async () => ({ data: { session: auth.session }, error: null })),
+    setSession: vi.fn(async (nextSession: Pick<typeof session, 'access_token' | 'refresh_token'>) => {
+      auth.session = { ...session, ...nextSession }
+      return { data: { session: auth.session }, error: null }
+    }),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     signUp: vi.fn(),
     signInWithPassword: vi.fn(),
@@ -20,6 +25,11 @@ const state = vi.hoisted(() => {
     resetPasswordForEmail: vi.fn(),
     updateUser: vi.fn(),
     signOut: vi.fn(),
+  }
+  const recoveryAuth = {
+    session: null as typeof session | null,
+    getSession: vi.fn(async () => ({ data: { session: recoveryAuth.session }, error: null })),
+    resetPasswordForEmail: vi.fn(),
   }
   const functions = {
     invoke: vi.fn(async (name: string) => name === 'start-trial'
@@ -48,6 +58,8 @@ const state = vi.hoisted(() => {
   }))
   return {
     auth,
+    recoveryAuth,
+    recoveryCallback: false,
     get entitlement() { return currentEntitlement },
     set entitlement(value) { currentEntitlement = value },
     functions,
@@ -60,12 +72,13 @@ const state = vi.hoisted(() => {
 
 vi.mock('../lib/supabase', () => ({
   getSupabaseClient: () => ({ auth: state.auth, functions: state.functions, schema: state.schema }),
+  getSupabaseRecoveryClient: () => ({ auth: state.recoveryAuth }),
 }))
 
 vi.mock('../lib/googleAuth', () => ({
   createGoogleAuthCallbackRunner: () => vi.fn().mockResolvedValue(null),
   hasGoogleAuthCallbackCode: () => false,
-  hasPasswordRecoveryCallback: () => false,
+  hasPasswordRecoveryCallback: () => state.recoveryCallback,
   startGoogleAuth: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -125,15 +138,33 @@ function renderPortal(hash: string) {
   act(() => { root.render(<WebPortal />) })
 }
 
+function renderRecoveryCallback() {
+  window.history.replaceState(
+    {},
+    '',
+    '/auth/callback?flow=recovery#access_token=access-token&refresh_token=refresh-token&type=recovery',
+  )
+  container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  unmount = () => root.unmount()
+  act(() => { root.render(<WebPortal />) })
+}
+
 beforeEach(() => {
   state.auth.session = null
+  state.recoveryAuth.session = null
+  state.recoveryCallback = false
   state.entitlement = null
   state.auth.signUp.mockReset()
   state.auth.signInWithPassword.mockReset()
   state.auth.verifyOtp.mockReset()
   state.auth.resend.mockReset()
   state.auth.getSession.mockClear()
+  state.auth.setSession.mockClear()
   state.auth.onAuthStateChange.mockClear()
+  state.recoveryAuth.getSession.mockClear()
+  state.recoveryAuth.resetPasswordForEmail.mockReset()
   state.functions.invoke.mockClear()
   state.payment.status.mockReset()
   state.subscription.billingStatus.mockClear()
@@ -148,6 +179,42 @@ afterEach(() => {
 })
 
 describe('WebPortal', () => {
+  it('requests recovery through the implicit-flow client', async () => {
+    state.recoveryAuth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+    renderPortal('#/entrar')
+    await flush()
+
+    act(() => { container?.querySelector<HTMLButtonElement>('.web-auth-recovery-link')?.click() })
+    const email = container?.querySelector<HTMLInputElement>('input[type="email"]')
+    expect(email).not.toBeNull()
+    act(() => { if (email) setField(email, 'buyer@example.com') })
+    await act(async () => {
+      container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(state.recoveryAuth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'buyer@example.com',
+      { redirectTo: `${window.location.origin}/auth/callback?flow=recovery` },
+    )
+    expect(state.auth.resetPasswordForEmail).not.toHaveBeenCalled()
+  })
+
+  it('transfers an implicit recovery session without a PKCE verifier', async () => {
+    state.recoveryCallback = true
+    state.recoveryAuth.session = state.session
+    renderRecoveryCallback()
+    await flush()
+    await flush()
+
+    expect(state.recoveryAuth.getSession).toHaveBeenCalled()
+    expect(state.auth.setSession).toHaveBeenCalledWith({
+      access_token: 'access-token',
+      refresh_token: 'refresh-token',
+    })
+  })
+
   it('guides a newly created account through email confirmation', async () => {
     state.auth.signUp.mockResolvedValue({
       data: { user: { id: 'user-1' }, session: null },

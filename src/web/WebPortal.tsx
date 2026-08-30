@@ -4,7 +4,7 @@ import { v7 as uuid } from 'uuid'
 
 import { LandingPage } from '../landing/LandingPage'
 import { SubscriptionAccountCard } from '../components/SubscriptionAccountCard'
-import { getSupabaseClient } from '../lib/supabase'
+import { getSupabaseClient, getSupabaseRecoveryClient } from '../lib/supabase'
 import { parseEntitlementStatus } from '../lib/accessStatus'
 import { createGoogleAuthCallbackRunner, hasGoogleAuthCallbackCode, hasPasswordRecoveryCallback, startGoogleAuth, type GoogleAuthClient } from '../lib/googleAuth'
 import { validatePasswordChange } from '../lib/authRecovery'
@@ -119,6 +119,7 @@ function accessLabel(access: Access | null): string {
 
 export function WebPortal() {
   const supabase = useMemo(() => getSupabaseClient(), [])
+  const recoverySupabase = useMemo(() => getSupabaseRecoveryClient(), [])
   const runGoogleAuthCallback = useMemo(
     () => createGoogleAuthCallbackRunner(supabase as unknown as GoogleAuthClient),
     [supabase],
@@ -207,7 +208,20 @@ export function WebPortal() {
       try {
         const callbackHref = window.location.href
         const recoveryCallback = hasPasswordRecoveryCallback(callbackHref)
-        const callbackResult = await runGoogleAuthCallback(callbackHref)
+        let callbackResult: unknown | null = null
+        if (recoveryCallback) {
+          const { data: recoveryData, error: recoveryError } = await recoverySupabase.auth.getSession()
+          if (recoveryError) throw recoveryError
+          const recoverySession = recoveryData.session
+          if (!recoverySession) throw new Error('invalid_auth_session')
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: recoverySession.access_token,
+            refresh_token: recoverySession.refresh_token,
+          })
+          if (sessionError) throw sessionError
+        } else {
+          callbackResult = await runGoogleAuthCallback(callbackHref)
+        }
         if (recoveryCallback && !disposed) {
           window.history.replaceState({}, document.title, '/')
           setAuthMode('updatePassword')
@@ -232,7 +246,7 @@ export function WebPortal() {
       disposed = true
       data.subscription.unsubscribe()
     }
-  }, [navigate, refreshAccount, runGoogleAuthCallback, supabase])
+  }, [navigate, recoverySupabase, refreshAccount, runGoogleAuthCallback, supabase])
 
   const handleAuthSubmit = useCallback(async (values: { fullName: string; email: string; password: string }) => {
     setBusy(true)
@@ -327,7 +341,7 @@ export function WebPortal() {
     try {
       const redirectTo = buildWebAuthCallbackUrl(window.location.origin)
       if (!redirectTo) throw new Error('web_portal_not_configured')
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+      const { error: resetError } = await recoverySupabase.auth.resetPasswordForEmail(
         email.trim().toLowerCase(),
         { redirectTo },
       )
@@ -339,7 +353,7 @@ export function WebPortal() {
     } finally {
       setBusy(false)
     }
-  }, [supabase])
+  }, [recoverySupabase])
 
   const handlePasswordUpdate = useCallback(async (password: string, confirmation: string) => {
     const validation = validatePasswordChange(password, confirmation)
@@ -452,7 +466,8 @@ export function WebPortal() {
   }, [subscriptionService])
 
   if (route.name === 'home') return <LandingPage />
-  const callbackPending = window.location.pathname === '/auth/callback' && hasGoogleAuthCallbackCode()
+  const callbackPending = window.location.pathname === '/auth/callback'
+    && (hasGoogleAuthCallbackCode() || hasPasswordRecoveryCallback())
   if (loading || route.name === 'callback' || callbackPending) {
     if (!loading && error) {
       return <main className="web-page web-loading-page"><strong>Não foi possível concluir o login</strong><p className="web-form-error" role="alert">{error}</p><a className="web-secondary-button" href="#/entrar">Voltar para entrar</a></main>

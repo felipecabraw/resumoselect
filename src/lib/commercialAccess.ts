@@ -13,7 +13,7 @@ import {
   type CapabilitySet,
   type EntitlementState,
 } from './entitlement'
-import { getSupabaseClient } from './supabase'
+import { getSupabaseClient, getSupabaseRecoveryClient } from './supabase'
 import { validatePasswordChange } from './authRecovery'
 import { parseEntitlementStatus, type RemoteEntitlement } from './accessStatus'
 
@@ -210,7 +210,12 @@ export function createCommercialAccessController(
 ): CommercialAccessController {
   return localOfflineMode
     ? new LocalOfflineCommercialAccessService()
-    : new CommercialAccessService()
+    : new CommercialAccessService(
+      getSupabaseClient() as unknown as CommercialClient,
+      desktopBridge,
+      'ResumoSelect no Windows',
+      getSupabaseRecoveryClient() as unknown as CommercialClient,
+    )
 }
 
 function accessState(value: unknown): EntitlementState | null {
@@ -323,6 +328,7 @@ function record(value: unknown): Record<string, unknown> {
 
 export class CommercialAccessService {
   private readonly client: CommercialClient
+  private readonly recoveryClient: CommercialClient
   private readonly bridge: CommercialDesktopBridge
   private readonly deviceDisplayName: string
 
@@ -330,8 +336,10 @@ export class CommercialAccessService {
     client: CommercialClient = getSupabaseClient() as unknown as CommercialClient,
     bridge: CommercialDesktopBridge = desktopBridge,
     deviceDisplayName = 'ResumoSelect no Windows',
+    recoveryClient: CommercialClient = client,
   ) {
     this.client = client
+    this.recoveryClient = recoveryClient
     this.bridge = bridge
     this.deviceDisplayName = deviceDisplayName
   }
@@ -435,7 +443,7 @@ export class CommercialAccessService {
     if (!/^\S+@\S+\.\S+$/u.test(normalizedEmail)) {
       throw new CommercialAccessError('invalid_email', 'Digite um e-mail válido para continuar.')
     }
-    const { error } = await this.client.auth.resetPasswordForEmail(
+    const { error } = await this.recoveryClient.auth.resetPasswordForEmail(
       normalizedEmail,
       { redirectTo },
     )

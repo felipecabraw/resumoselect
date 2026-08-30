@@ -25,12 +25,27 @@ export function passwordRecoveryRedirectUrl(origin: string): string {
   return `${googleAuthRedirectUrl(origin)}?flow=recovery`
 }
 
-function callbackCode(href: string): string | null {
+function hashParameters(hash: string): URLSearchParams {
+  const queryStart = hash.indexOf('?')
+  const serialized = queryStart >= 0
+    ? hash.slice(queryStart + 1)
+    : hash.startsWith('#')
+      ? hash.slice(1)
+      : ''
+  return new URLSearchParams(serialized)
+}
+
+function callbackParameters(href: string): URLSearchParams {
   const url = new URL(href)
-  const hashQuery = url.hash.includes('?')
-    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
-    : new URLSearchParams()
-  return url.searchParams.get('code') ?? hashQuery.get('code')
+  const parameters = new URLSearchParams(url.search)
+  for (const [key, value] of hashParameters(url.hash)) {
+    if (!parameters.has(key)) parameters.set(key, value)
+  }
+  return parameters
+}
+
+function callbackCode(href: string): string | null {
+  return callbackParameters(href).get('code')
 }
 
 export function hasGoogleAuthCallbackCode(href = window.location.href): boolean {
@@ -38,12 +53,10 @@ export function hasGoogleAuthCallbackCode(href = window.location.href): boolean 
 }
 
 export function hasPasswordRecoveryCallback(href = window.location.href): boolean {
-  const url = new URL(href)
-  const hashQuery = url.hash.includes('?')
-    ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1))
-    : new URLSearchParams()
-  return (url.searchParams.get('flow') ?? hashQuery.get('flow')) === 'recovery'
-    && Boolean(callbackCode(href))
+  const parameters = callbackParameters(href)
+  const recoveryType = parameters.get('flow') ?? parameters.get('type')
+  return recoveryType === 'recovery'
+    && Boolean(parameters.get('code') ?? parameters.get('access_token'))
 }
 
 export async function startGoogleAuth(
