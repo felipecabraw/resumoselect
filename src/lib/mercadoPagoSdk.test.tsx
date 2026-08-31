@@ -31,6 +31,12 @@ async function render(onReady = vi.fn(), onError = vi.fn()) {
   })
 }
 describe('secure Brick lifecycle', () => {
+  it('reports a null controller returned by the provider on initialization failure', async () => {
+    sdk.create.mockResolvedValue(null)
+    const onError = vi.fn()
+    await render(undefined, onError)
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ cause: 'brick_initialization_failed' }))
+  })
   it('reports rejected creation without relying on a provider callback', async () => {
     sdk.create.mockRejectedValue({ cause: 'invalid_public_key', message: 'provider detail that must stay private' })
     const onError = vi.fn()

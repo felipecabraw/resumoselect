@@ -38,7 +38,9 @@ function useBrick(name: string, id: string, initialization: object, customizatio
           const callback = currentCallbacks.current[key] as ((...values: unknown[]) => unknown) | undefined
           return callback?.(...args)
         }]))
-        controller = await sdk.bricks().create(name, id, { initialization, customization, callbacks: forwarded })
+        const created = await sdk.bricks().create(name, id, { initialization, customization, callbacks: forwarded })
+        if (!created) throw { code: 'brick_initialization_failed' }
+        controller = created
       } catch (error) { fail(error) }
     })
     return () => {

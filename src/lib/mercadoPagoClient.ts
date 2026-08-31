@@ -1,7 +1,7 @@
 import { loadMercadoPago } from '@mercadopago/sdk-js'
 
 export type BrickController = { unmount: () => void | Promise<void> }
-type MercadoPago = { bricks: () => { create: (name: string, id: string, settings: object) => Promise<BrickController> } }
+type MercadoPago = { bricks: () => { create: (name: string, id: string, settings: object) => Promise<BrickController | null> } }
 type Options = { locale: string }
 type Configuration = { key: string; options: Options }
 let configuration: Configuration | undefined
