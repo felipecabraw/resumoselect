@@ -145,9 +145,7 @@ export function WebCheckout({ plan, email, orderId, paymentService, onBack, onCo
     },
   }), [])
 
-  useEffect(() => {
-    if (annualIntent) initMercadoPago(annualIntent.publicKey, { locale: 'pt-BR' })
-  }, [annualIntent])
+  if (annualIntent) initMercadoPago(annualIntent.publicKey, { locale: 'pt-BR' })
 
   return (
     <main className="web-page web-checkout-page">

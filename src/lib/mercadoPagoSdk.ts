@@ -1,1 +1,2 @@
-export { CardPayment, Payment, initMercadoPago } from '@mercadopago/sdk-react'
+export { initMercadoPago } from './mercadoPagoClient'
+export { CardPayment, Payment } from './mercadoPagoBricks'

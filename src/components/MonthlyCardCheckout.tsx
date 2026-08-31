@@ -65,9 +65,10 @@ export function MonthlyCardCheckout({
     setSafeError(null)
   }, [])
 
-  const handleError = useCallback(() => {
+  const handleError = useCallback((error: { cause?: string }) => {
     setReady(true)
-    setSafeError('Não foi possível carregar os campos seguros do cartão. Tente novamente.')
+    const code = error.cause && /^[a-z0-9_.-]{1,100}$/iu.test(error.cause) ? ` Código: ${error.cause}.` : ''
+    setSafeError(`Não foi possível carregar os campos seguros do cartão. Tente novamente.${code}`)
   }, [])
 
   const handleSubmit = useCallback(async (formData: { token: string }) => {
