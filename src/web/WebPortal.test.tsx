@@ -142,7 +142,7 @@ function renderRecoveryCallback() {
   window.history.replaceState(
     {},
     '',
-    '/auth/callback?flow=recovery#access_token=access-token&refresh_token=refresh-token&type=recovery',
+    '/auth/callback?flow=recovery',
   )
   container = document.createElement('div')
   document.body.append(container)
@@ -165,9 +165,12 @@ beforeEach(() => {
   state.auth.onAuthStateChange.mockClear()
   state.recoveryAuth.getSession.mockClear()
   state.recoveryAuth.resetPasswordForEmail.mockReset()
-  state.functions.invoke.mockClear()
+  state.functions.invoke.mockReset().mockImplementation(async (name: string) => name === 'start-trial'
+    ? { data: { state: 'trialing', expires_at: '2026-09-05T12:00:00.000Z' }, error: null }
+    : { data: { subscription: null, one_time_payment: null }, error: null })
   state.payment.status.mockReset()
   state.subscription.billingStatus.mockClear()
+  window.history.replaceState({}, '', '/')
   window.location.hash = ''
 })
 
@@ -213,6 +216,21 @@ describe('WebPortal', () => {
       access_token: 'access-token',
       refresh_token: 'refresh-token',
     })
+  })
+
+  it('does not block recovery when account hydration is unavailable', async () => {
+    state.recoveryCallback = true
+    state.recoveryAuth.session = state.session
+    state.functions.invoke.mockRejectedValue(new Error('commercial service unavailable'))
+    renderRecoveryCallback()
+    await flush()
+
+    expect(state.auth.setSession).toHaveBeenCalledWith({
+      access_token: 'access-token',
+      refresh_token: 'refresh-token',
+    })
+    expect(state.functions.invoke).not.toHaveBeenCalled()
+    expect(container?.textContent).not.toContain('Não foi possível carregar sua conta')
   })
 
   it('guides a newly created account through email confirmation', async () => {

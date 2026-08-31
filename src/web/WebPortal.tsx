@@ -226,6 +226,8 @@ export function WebPortal() {
           window.history.replaceState({}, document.title, '/')
           setAuthMode('updatePassword')
           setRoute({ name: 'auth', plan: null })
+          setLoading(false)
+          return
         } else if ((callbackResult || hasGoogleAuthCallbackCode(callbackHref)) && !disposed) {
           window.history.replaceState({}, document.title, '/')
           navigate(routeToHash('account'))
