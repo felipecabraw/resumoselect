@@ -14,8 +14,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  database:
+    name: Validate Supabase migrations and RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@46f7f98c7f948ad727d22c1e67fab04c223a0520 # v3.0.0
+        with:
+          version: 2.110.0
+
+      - name: Start local database
+        run: supabase db start
+
+      - name: Run pgTAP
+        run: supabase test db --local
+
+      - name: Stop local database
+        if: always()
+        run: supabase stop --no-backup
+
   release:
     name: Build signed Windows release
+    needs: database
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
@@ -36,6 +61,11 @@ jobs:
         with:
           components: clippy,rustfmt
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.9.4
+
       - name: Cache Rust
         uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
@@ -50,7 +80,31 @@ jobs:
         run: npm ci
 
       - name: Validate release version and tag
-        run: npm run version:check -- --stable --tag "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+        if: github.ref_type == 'tag'
+        run: npm run version:check -- --tag "${{ github.ref_name }}"
+
+      - name: Refuse untagged release builds
+        if: github.ref_type != 'tag'
+        shell: pwsh
+        run: |
+          throw "Release builds require a reviewed vX.Y.Z or vX.Y.Z-beta.N tag."
+
+      - name: Verify release secrets
+        shell: pwsh
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:RELEASES_TOKEN)) {
+            throw "RELEASES_TOKEN is required and must have Contents: write only on felipecabraw/resumoselect-releases."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is required."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) {
+            throw "TAURI_SIGNING_PRIVATE_KEY_PASSWORD is required."
+          }
 
       - name: Audit frontend dependencies
         run: npm audit --audit-level=low
@@ -60,6 +114,11 @@ jobs:
           npm run lint
           npm test
           npm run build
+
+      - name: Validate Edge Functions
+        run: |
+          deno task --config supabase/functions/deno.json check
+          deno task --config supabase/functions/deno.json test
 
       - name: Validate Rust
         run: |
@@ -71,10 +130,15 @@ jobs:
       - name: Build, sign and create draft release
         uses: tauri-apps/tauri-action@944946e3e4cac6603d1fe8f514171e9ecd3c78aa # v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_WEB_APP_URL: https://resumoselect.vercel.app
         with:
+          args: --config src-tauri/tauri.release.conf.json
+          owner: felipecabraw
+          repo: resumoselect-releases
+          releaseCommitish: main
           tagName: v__VERSION__
           releaseName: ResumoSelect v__VERSION__
           releaseBody: Consulte o CHANGELOG para conhecer as melhorias e correções desta versão.

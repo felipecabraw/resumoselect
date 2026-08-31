@@ -1,25 +1,113 @@
-# Termos de uso do ResumoSelect
+# Termos de Uso — ResumoSelect Pro
 
-Última atualização: 22 de julho de 2026.
+Versão do documento: 0.5.0-beta.4
+Última atualização: 12 de agosto de 2026.
 
-O ResumoSelect é um software gratuito e open source, distribuído sob a licença MIT. Não há cadastro, assinatura, período de teste, limitação paga ou garantia de disponibilidade contínua.
+Estes Termos estabelecem as condições de uso do ResumoSelect Pro, aplicativo
+para Windows destinado à captura, organização, edição e exportação de resumos.
+Ao criar uma conta, instalar o aplicativo ou utilizar seus recursos, o usuário
+declara que leu estas condições e concorda com elas, sem prejuízo dos direitos
+garantidos pela legislação aplicável.
 
-## Uso e responsabilidade
+## 1. Conta e segurança
 
-O usuário é responsável pelo conteúdo capturado, editado e exportado, inclusive por verificar direitos autorais, confidencialidade e regras aplicáveis ao material de origem. O aplicativo é uma ferramenta de organização e não substitui revisão profissional, jurídica, acadêmica ou técnica.
+O acesso comercial depende de uma conta com e-mail confirmado. O usuário é
+responsável por fornecer informações corretas, manter a senha em sigilo e
+informar imediatamente qualquer uso não autorizado da conta.
 
-Os documentos são armazenados localmente. Recomenda-se manter backups e conferir arquivos DOCX e PDF antes de descartar o material de origem. O software é fornecido sem garantias, nos limites permitidos pela legislação e pela licença MIT.
+Uma conta pode ativar até dois dispositivos, conforme os controles de acesso
+vigentes. O ResumoSelect pode exigir nova validação quando houver alteração no
+dispositivo, expiração do acesso ou indícios de uso incompatível com estes
+Termos.
 
-## Doações
+## 2. Período de teste e licenças
 
-Doações via Pix são voluntárias. Elas não compram recursos, licença, suporte prioritário ou qualquer vantagem no aplicativo. O ResumoSelect permanece funcional independentemente de contribuição.
+Novas contas elegíveis recebem um único período gratuito de sete dias, sem
+exigência de cartão. A licença offline poderá ser validada por até sete dias
+antes de exigir nova confirmação do serviço.
 
-## Atualizações e componentes externos
+Licenças vitalícias concedidas durante a fase inicial permanecem válidas,
+observadas as condições da concessão e a integridade da licença instalada.
 
-O aplicativo pode consultar atualizações oficiais no GitHub. Novas versões podem corrigir falhas, alterar a interface ou acrescentar recursos. Bibliotecas de terceiros permanecem sujeitas às respectivas licenças, listadas em `THIRD_PARTY_NOTICES.md`.
+## 3. Planos e pagamento
 
-## Contato
+- **Mensal:** R$ 19,90 por 30 dias de acesso;
+- **Anual:** R$ 159,90 por 365 dias de acesso, com parcelamento em até 12 vezes
+  no cartão, conforme as opções exibidas no checkout.
 
-Dúvidas podem ser enviadas para `felipecabraw@gmail.com`.
+O pagamento é iniciado no ambiente externo do Mercado Pago. O acesso pago é
+ativado depois que o servidor confirma a aprovação do pedido. Na versão beta
+0.5.0-beta.4 não há renovação automática: cada novo período depende de uma
+nova compra confirmada.
 
-> Documento provisório para a versão inicial. Recomenda-se revisão jurídica antes de divulgação comercial ou mudança relevante no tratamento de dados.
+Pedidos de cancelamento, reembolso ou contestação serão analisados conforme a
+legislação aplicável, o estado do pedido e as regras do meio de pagamento. Nada
+neste documento limita direitos que não possam ser afastados por contrato.
+
+## 4. Estado do acesso
+
+Quando o trial ou o período pago termina, os documentos existentes continuam
+disponíveis para leitura, backup e exportação. Criação, captura, edição, OCR,
+importação, restauração e exclusão podem permanecer bloqueadas até a ativação
+de um novo período, conforme o estado exibido no aplicativo.
+
+O ResumoSelect pode exigir conexão para autenticação, verificação do acesso,
+processamento de pagamento, emissão de licença e consulta de atualizações. A
+indisponibilidade temporária de um serviço externo pode impedir uma nova
+validação sem apagar os documentos locais.
+
+## 5. Conteúdo e backups
+
+Os documentos são armazenados localmente no computador. O usuário é responsável
+por manter backups, proteger a conta do Windows, respeitar direitos sobre o
+conteúdo capturado e conferir os arquivos exportados antes de descartar o
+material de origem.
+
+Backups podem conter informações confidenciais e não possuem criptografia
+própria. O usuário deve escolher local seguro para armazená-los e compartilhá-
+los apenas com pessoas autorizadas.
+
+## 6. Uso permitido
+
+O usuário deve utilizar o aplicativo de forma lícita, respeitar direitos
+autorais, privacidade e segredo profissional, e não tentar burlar controles de
+acesso, alterar licenças, explorar vulnerabilidades ou interferir no serviço.
+
+O aplicativo não decide o conteúdo produzido pelo usuário nem substitui a
+revisão humana. O usuário deve conferir a precisão de textos capturados,
+resultados de OCR e arquivos exportados antes de utilizá-los.
+
+## 7. Propriedade intelectual
+
+O aplicativo, sua marca, código, interface e materiais associados são
+proprietários e protegidos pela legislação aplicável. O usuário recebe uma
+licença de uso limitada, pessoal, não exclusiva e não transferível durante o
+período de acesso, sem transferência de propriedade intelectual.
+
+## 8. Atualizações e disponibilidade
+
+Atualizações podem corrigir falhas, melhorar segurança, alterar recursos ou
+ajustar estes Termos. O mecanismo integrado baixa somente artefatos assinados,
+salva as alterações pendentes, cria um snapshot de recuperação e instala a
+atualização automaticamente. Após a instalação, o aplicativo reinicia para
+concluir o processo. O serviço pode
+passar por manutenção ou sofrer indisponibilidades fora do controle do
+ResumoSelect.
+
+## 9. Encerramento e alterações
+
+O usuário pode deixar de utilizar o aplicativo e solicitar orientações sobre a
+conta pelo canal de contato. O acesso poderá ser suspenso ou encerrado em caso
+de fraude, violação destes Termos, risco à segurança ou exigência legal,
+preservados os direitos aplicáveis.
+
+Estes Termos poderão ser atualizados para acompanhar a evolução da beta, dos
+planos ou da legislação. A versão vigente será identificada pela data de
+atualização e passará a valer para novos usos após sua publicação.
+
+## 10. Contato
+
+Dúvidas sobre estes Termos, pagamentos ou acesso: **felipecabraw@gmail.com**.
+
+Estes Termos acompanham a versão beta 0.5.0-beta.4 e poderão ser aperfeiçoados
+antes da oferta comercial definitiva.

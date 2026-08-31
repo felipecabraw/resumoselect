@@ -4,6 +4,7 @@
   "description": "Minimal permissions for the isolated screen capture overlay",
   "windows": ["capture"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:webview:deny-internal-toggle-devtools"
   ]
 }

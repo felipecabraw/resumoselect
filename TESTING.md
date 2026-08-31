@@ -35,12 +35,10 @@ Esta versão ainda não deve ser publicada. Instale-a em uma conta Windows de te
 - Ative backup automático e confirme a data do último backup.
 - Exporte o diagnóstico e confirme que ele não contém textos dos documentos nem caminhos pessoais.
 
-## Exportação e doação
+## Exportação
 
 - Finalize um resumo, escolha DOCX ou PDF e confirme que o arquivo é salvo sem uma tela de pré-visualização incompatível com o WebView2.
 - Exporte DOCX e PDF; abra ambos em aplicativos externos e confira ordem, acentos, paginação e imagens.
-- Confirme que o convite opcional de doação aparece após uma exportação concluída, sem bloquear recursos.
-- Valide a chave Pix, o nome, a cidade, o QR Code e o Pix copia-e-cola.
 
 ## Interface e acessibilidade
 
@@ -52,4 +50,4 @@ Esta versão ainda não deve ser publicada. Instale-a em uma conta Windows de te
 
 ## Atualização
 
-O teste completo do atualizador só será possível com uma release de homologação em rascunho ou repositório de testes. Antes da publicação pública, valide: atualização encontrada, recusa pelo usuário, download, assinatura, instalação passiva, reinício e falha de rede.
+O teste completo do atualizador só será possível com uma release de homologação em rascunho ou repositório de testes. Antes da publicação pública, valide: atualização encontrada, salvamento das alterações pendentes, snapshot de recuperação, download, assinatura, instalação passiva, reinício automático, fallback manual e falha de rede.

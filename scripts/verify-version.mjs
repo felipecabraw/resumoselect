@@ -12,12 +12,13 @@ const stableOnly = args.includes('--stable')
 const tagIndex = args.indexOf('--tag')
 const expectedTag = tagIndex >= 0 ? args[tagIndex + 1] : undefined
 
-const [packageJsonText, packageLockText, cargoToml, cargoLock, tauriConfigText] = await Promise.all([
+const [packageJsonText, packageLockText, cargoToml, cargoLock, tauriConfigText, changelogText] = await Promise.all([
   read('package.json'),
   read('package-lock.json'),
   read('src-tauri/Cargo.toml'),
   read('src-tauri/Cargo.lock'),
   read('src-tauri/tauri.conf.json'),
+  read('CHANGELOG.md'),
 ])
 
 const packageJson = JSON.parse(packageJsonText)
@@ -42,6 +43,9 @@ for (const [source, candidate] of versions) {
 
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
   fail(`${version} is not a supported semantic version`)
+}
+if (!changelogText.includes(`## [${version}]`)) {
+  fail(`CHANGELOG.md has no release entry for ${version}`)
 }
 if (stableOnly && version.includes('-')) {
   fail(`${version} is a prerelease; the stable /releases/latest channel requires x.y.z without a prerelease suffix`)

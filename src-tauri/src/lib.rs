@@ -1,9 +1,18 @@
+mod audio_runtime;
+pub mod license;
+mod license_runtime;
+mod secure_storage;
+
 use std::{
+    collections::HashSet,
     ffi::c_void,
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering},
+        mpsc, Mutex, OnceLock,
+    },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -11,7 +20,9 @@ use std::{
 #[cfg(windows)]
 use windows::core::PCWSTR;
 #[cfg(windows)]
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+#[cfg(windows)]
+use windows::Win32::Graphics::Dwm::DwmFlush;
 #[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
@@ -27,12 +38,20 @@ use windows::Win32::Storage::FileSystem::{
 #[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_C,
-    VK_CONTROL, VK_MENU,
+    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, SetForegroundWindow,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
+};
 
 use arboard::Clipboard;
+#[cfg(windows)]
+use audio_runtime::sound_profile;
+#[cfg(any(windows, test))]
+use audio_runtime::CaptureSoundKind;
 use base64::{engine::general_purpose, Engine as _};
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -48,6 +67,47 @@ struct AppState {
     text_capture_window: Mutex<Option<isize>>,
     text_capture_in_progress: Mutex<bool>,
     shortcut_settings: Mutex<ShortcutConfig>,
+    audio_runtime: audio_runtime::AudioRuntime,
+}
+
+trait AudioControl {
+    fn start(&self, timeout: Duration) -> Result<(), String>;
+    fn stop(&self) -> Result<(), String>;
+}
+
+trait ShortcutControl {
+    fn unregister_previous(&self) -> Result<(), String>;
+    fn register_next(&self) -> Result<(), String>;
+    fn restore_previous(&self) -> Result<(), String>;
+}
+
+#[cfg(any(windows, test))]
+trait CaptureSoundQueue {
+    fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String>;
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Eq, PartialEq)]
+enum CaptureSoundRoute {
+    Queued,
+    Fallback(CaptureSoundKind),
+}
+
+impl AudioControl for audio_runtime::AudioRuntime {
+    fn start(&self, timeout: Duration) -> Result<(), String> {
+        audio_runtime::AudioRuntime::start(self, timeout)
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        audio_runtime::AudioRuntime::stop(self)
+    }
+}
+
+#[cfg(any(windows, test))]
+impl CaptureSoundQueue for audio_runtime::AudioRuntime {
+    fn enqueue(&self, kind: CaptureSoundKind) -> Result<(), String> {
+        audio_runtime::AudioRuntime::enqueue(self, kind)
+    }
 }
 
 const MAX_CAPTURE_DIMENSION: u32 = 16_384;
@@ -58,6 +118,32 @@ const MAX_DOCUMENT_HISTORY: i64 = 50;
 const BACKUP_SCHEMA_VERSION: u32 = 1;
 const AUTOMATIC_BACKUP_RETENTION: usize = 10;
 const AUTOMATIC_BACKUP_PREFIX: &str = "resumoselect-backup-";
+const RECOVERY_BACKUP_PREFIX: &str = "resumoselect-recovery-";
+const MAX_RECOVERY_DOCUMENTS: usize = 10_000;
+
+#[cfg(windows)]
+static MOUSE_CAPTURE_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static MOUSE_TARGET_WINDOWS: [AtomicIsize; 3] = [
+    AtomicIsize::new(0),
+    AtomicIsize::new(0),
+    AtomicIsize::new(0),
+];
+#[cfg(windows)]
+static MOUSE_TARGET_MODIFIERS: [AtomicU32; 3] =
+    [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+#[cfg(windows)]
+static MOUSE_TARGET_ACTIVE: [AtomicBool; 3] = [
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+];
+#[cfg(windows)]
+static MOUSE_CAPTURE_BINDINGS: OnceLock<Mutex<Vec<MouseBinding>>> = OnceLock::new();
+#[cfg(windows)]
+static MOUSE_CAPTURE_SENDER: OnceLock<mpsc::Sender<MouseShortcutEvent>> = OnceLock::new();
+#[cfg(windows)]
+static CAPTURE_SOUND_PLAYBACK_LOCK: Mutex<()> = Mutex::new(());
 
 impl Default for AppState {
     fn default() -> Self {
@@ -68,6 +154,7 @@ impl Default for AppState {
             text_capture_window: Mutex::new(None),
             text_capture_in_progress: Mutex::new(false),
             shortcut_settings: Mutex::new(ShortcutConfig::default()),
+            audio_runtime: audio_runtime::AudioRuntime::new(),
         }
     }
 }
@@ -78,6 +165,20 @@ struct ShortcutConfig {
     image: String,
     topic: String,
     undo: String,
+    #[serde(default)]
+    alternatives: ShortcutAlternatives,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ShortcutAlternatives {
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    image: Option<String>,
+    #[serde(default)]
+    topic: Option<String>,
+    #[serde(default)]
+    undo: Option<String>,
 }
 
 impl Default for ShortcutConfig {
@@ -87,8 +188,45 @@ impl Default for ShortcutConfig {
             image: "Alt + S".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            alternatives: ShortcutAlternatives {
+                text: Some("Mouse: Middle".to_string()),
+                ..ShortcutAlternatives::default()
+            },
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum MouseButton {
+    Middle,
+    Button4,
+    Button5,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct MouseBinding {
+    button: MouseButton,
+    modifiers: Modifiers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShortcutBinding {
+    Keyboard(Shortcut),
+    Mouse(MouseBinding),
+}
+
+#[derive(Debug, Clone)]
+struct ParsedShortcutConfig {
+    primary: [ShortcutBinding; 4],
+    alternatives: [Option<ShortcutBinding>; 4],
+}
+
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy)]
+struct MouseShortcutEvent {
+    button: MouseButton,
+    modifiers: Modifiers,
+    target_window: Option<isize>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -141,6 +279,28 @@ struct AutomaticBackupResult {
     file_name: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecoverySnapshotStatus {
+    Created,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecoverySnapshotResult {
+    status: RecoverySnapshotStatus,
+    #[serde(rename = "createdAt")]
+    created_at: String,
+    #[serde(rename = "fileName")]
+    file_name: String,
+    #[serde(rename = "filePath")]
+    file_path: String,
+    #[serde(rename = "documentCount")]
+    document_count: usize,
+    #[serde(rename = "sizeBytes")]
+    size_bytes: usize,
+}
+
 #[derive(Debug, Serialize)]
 struct DeletedDocumentMetadata {
     id: String,
@@ -184,6 +344,16 @@ struct DiagnosticStorage {
 }
 
 #[derive(Debug, Serialize)]
+struct DiagnosticAudio {
+    state: audio_runtime::AudioRuntimeState,
+    backend: &'static str,
+    #[serde(rename = "reconnectCount")]
+    reconnect_count: u32,
+    #[serde(rename = "lastError")]
+    last_error: Option<audio_runtime::AudioRuntimeErrorCode>,
+}
+
+#[derive(Debug, Serialize)]
 struct DiagnosticReport {
     #[serde(rename = "reportSchemaVersion")]
     report_schema_version: u32,
@@ -192,6 +362,7 @@ struct DiagnosticReport {
     application: DiagnosticApplication,
     runtime: DiagnosticRuntime,
     storage: DiagnosticStorage,
+    audio: DiagnosticAudio,
 }
 
 fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -605,6 +776,7 @@ fn table_count(connection: &Connection, table: &str) -> Result<i64, String> {
 fn build_diagnostic_report(
     connection: &Connection,
     database: &Path,
+    audio: audio_runtime::AudioRuntimeSnapshot,
 ) -> Result<DiagnosticReport, String> {
     let database_bytes = fs::metadata(database)
         .map(|metadata| metadata.len())
@@ -620,7 +792,7 @@ fn build_diagnostic_report(
         .map_err(|error| format!("Não foi possível consultar a versão do SQLite: {error}"))?;
 
     Ok(DiagnosticReport {
-        report_schema_version: 1,
+        report_schema_version: 2,
         generated_at: database_timestamp(connection)?,
         application: DiagnosticApplication {
             name: "ResumoSelect",
@@ -643,6 +815,12 @@ fn build_diagnostic_report(
             deleted_document_count: table_count(connection, "deleted_documents")?,
             journal_mode,
             schema_version,
+        },
+        audio: DiagnosticAudio {
+            state: audio.state,
+            backend: audio.backend,
+            reconnect_count: audio.reconnect_count,
+            last_error: audio.last_error,
         },
     })
 }
@@ -757,6 +935,44 @@ fn code_from_token(token: &str) -> Option<Code> {
         "F10" => Some(Code::F10),
         "F11" => Some(Code::F11),
         "F12" => Some(Code::F12),
+        "F13" => Some(Code::F13),
+        "F14" => Some(Code::F14),
+        "F15" => Some(Code::F15),
+        "F16" => Some(Code::F16),
+        "F17" => Some(Code::F17),
+        "F18" => Some(Code::F18),
+        "F19" => Some(Code::F19),
+        "F20" => Some(Code::F20),
+        "F21" => Some(Code::F21),
+        "F22" => Some(Code::F22),
+        "F23" => Some(Code::F23),
+        "F24" => Some(Code::F24),
+        "BACKQUOTE" | "`" => Some(Code::Backquote),
+        "BACKSLASH" | "\\" => Some(Code::Backslash),
+        "BRACKETLEFT" | "[" => Some(Code::BracketLeft),
+        "BRACKETRIGHT" | "]" => Some(Code::BracketRight),
+        "COMMA" | "," => Some(Code::Comma),
+        "EQUAL" | "=" => Some(Code::Equal),
+        "MINUS" | "-" => Some(Code::Minus),
+        "PERIOD" | "." => Some(Code::Period),
+        "QUOTE" | "'" => Some(Code::Quote),
+        "SEMICOLON" | ";" => Some(Code::Semicolon),
+        "SLASH" | "/" => Some(Code::Slash),
+        "BACKSPACE" => Some(Code::Backspace),
+        "ENTER" | "RETURN" => Some(Code::Enter),
+        "ESC" | "ESCAPE" => Some(Code::Escape),
+        "SPACE" | "ESPACO" => Some(Code::Space),
+        "TAB" => Some(Code::Tab),
+        "ARROWDOWN" | "DOWN" | "↓" => Some(Code::ArrowDown),
+        "ARROWLEFT" | "LEFT" | "←" => Some(Code::ArrowLeft),
+        "ARROWRIGHT" | "RIGHT" | "→" => Some(Code::ArrowRight),
+        "ARROWUP" | "UP" | "↑" => Some(Code::ArrowUp),
+        "DELETE" => Some(Code::Delete),
+        "INSERT" => Some(Code::Insert),
+        "HOME" => Some(Code::Home),
+        "END" => Some(Code::End),
+        "PAGEUP" => Some(Code::PageUp),
+        "PAGEDOWN" => Some(Code::PageDown),
         _ => None,
     }
 }
@@ -780,25 +996,101 @@ fn parse_shortcut(value: &str) -> Result<Shortcut, String> {
         .ok_or_else(|| format!("Atalho inválido: {value}"))
 }
 
-fn configured_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String> {
-    Ok([
-        parse_shortcut(&config.text)?,
-        parse_shortcut(&config.image)?,
-        parse_shortcut(&config.topic)?,
-        parse_shortcut(&config.undo)?,
-    ])
+fn parse_mouse_binding(value: &str) -> Result<Option<MouseBinding>, String> {
+    let upper = value.trim().to_ascii_uppercase();
+    let looks_like_mouse = upper.contains("MOUSE")
+        || upper.contains("RODINHA")
+        || upper.contains("BUTTON 4")
+        || upper.contains("BUTTON 5");
+    if !looks_like_mouse {
+        return Ok(None);
+    }
+
+    let mut modifiers = Modifiers::empty();
+    let mut button = None;
+    for raw in value.split('+') {
+        let token = raw.trim();
+        let normalized = token.to_ascii_uppercase();
+        match normalized.as_str() {
+            "ALT" | "OPTION" => modifiers |= Modifiers::ALT,
+            "CTRL" | "CONTROL" => modifiers |= Modifiers::CONTROL,
+            "SHIFT" => modifiers |= Modifiers::SHIFT,
+            "CMD" | "COMMAND" | "META" | "WIN" | "WINDOWS" => modifiers |= Modifiers::SUPER,
+            token if token.contains("MIDDLE") || token.contains("RODINHA") => {
+                button = Some(MouseButton::Middle)
+            }
+            token if token.contains("BUTTON 4") || token.contains("XBUTTON1") => {
+                button = Some(MouseButton::Button4)
+            }
+            token if token.contains("BUTTON 5") || token.contains("XBUTTON2") => {
+                button = Some(MouseButton::Button5)
+            }
+            _ if normalized.contains("MOUSE") => {}
+            _ => {
+                return Err(format!("Botão do mouse inválido: {value}"));
+            }
+        }
+    }
+
+    button
+        .map(|button| Ok(Some(MouseBinding { button, modifiers })))
+        .unwrap_or_else(|| Err(format!("Botão do mouse inválido: {value}")))
 }
 
-fn validated_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String> {
+fn parse_binding(value: &str) -> Result<ShortcutBinding, String> {
+    if value.trim().is_empty() {
+        return Err("Atalho vazio: escolha uma tecla ou botão do mouse".to_string());
+    }
+    if let Some(mouse) = parse_mouse_binding(value)? {
+        return Ok(ShortcutBinding::Mouse(mouse));
+    }
+    Ok(ShortcutBinding::Keyboard(parse_shortcut(value)?))
+}
+
+fn parse_optional_binding(value: Option<&String>) -> Result<Option<ShortcutBinding>, String> {
+    match value.map(String::as_str).map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(value) => parse_binding(value).map(Some),
+    }
+}
+
+fn configured_shortcuts(config: &ShortcutConfig) -> Result<ParsedShortcutConfig, String> {
+    Ok(ParsedShortcutConfig {
+        primary: [
+            parse_binding(&config.text)?,
+            parse_binding(&config.image)?,
+            parse_binding(&config.topic)?,
+            parse_binding(&config.undo)?,
+        ],
+        alternatives: [
+            parse_optional_binding(config.alternatives.text.as_ref())?,
+            parse_optional_binding(config.alternatives.image.as_ref())?,
+            parse_optional_binding(config.alternatives.topic.as_ref())?,
+            parse_optional_binding(config.alternatives.undo.as_ref())?,
+        ],
+    })
+}
+
+fn validated_shortcuts(config: &ShortcutConfig) -> Result<ParsedShortcutConfig, String> {
     let shortcuts = configured_shortcuts(config)?;
     let labels = ["texto", "imagem", "topico", "desfazer"];
+    let mut entries = Vec::with_capacity(8);
 
-    for left in 0..shortcuts.len() {
-        for right in (left + 1)..shortcuts.len() {
-            if shortcuts[left] == shortcuts[right] {
+    for (index, binding) in shortcuts.primary.iter().enumerate() {
+        entries.push((binding, labels[index].to_string()));
+    }
+    for (index, binding) in shortcuts.alternatives.iter().enumerate() {
+        if let Some(binding) = binding {
+            entries.push((binding, format!("{} (segundo atalho)", labels[index])));
+        }
+    }
+
+    for left in 0..entries.len() {
+        for right in (left + 1)..entries.len() {
+            if entries[left].0 == entries[right].0 {
                 return Err(format!(
-                    "Atalho duplicado entre {} e {}: escolha combinacoes diferentes",
-                    labels[left], labels[right]
+                    "Atalho duplicado entre {} e {}: escolha combinações diferentes",
+                    entries[left].1, entries[right].1
                 ));
             }
         }
@@ -807,11 +1099,36 @@ fn validated_shortcuts(config: &ShortcutConfig) -> Result<[Shortcut; 4], String>
     Ok(shortcuts)
 }
 
+fn keyboard_shortcuts(config: &ParsedShortcutConfig) -> Vec<Shortcut> {
+    config
+        .primary
+        .iter()
+        .chain(config.alternatives.iter().flatten())
+        .filter_map(|binding| match binding {
+            ShortcutBinding::Keyboard(shortcut) => Some(*shortcut),
+            ShortcutBinding::Mouse(_) => None,
+        })
+        .collect()
+}
+
+fn mouse_bindings(config: &ParsedShortcutConfig) -> Vec<MouseBinding> {
+    config
+        .primary
+        .iter()
+        .chain(config.alternatives.iter().flatten())
+        .filter_map(|binding| match binding {
+            ShortcutBinding::Keyboard(_) => None,
+            ShortcutBinding::Mouse(binding) => Some(*binding),
+        })
+        .collect()
+}
+
 fn register_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), String> {
     let shortcuts = validated_shortcuts(config)?;
+    let keyboard_shortcuts = keyboard_shortcuts(&shortcuts);
     let mut registered_now = Vec::new();
 
-    for shortcut in shortcuts {
+    for shortcut in keyboard_shortcuts {
         if !app.global_shortcut().is_registered(shortcut) {
             if let Err(error) = app.global_shortcut().register(shortcut) {
                 for registered in registered_now {
@@ -828,8 +1145,9 @@ fn register_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), St
 }
 
 fn unregister_shortcuts(app: &AppHandle, config: &ShortcutConfig) -> Result<(), String> {
-    let shortcuts = configured_shortcuts(config)?;
-    for shortcut in shortcuts {
+    let shortcuts = validated_shortcuts(config)?;
+    let keyboard_shortcuts = keyboard_shortcuts(&shortcuts);
+    for shortcut in keyboard_shortcuts {
         if app.global_shortcut().is_registered(shortcut) {
             app.global_shortcut()
                 .unregister(shortcut)
@@ -851,6 +1169,13 @@ fn validate_capture_region(region: CaptureRegion) -> Result<(), String> {
         return Err("A captura excede o limite seguro de 36 megapixels".to_string());
     }
     Ok(())
+}
+
+fn convert_gdi_bgrx_to_rgba(pixels: &mut [u8]) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
+    }
 }
 
 #[cfg(windows)]
@@ -935,11 +1260,9 @@ fn capture_region_pixels(region: CaptureRegion) -> Result<Vec<u8>, String> {
             return Err("O Windows nao retornou toda a area selecionada".to_string());
         }
 
-        // GDI returns BGRX; PNG requires RGBA.
-        for pixel in pixels.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-            pixel[3] = 255;
-        }
+        // GDI returns BGRX; PNG requires RGBA. No color filter or selection
+        // overlay is applied to these source pixels.
+        convert_gdi_bgrx_to_rgba(&mut pixels);
         Ok(pixels)
     }
 }
@@ -950,6 +1273,7 @@ fn capture_region_pixels(_region: CaptureRegion) -> Result<Vec<u8>, String> {
 }
 
 fn capture_region(region: CaptureRegion) -> Result<CapturedImage, String> {
+    license_runtime::require_valid_license()?;
     validate_capture_region(region)?;
 
     let png = std::panic::catch_unwind(|| {
@@ -1103,6 +1427,381 @@ fn finish_text_capture(app: &AppHandle) {
     }
 }
 
+fn spawn_selected_text_capture(app: AppHandle, target_window: Option<isize>) {
+    spawn_selected_capture(app, target_window, "text-captured");
+}
+
+fn spawn_selected_topic_capture(app: AppHandle, target_window: Option<isize>) {
+    spawn_selected_capture(app, target_window, "topic-captured");
+}
+
+fn spawn_selected_capture(
+    app: AppHandle,
+    target_window: Option<isize>,
+    success_event: &'static str,
+) {
+    if !begin_text_capture(&app) {
+        let _ = app.emit(
+            "text-capture-failed",
+            "Captura de texto ja esta em andamento".to_string(),
+        );
+        return;
+    }
+
+    thread::spawn(move || {
+        let result = capture_selected_text_value(target_window);
+        finish_text_capture(&app);
+        match result {
+            Ok(text) => match license_runtime::require_valid_license() {
+                Ok(()) => {
+                    let _ = app.emit(success_event, text);
+                }
+                Err(error) => emit_license_access_denied(&app, error),
+            },
+            Err(error) => {
+                let _ = app.emit("text-capture-failed", error);
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn mouse_button_from_event(wparam: WPARAM, lparam: LPARAM) -> Option<MouseButton> {
+    match wparam.0 as u32 {
+        WM_MBUTTONDOWN | WM_MBUTTONUP => Some(MouseButton::Middle),
+        WM_XBUTTONDOWN | WM_XBUTTONUP => {
+            let hook_data = unsafe { *(lparam.0 as *const MSLLHOOKSTRUCT) };
+            match ((hook_data.mouseData >> 16) & 0xffff) as u16 {
+                XBUTTON1 => Some(MouseButton::Button4),
+                XBUTTON2 => Some(MouseButton::Button5),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn mouse_button_index(button: MouseButton) -> usize {
+    match button {
+        MouseButton::Middle => 0,
+        MouseButton::Button4 => 1,
+        MouseButton::Button5 => 2,
+    }
+}
+
+#[cfg(windows)]
+fn current_mouse_modifiers() -> Modifiers {
+    let mut modifiers = Modifiers::empty();
+    let is_down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
+    if is_down(VK_CONTROL.0) {
+        modifiers |= Modifiers::CONTROL;
+    }
+    if is_down(VK_MENU.0) {
+        modifiers |= Modifiers::ALT;
+    }
+    if is_down(VK_SHIFT.0) {
+        modifiers |= Modifiers::SHIFT;
+    }
+    if is_down(VK_LWIN.0) || is_down(VK_RWIN.0) {
+        modifiers |= Modifiers::SUPER;
+    }
+    modifiers
+}
+
+#[cfg(windows)]
+fn is_mouse_binding_active(button: MouseButton, modifiers: Modifiers) -> bool {
+    MOUSE_CAPTURE_BINDINGS
+        .get()
+        .and_then(|bindings| bindings.lock().ok())
+        .is_some_and(|bindings| {
+            bindings
+                .iter()
+                .any(|binding| binding.button == button && binding.modifiers == modifiers)
+        })
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn mouse_shortcut_hook(
+    code: i32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if code >= 0 && MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+        if let Some(button) = mouse_button_from_event(wparam, lparam) {
+            let index = mouse_button_index(button);
+            match wparam.0 as u32 {
+                WM_MBUTTONDOWN | WM_XBUTTONDOWN => {
+                    let modifiers = current_mouse_modifiers();
+                    if is_mouse_binding_active(button, modifiers) {
+                        let foreground = unsafe { GetForegroundWindow() };
+                        MOUSE_TARGET_WINDOWS[index].store(foreground.0 as isize, Ordering::Relaxed);
+                        MOUSE_TARGET_MODIFIERS[index].store(modifiers.bits(), Ordering::Relaxed);
+                        MOUSE_TARGET_ACTIVE[index].store(true, Ordering::Relaxed);
+                        return LRESULT(1);
+                    }
+                }
+                WM_MBUTTONUP | WM_XBUTTONUP => {
+                    let target = MOUSE_TARGET_WINDOWS[index].swap(0, Ordering::Relaxed);
+                    let modifier_bits = MOUSE_TARGET_MODIFIERS[index].swap(0, Ordering::Relaxed);
+                    let was_active = MOUSE_TARGET_ACTIVE[index].swap(false, Ordering::Relaxed);
+                    if was_active {
+                        if let Some(sender) = MOUSE_CAPTURE_SENDER.get() {
+                            let _ = sender.send(MouseShortcutEvent {
+                                button,
+                                modifiers: Modifiers::from_bits_retain(modifier_bits),
+                                target_window: (target != 0).then_some(target),
+                            });
+                        }
+                        return LRESULT(1);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+#[cfg(windows)]
+fn set_mouse_bindings(bindings: &[MouseBinding]) {
+    let storage = MOUSE_CAPTURE_BINDINGS.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut current) = storage.lock() {
+        current.clear();
+        current.extend_from_slice(bindings);
+    }
+    for index in 0..MOUSE_TARGET_WINDOWS.len() {
+        MOUSE_TARGET_WINDOWS[index].store(0, Ordering::Relaxed);
+        MOUSE_TARGET_MODIFIERS[index].store(0, Ordering::Relaxed);
+        MOUSE_TARGET_ACTIVE[index].store(false, Ordering::Relaxed);
+    }
+}
+
+#[cfg(not(windows))]
+fn set_mouse_bindings(_bindings: &[MouseBinding]) {}
+
+#[cfg(windows)]
+fn start_mouse_shortcut_capture(app: AppHandle) {
+    MOUSE_CAPTURE_BINDINGS.get_or_init(|| Mutex::new(Vec::new()));
+    let (sender, receiver) = mpsc::channel::<MouseShortcutEvent>();
+    if MOUSE_CAPTURE_SENDER.set(sender).is_err() {
+        return;
+    }
+
+    let capture_app = app.clone();
+    thread::spawn(move || {
+        while let Ok(event) = receiver.recv() {
+            if !MOUSE_CAPTURE_ENABLED.load(Ordering::Relaxed) {
+                continue;
+            }
+            let action = capture_app
+                .try_state::<AppState>()
+                .and_then(|state| {
+                    state
+                        .shortcut_settings
+                        .lock()
+                        .ok()
+                        .map(|config| config.clone())
+                })
+                .and_then(|config| configured_shortcuts(&config).ok())
+                .and_then(|config| {
+                    config
+                        .primary
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, binding)| {
+                            let binding = match binding {
+                                ShortcutBinding::Mouse(binding) => binding,
+                                ShortcutBinding::Keyboard(_) => return None,
+                            };
+                            (binding.button == event.button && binding.modifiers == event.modifiers)
+                                .then_some(index)
+                        })
+                        .or_else(|| {
+                            config
+                                .alternatives
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, binding)| {
+                                    binding.as_ref().map(|binding| (index, binding))
+                                })
+                                .find_map(|(index, binding)| {
+                                    let binding = match binding {
+                                        ShortcutBinding::Mouse(binding) => binding,
+                                        ShortcutBinding::Keyboard(_) => return None,
+                                    };
+                                    (binding.button == event.button
+                                        && binding.modifiers == event.modifiers)
+                                        .then_some(index)
+                                })
+                        })
+                });
+            let Some(action) = action else {
+                continue;
+            };
+            if let Err(error) = license_runtime::require_valid_license() {
+                emit_license_access_denied(&capture_app, error);
+                continue;
+            }
+            match action {
+                0 => spawn_selected_text_capture(capture_app.clone(), event.target_window),
+                1 => {
+                    let _ = open_capture_overlay_internal(capture_app.clone());
+                }
+                2 => spawn_selected_topic_capture(capture_app.clone(), event.target_window),
+                3 => {
+                    let _ = capture_app.emit("undo-request", ());
+                }
+                _ => {}
+            }
+        }
+    });
+
+    thread::spawn(move || {
+        let hook =
+            match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_shortcut_hook), None, 0) } {
+                Ok(hook) => hook,
+                Err(error) => {
+                    let _ = app.emit(
+                        "mouse-shortcut-capture-failed",
+                        format!("Não foi possível ativar os atalhos do mouse: {error}"),
+                    );
+                    return;
+                }
+            };
+
+        let mut message = MSG::default();
+        while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+            unsafe {
+                let _ = TranslateMessage(&message);
+                let _ = DispatchMessageW(&message);
+            }
+        }
+        let _ = unsafe { UnhookWindowsHookEx(hook) };
+    });
+}
+
+#[cfg(not(windows))]
+fn start_mouse_shortcut_capture(_app: AppHandle) {}
+
+fn emit_license_access_denied(app: &AppHandle, error: String) {
+    let _ = app.emit("license-access-denied", error);
+}
+
+fn handle_text_shortcut_event(app: &AppHandle, action: usize, state: ShortcutState) {
+    match state {
+        ShortcutState::Pressed => {
+            if let Some(state) = app.try_state::<AppState>() {
+                if let Ok(mut target) = state.text_capture_window.lock() {
+                    *target = foreground_window_handle();
+                }
+            }
+        }
+        ShortcutState::Released => {
+            let target_window = app.try_state::<AppState>().and_then(|state| {
+                state
+                    .text_capture_window
+                    .lock()
+                    .ok()
+                    .and_then(|mut target| target.take())
+            });
+            if action == 0 {
+                spawn_selected_text_capture(app.clone(), target_window);
+            } else if action == 2 {
+                spawn_selected_topic_capture(app.clone(), target_window);
+            }
+        }
+    }
+}
+
+fn prepare_shortcut_audio(
+    audio: &impl AudioControl,
+    enabled: bool,
+    was_enabled: bool,
+) -> Result<(), String> {
+    match (enabled, was_enabled) {
+        (true, false) => audio.start(Duration::from_secs(2)),
+        (false, true) => audio.stop(),
+        _ => Ok(()),
+    }
+}
+
+fn transition_error(
+    primary_error: String,
+    rollback_action: &str,
+    rollback: Result<(), String>,
+) -> String {
+    match rollback {
+        Ok(()) => primary_error,
+        Err(rollback_error) => {
+            format!("{primary_error} Falha ao {rollback_action}: {rollback_error}")
+        }
+    }
+}
+
+fn apply_shortcut_transition(
+    audio: &impl AudioControl,
+    shortcuts: &impl ShortcutControl,
+    enabled: bool,
+    was_enabled: bool,
+) -> Result<(), String> {
+    if enabled {
+        prepare_shortcut_audio(audio, enabled, was_enabled)?;
+    }
+
+    if was_enabled {
+        shortcuts.unregister_previous()?;
+    }
+
+    if enabled {
+        if let Err(error) = shortcuts.register_next() {
+            let (rollback_action, rollback) = if was_enabled {
+                (
+                    "restaurar os atalhos anteriores",
+                    shortcuts.restore_previous(),
+                )
+            } else {
+                ("encerrar o audio iniciado para os atalhos", audio.stop())
+            };
+            return Err(transition_error(error, rollback_action, rollback));
+        }
+        return Ok(());
+    }
+
+    if was_enabled {
+        if let Err(error) = audio.stop() {
+            return Err(transition_error(
+                error,
+                "restaurar os atalhos anteriores",
+                shortcuts.restore_previous(),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+struct AppShortcutControl<'a> {
+    app: &'a AppHandle,
+    previous: &'a ShortcutConfig,
+    next: &'a ShortcutConfig,
+}
+
+impl ShortcutControl for AppShortcutControl<'_> {
+    fn unregister_previous(&self) -> Result<(), String> {
+        unregister_shortcuts(self.app, self.previous)
+    }
+
+    fn register_next(&self) -> Result<(), String> {
+        register_shortcuts(self.app, self.next)
+    }
+
+    fn restore_previous(&self) -> Result<(), String> {
+        register_shortcuts(self.app, self.previous)
+    }
+}
+
 #[tauri::command]
 fn set_shortcuts_enabled(
     app: AppHandle,
@@ -1112,6 +1811,9 @@ fn set_shortcuts_enabled(
     shortcuts: Option<ShortcutConfig>,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    if enabled {
+        license_runtime::require_valid_license()?;
+    }
     let previous = state
         .shortcut_settings
         .lock()
@@ -1123,20 +1825,26 @@ fn set_shortcuts_enabled(
         .map_err(|_| "Estado dos atalhos indisponivel".to_string())?;
     let next_config = shortcuts.unwrap_or(previous.clone());
 
-    validated_shortcuts(&next_config)?;
+    let parsed_next = validated_shortcuts(&next_config)?;
 
-    if was_enabled {
-        unregister_shortcuts(&app, &previous)?;
-    }
+    let shortcut_control = AppShortcutControl {
+        app: &app,
+        previous: &previous,
+        next: &next_config,
+    };
+    apply_shortcut_transition(
+        &state.audio_runtime,
+        &shortcut_control,
+        enabled,
+        was_enabled,
+    )?;
 
-    if enabled {
-        if let Err(error) = register_shortcuts(&app, &next_config) {
-            if was_enabled {
-                let _ = register_shortcuts(&app, &previous);
-            }
-            return Err(error);
-        }
-    }
+    let next_mouse_bindings = if enabled {
+        mouse_bindings(&parsed_next)
+    } else {
+        Vec::new()
+    };
+    set_mouse_bindings(&next_mouse_bindings);
 
     *state
         .shortcut_settings
@@ -1146,6 +1854,8 @@ fn set_shortcuts_enabled(
         .shortcuts_enabled
         .lock()
         .map_err(|_| "Estado dos atalhos indisponivel".to_string())? = enabled;
+    #[cfg(windows)]
+    MOUSE_CAPTURE_ENABLED.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 #[tauri::command]
@@ -1155,6 +1865,7 @@ fn capture_selected_text(window: WebviewWindow) -> Result<CapturedText, String> 
 }
 
 fn capture_selected_text_value(target_window: Option<isize>) -> Result<CapturedText, String> {
+    license_runtime::require_valid_license()?;
     let mut clipboard =
         Clipboard::new().map_err(|error| format!("Área de transferência indisponível: {error}"))?;
     let previous_text = clipboard.get_text().ok();
@@ -1242,27 +1953,35 @@ fn append_wave_header(wav: &mut Vec<u8>, sample_count: usize, sample_rate: u32) 
 #[cfg(windows)]
 fn build_capture_sound(kind: &str) -> Vec<u8> {
     let sample_rate = 44_100u32;
-    let tones: &[(f32, f32, f32)] = match kind {
-        "image" => &[(880.0, 0.055, 0.35), (1320.0, 0.06, 0.28)],
-        _ => &[(620.0, 0.07, 0.30), (920.0, 0.06, 0.24)],
-    };
+    // Some Windows audio drivers take up to 300 ms to resume from their idle
+    // D3 state. Keep the stream inaudible during that transition so the
+    // existing confirmation starts only after the endpoint is ready.
+    let wake_preroll_samples = (sample_rate as usize * 320) / 1_000;
+    let kind = CaptureSoundKind::try_from(kind).unwrap_or(CaptureSoundKind::Text);
+    let tones = sound_profile(kind);
     let gap_samples = (sample_rate as f32 * 0.015) as usize;
-    let sample_count: usize = tones
-        .iter()
-        .map(|(_, duration, _)| (sample_rate as f32 * duration) as usize + gap_samples)
-        .sum();
+    let sample_count: usize = wake_preroll_samples
+        + tones
+            .iter()
+            .map(|tone| (sample_rate as f32 * tone.duration_seconds) as usize + gap_samples)
+            .sum::<usize>();
     let mut wav = Vec::with_capacity(44 + sample_count * 2);
 
     append_wave_header(&mut wav, sample_count, sample_rate);
 
-    for (frequency, duration, gain) in tones {
-        let tone_samples = (sample_rate as f32 * duration) as usize;
+    for _ in 0..wake_preroll_samples {
+        wav.extend_from_slice(&0i16.to_le_bytes());
+    }
+
+    for tone in tones {
+        let tone_samples = (sample_rate as f32 * tone.duration_seconds) as usize;
         for index in 0..tone_samples {
             let t = index as f32 / sample_rate as f32;
             let fade_in = (index as f32 / (sample_rate as f32 * 0.006)).min(1.0);
             let fade_out = ((tone_samples - index) as f32 / (sample_rate as f32 * 0.012)).min(1.0);
             let envelope = fade_in.min(fade_out);
-            let value = (t * frequency * std::f32::consts::TAU).sin() * gain * envelope;
+            let value =
+                (t * tone.frequency_hz * std::f32::consts::TAU).sin() * tone.gain * envelope;
             wav.extend_from_slice(&((value * i16::MAX as f32) as i16).to_le_bytes());
         }
         for _ in 0..gap_samples {
@@ -1273,24 +1992,48 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
     wav
 }
 
+#[cfg(windows)]
+fn play_capture_sound_blocking(kind: &str) -> Result<(), String> {
+    let _playback_guard = CAPTURE_SOUND_PLAYBACK_LOCK
+        .lock()
+        .map_err(|_| "Fila de sons de captura indisponivel".to_string())?;
+    let wav = build_capture_sound(kind);
+    let played = unsafe {
+        PlaySoundW(
+            PCWSTR(wav.as_ptr() as *const u16),
+            None,
+            SND_MEMORY | SND_SYNC | SND_NODEFAULT,
+        )
+    };
+
+    if played.as_bool() {
+        Ok(())
+    } else {
+        Err("Windows nao conseguiu reproduzir o som de captura".to_string())
+    }
+}
+
 #[tauri::command]
-fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String> {
+async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String> {
     ensure_window(&window, "main")?;
     #[cfg(windows)]
     {
-        let wav = build_capture_sound(&kind);
-        let played = unsafe {
-            PlaySoundW(
-                PCWSTR(wav.as_ptr() as *const u16),
-                None,
-                SND_MEMORY | SND_SYNC | SND_NODEFAULT,
-            )
-        };
-
-        if played.as_bool() {
-            Ok(())
+        let sound_kind = CaptureSoundKind::try_from(kind.as_str())
+            .map_err(|_| format!("Tipo de som de captura invalido: {kind}"))?;
+        let route = if let Some(state) = window.try_state::<AppState>() {
+            capture_sound_route(Some(&state.audio_runtime), sound_kind)
         } else {
-            Err("Windows nao conseguiu reproduzir o som de captura".to_string())
+            capture_sound_route(None, sound_kind)
+        };
+        match route {
+            CaptureSoundRoute::Queued => Ok(()),
+            CaptureSoundRoute::Fallback(sound_kind) => {
+                tauri::async_runtime::spawn_blocking(move || {
+                    play_capture_sound_blocking(sound_kind.as_str())
+                })
+                .await
+                .map_err(|error| format!("Falha ao executar o som de contingencia: {error}"))?
+            }
         }
     }
 
@@ -1301,8 +2044,21 @@ fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), String>
     }
 }
 
+#[cfg(any(windows, test))]
+fn capture_sound_route(
+    queue: Option<&dyn CaptureSoundQueue>,
+    kind: CaptureSoundKind,
+) -> CaptureSoundRoute {
+    if queue.is_some_and(|queue| queue.enqueue(kind).is_ok()) {
+        CaptureSoundRoute::Queued
+    } else {
+        CaptureSoundRoute::Fallback(kind)
+    }
+}
+
 #[tauri::command]
 fn open_capture_overlay_internal(app: AppHandle) -> Result<(), String> {
+    license_runtime::require_valid_license()?;
     if let Some(existing) = app.get_webview_window("capture") {
         let _ = existing.close();
     }
@@ -1342,6 +2098,7 @@ fn open_capture_overlay_internal(app: AppHandle) -> Result<(), String> {
         .position(position.x as f64 / scale, position.y as f64 / scale)
         .inner_size(size.width as f64 / scale, size.height as f64 / scale)
         .focused(true)
+        .devtools(cfg!(debug_assertions))
         .build()
         .map_err(|error| format!("Nao foi possivel abrir a captura de imagem: {error}"))?;
 
@@ -1442,11 +2199,23 @@ fn finish_image_capture(
     region: CaptureRegion,
 ) -> Result<(), String> {
     ensure_window(&window, "capture")?;
-    if let Some(window) = app.get_webview_window("capture") {
-        let _ = window.close();
+    if let Err(error) = license_runtime::require_valid_license() {
+        let _ = cancel_image_capture_internal(app);
+        return Err(error);
     }
+    // Hide first, then wait for DWM to present the screen without our
+    // translucent selector. Closing alone is asynchronous and could leave the
+    // green selection layer in the next GDI frame.
+    window
+        .hide()
+        .map_err(|error| format!("Nao foi possivel ocultar a selecao: {error}"))?;
+    #[cfg(windows)]
+    unsafe {
+        let _ = DwmFlush();
+    }
+    thread::sleep(Duration::from_millis(50));
+    let _ = window.close();
 
-    thread::sleep(Duration::from_millis(220));
     let image = capture_region_with_timeout(region, Duration::from_millis(2200));
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok(mut background) = state.capture_background.lock() {
@@ -1496,6 +2265,7 @@ fn save_document_state(
     document: SummaryDocument,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     let mut connection = open_database(&app)?;
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -1510,6 +2280,7 @@ fn save_document_state(
 #[tauri::command]
 fn delete_document(app: AppHandle, window: WebviewWindow, id: String) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     if id.trim().is_empty() || id.len() > 128 {
         return Err("O identificador do documento é inválido".to_string());
     }
@@ -1656,6 +2427,72 @@ fn build_automatic_backup(connection: &Connection) -> Result<EditableBackup, Str
     })
 }
 
+fn build_recovery_backup(
+    documents: Vec<SummaryDocument>,
+    generated_at: String,
+) -> Result<(EditableBackup, Vec<u8>), String> {
+    if documents.is_empty() {
+        return Err("recovery_snapshot_empty".to_string());
+    }
+    if documents.len() > MAX_RECOVERY_DOCUMENTS {
+        return Err("recovery_snapshot_document_limit".to_string());
+    }
+
+    let mut ids = HashSet::with_capacity(documents.len());
+    let mut estimated_bytes = 0_usize;
+    for document in &documents {
+        if !ids.insert(document.id.clone()) {
+            return Err("recovery_snapshot_duplicate_document".to_string());
+        }
+        estimated_bytes = estimated_bytes
+            .checked_add(serialize_document(document)?.len())
+            .ok_or_else(|| "recovery_snapshot_too_large".to_string())?;
+        if estimated_bytes > MAX_BINARY_FILE_BYTES {
+            return Err("recovery_snapshot_too_large".to_string());
+        }
+    }
+
+    let backup = EditableBackup {
+        schema_version: BACKUP_SCHEMA_VERSION,
+        exported_at: generated_at,
+        documents,
+    };
+    let bytes = serde_json::to_vec_pretty(&backup)
+        .map_err(|error| format!("recovery_snapshot_serialize_failed:{error}"))?;
+    if bytes.len() > MAX_BINARY_FILE_BYTES {
+        return Err("recovery_snapshot_too_large".to_string());
+    }
+    Ok((backup, bytes))
+}
+
+fn write_recovery_snapshot(
+    directory: &Path,
+    documents: Vec<SummaryDocument>,
+    generated_at: String,
+) -> Result<RecoverySnapshotResult, String> {
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("recovery_snapshot_directory_failed:{error}"))?;
+    let (backup, bytes) = build_recovery_backup(documents, generated_at)?;
+    let file_name = format!(
+        "{RECOVERY_BACKUP_PREFIX}{}.json",
+        safe_timestamp(&backup.exported_at)
+    );
+    let path = directory.join(&file_name);
+    write_file_atomically(&path, &bytes)
+        .map_err(|error| format!("recovery_snapshot_write_failed:{error}"))?;
+    for warning in cleanup_stale_backup_temps(directory) {
+        eprintln!("ResumoSelect recovery snapshot warning: {warning}");
+    }
+    Ok(RecoverySnapshotResult {
+        status: RecoverySnapshotStatus::Created,
+        created_at: backup.exported_at,
+        file_name,
+        file_path: path.to_string_lossy().into_owned(),
+        document_count: backup.documents.len(),
+        size_bytes: bytes.len(),
+    })
+}
+
 #[tauri::command]
 fn load_documents(app: AppHandle, window: WebviewWindow) -> Result<Vec<SummaryDocument>, String> {
     ensure_window(&window, "main")?;
@@ -1680,6 +2517,7 @@ fn restore_deleted_document(
     id: String,
 ) -> Result<SummaryDocument, String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     validate_document_id(&id)?;
     let mut connection = open_database(&app)?;
     let transaction = connection
@@ -1699,6 +2537,7 @@ fn permanently_delete_document(
     id: String,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     validate_document_id(&id)?;
     let mut connection = open_database(&app)?;
     let transaction = connection
@@ -1777,11 +2616,23 @@ fn run_automatic_backup(
 }
 
 #[tauri::command]
+fn create_recovery_snapshot(
+    app: AppHandle,
+    window: WebviewWindow,
+    documents: Vec<SummaryDocument>,
+) -> Result<RecoverySnapshotResult, String> {
+    ensure_window(&window, "main")?;
+    let directory = backup_directory(&app)?;
+    write_recovery_snapshot(&directory, documents, current_timestamp())
+}
+
+#[tauri::command]
 fn export_diagnostic_report(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
     ensure_window(&window, "main")?;
     let database = database_path(&app)?;
     let connection = open_database(&app)?;
-    let report = build_diagnostic_report(&connection, &database)?;
+    let audio = app.state::<AppState>().audio_runtime.snapshot();
+    let report = build_diagnostic_report(&connection, &database, audio)?;
     let bytes = serde_json::to_vec_pretty(&report)
         .map_err(|error| format!("Não foi possível preparar o diagnóstico: {error}"))?;
     let Some(path) = app
@@ -1811,6 +2662,7 @@ fn import_documents_backup(
     window: WebviewWindow,
 ) -> Result<Option<Vec<SummaryDocument>>, String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     let Some(path) = app
         .dialog()
         .file()
@@ -1891,6 +2743,7 @@ fn restore_document_history(
     snapshot: SummaryDocument,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
+    license_runtime::require_valid_license()?;
     if snapshot.id != document_id {
         return Err("A versão selecionada pertence a outro documento".to_string());
     }
@@ -1921,10 +2774,19 @@ fn restore_document_history(
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .setup(|app| {
+            start_mouse_shortcut_capture(app.handle().clone());
+            Ok(())
+        })
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
+                    if let Err(error) = license_runtime::require_valid_license() {
+                        emit_license_access_denied(app, error);
+                        return;
+                    }
                     let shortcuts = app
                         .try_state::<AppState>()
                         .and_then(|state| {
@@ -1938,100 +2800,47 @@ pub fn run() {
                         .unwrap_or_else(|| {
                             configured_shortcuts(&ShortcutConfig::default()).unwrap()
                         });
-
-                    if shortcut == &shortcuts[0] {
-                        match event.state {
-                            ShortcutState::Pressed => {
-                                if let Some(state) = app.try_state::<AppState>() {
-                                    if let Ok(mut target) = state.text_capture_window.lock() {
-                                        *target = foreground_window_handle();
-                                    }
-                                }
+                    let action = shortcuts
+                        .primary
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, binding)| match binding {
+                            ShortcutBinding::Keyboard(configured) if *configured == *shortcut => {
+                                Some(index)
                             }
-                            ShortcutState::Released => {
-                                let target_window = app.try_state::<AppState>().and_then(|state| {
-                                    state
-                                        .text_capture_window
-                                        .lock()
-                                        .ok()
-                                        .and_then(|mut target| target.take())
-                                });
-
-                                let app = app.clone();
-                                if !begin_text_capture(&app) {
-                                    let _ = app.emit(
-                                        "text-capture-failed",
-                                        "Captura de texto ja esta em andamento".to_string(),
-                                    );
-                                    return;
-                                }
-                                thread::spawn(move || {
-                                    let result = capture_selected_text_value(target_window);
-                                    finish_text_capture(&app);
-                                    match result {
-                                        Ok(text) => {
-                                            let _ = app.emit("text-captured", text);
-                                        }
-                                        Err(error) => {
-                                            let _ = app.emit("text-capture-failed", error);
-                                        }
+                            _ => None,
+                        })
+                        .or_else(|| {
+                            shortcuts
+                                .alternatives
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, binding)| {
+                                    binding.as_ref().map(|binding| (index, binding))
+                                })
+                                .find_map(|(index, binding)| match binding {
+                                    ShortcutBinding::Keyboard(configured)
+                                        if *configured == *shortcut =>
+                                    {
+                                        Some(index)
                                     }
-                                });
-                            }
-                        }
+                                    _ => None,
+                                })
+                        });
+                    let Some(action) = action else {
+                        return;
+                    };
+
+                    if action == 0 || action == 2 {
+                        handle_text_shortcut_event(app, action, event.state);
                         return;
                     }
-
-                    if shortcut == &shortcuts[2] {
-                        match event.state {
-                            ShortcutState::Pressed => {
-                                if let Some(state) = app.try_state::<AppState>() {
-                                    if let Ok(mut target) = state.text_capture_window.lock() {
-                                        *target = foreground_window_handle();
-                                    }
-                                }
-                            }
-                            ShortcutState::Released => {
-                                let target_window = app.try_state::<AppState>().and_then(|state| {
-                                    state
-                                        .text_capture_window
-                                        .lock()
-                                        .ok()
-                                        .and_then(|mut target| target.take())
-                                });
-
-                                let app = app.clone();
-                                if !begin_text_capture(&app) {
-                                    let _ = app.emit(
-                                        "text-capture-failed",
-                                        "Captura de texto ja esta em andamento".to_string(),
-                                    );
-                                    return;
-                                }
-                                thread::spawn(move || {
-                                    let result = capture_selected_text_value(target_window);
-                                    finish_text_capture(&app);
-                                    match result {
-                                        Ok(text) => {
-                                            let _ = app.emit("topic-captured", text);
-                                        }
-                                        Err(error) => {
-                                            let _ = app.emit("text-capture-failed", error);
-                                        }
-                                    }
-                                });
-                            }
-                        }
-                        return;
-                    }
-
                     if event.state != ShortcutState::Pressed {
                         return;
                     }
-
-                    if shortcut == &shortcuts[1] {
+                    if action == 1 {
                         let _ = open_capture_overlay_internal(app.clone());
-                    } else if shortcut == &shortcuts[3] {
+                    } else if action == 3 {
                         let _ = app.emit("undo-request", ());
                     }
                 })
@@ -2044,6 +2853,7 @@ pub fn run() {
             cancel_image_capture,
             capture_selected_text,
             capture_screenshot_region,
+            create_recovery_snapshot,
             delete_document,
             export_diagnostic_report,
             export_documents_backup,
@@ -2062,6 +2872,14 @@ pub fn run() {
             restore_document_history,
             restore_deleted_document,
             run_automatic_backup,
+            secure_storage::clear_auth_session,
+            secure_storage::get_installation_identity,
+            secure_storage::load_auth_session,
+            secure_storage::store_auth_session,
+            license_runtime::clear_license,
+            license_runtime::get_license_status,
+            license_runtime::install_signed_license,
+            license_runtime::verify_license,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao executar ResumoSelect");
@@ -2070,6 +2888,191 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    struct FakeAudioControl {
+        start_error: Option<String>,
+        start_calls: Cell<usize>,
+        start_timeout: Cell<Option<Duration>>,
+        stop_calls: Cell<usize>,
+    }
+
+    impl FakeAudioControl {
+        fn ready() -> Self {
+            Self {
+                start_error: None,
+                start_calls: Cell::new(0),
+                start_timeout: Cell::new(None),
+                stop_calls: Cell::new(0),
+            }
+        }
+
+        fn start_failure(error: &str) -> Self {
+            Self {
+                start_error: Some(error.to_string()),
+                ..Self::ready()
+            }
+        }
+
+        fn start_calls(&self) -> usize {
+            self.start_calls.get()
+        }
+
+        fn stop_calls(&self) -> usize {
+            self.stop_calls.get()
+        }
+
+        fn start_timeout(&self) -> Option<Duration> {
+            self.start_timeout.get()
+        }
+    }
+
+    impl AudioControl for FakeAudioControl {
+        fn start(&self, timeout: Duration) -> Result<(), String> {
+            self.start_calls.set(self.start_calls.get() + 1);
+            self.start_timeout.set(Some(timeout));
+            self.start_error.clone().map_or(Ok(()), Err)
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.stop_calls.set(self.stop_calls.get() + 1);
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeIntegrationState {
+        events: RefCell<Vec<&'static str>>,
+        audio_active: Cell<bool>,
+        shortcuts_active: Cell<bool>,
+    }
+
+    struct FakeTransactionalAudio {
+        state: Rc<FakeIntegrationState>,
+        stop_error: Option<String>,
+    }
+
+    impl FakeTransactionalAudio {
+        fn ready(state: Rc<FakeIntegrationState>) -> Self {
+            Self {
+                state,
+                stop_error: None,
+            }
+        }
+
+        fn stop_failure(state: Rc<FakeIntegrationState>, error: &str) -> Self {
+            Self {
+                state,
+                stop_error: Some(error.to_string()),
+            }
+        }
+    }
+
+    impl AudioControl for FakeTransactionalAudio {
+        fn start(&self, _timeout: Duration) -> Result<(), String> {
+            self.state.events.borrow_mut().push("audio.start");
+            self.state.audio_active.set(true);
+            Ok(())
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.state.events.borrow_mut().push("audio.stop");
+            if let Some(error) = self.stop_error.clone() {
+                return Err(error);
+            }
+            self.state.audio_active.set(false);
+            Ok(())
+        }
+    }
+
+    struct FakeShortcutControl {
+        state: Rc<FakeIntegrationState>,
+        register_next_error: Option<String>,
+        restore_previous_error: Option<String>,
+    }
+
+    impl FakeShortcutControl {
+        fn ready(state: Rc<FakeIntegrationState>) -> Self {
+            Self {
+                state,
+                register_next_error: None,
+                restore_previous_error: None,
+            }
+        }
+
+        fn registration_failure(state: Rc<FakeIntegrationState>, error: &str) -> Self {
+            Self {
+                register_next_error: Some(error.to_string()),
+                ..Self::ready(state)
+            }
+        }
+    }
+
+    impl ShortcutControl for FakeShortcutControl {
+        fn unregister_previous(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.unregister_previous");
+            self.state.shortcuts_active.set(false);
+            Ok(())
+        }
+
+        fn register_next(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.register_next");
+            if let Some(error) = self.register_next_error.clone() {
+                return Err(error);
+            }
+            self.state.shortcuts_active.set(true);
+            Ok(())
+        }
+
+        fn restore_previous(&self) -> Result<(), String> {
+            self.state
+                .events
+                .borrow_mut()
+                .push("shortcuts.restore_previous");
+            if let Some(error) = self.restore_previous_error.clone() {
+                return Err(error);
+            }
+            self.state.shortcuts_active.set(true);
+            Ok(())
+        }
+    }
+
+    struct FakeCaptureSoundQueue {
+        enqueue_error: Option<String>,
+        enqueue_calls: Cell<usize>,
+    }
+
+    impl FakeCaptureSoundQueue {
+        fn ready() -> Self {
+            Self {
+                enqueue_error: None,
+                enqueue_calls: Cell::new(0),
+            }
+        }
+
+        fn unavailable(error: &str) -> Self {
+            Self {
+                enqueue_error: Some(error.to_string()),
+                ..Self::ready()
+            }
+        }
+    }
+
+    impl CaptureSoundQueue for FakeCaptureSoundQueue {
+        fn enqueue(&self, _kind: CaptureSoundKind) -> Result<(), String> {
+            self.enqueue_calls.set(self.enqueue_calls.get() + 1);
+            self.enqueue_error.clone().map_or(Ok(()), Err)
+        }
+    }
 
     fn test_document(title: &str, updated_at: &str) -> SummaryDocument {
         SummaryDocument {
@@ -2180,9 +3183,133 @@ mod tests {
             image: "Alt + S".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            ..ShortcutConfig::default()
         };
 
         assert!(validated_shortcuts(&config).is_ok());
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_requires_readiness_before_enabling() {
+        let audio = FakeAudioControl::start_failure("no output");
+        let error = prepare_shortcut_audio(&audio, true, false).unwrap_err();
+        assert!(error.contains("no output"));
+        assert_eq!(audio.start_calls(), 1);
+        assert_eq!(audio.start_timeout(), Some(Duration::from_secs(2)));
+        assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_releases_the_stream_when_disabling() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, false, true).unwrap();
+        assert_eq!(audio.stop_calls(), 1);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_reuses_the_stream_on_repeated_enable() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, true, true).unwrap();
+        assert_eq!(audio.start_calls(), 0);
+        assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn prepare_shortcut_audio_keeps_repeated_disable_idempotent() {
+        let audio = FakeAudioControl::ready();
+        prepare_shortcut_audio(&audio, false, false).unwrap();
+        assert_eq!(audio.start_calls(), 0);
+        assert_eq!(audio.stop_calls(), 0);
+    }
+
+    #[test]
+    fn shortcut_transaction_starts_audio_before_initial_registration() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::ready(Rc::clone(&shared));
+        let shortcuts = FakeShortcutControl::ready(Rc::clone(&shared));
+
+        apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap();
+
+        assert_eq!(
+            *shared.events.borrow(),
+            vec!["audio.start", "shortcuts.register_next"]
+        );
+        assert!(shared.audio_active.get());
+        assert!(shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn shortcut_transaction_cleans_up_audio_after_registration_failure() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::ready(Rc::clone(&shared));
+        let shortcuts =
+            FakeShortcutControl::registration_failure(Rc::clone(&shared), "register failed");
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap_err();
+
+        assert!(error.contains("register failed"));
+        assert_eq!(
+            *shared.events.borrow(),
+            vec!["audio.start", "shortcuts.register_next", "audio.stop"]
+        );
+        assert!(!shared.audio_active.get());
+        assert!(!shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn shortcut_transaction_reports_registration_cleanup_failure() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        let audio = FakeTransactionalAudio::stop_failure(Rc::clone(&shared), "stop failed");
+        let shortcuts =
+            FakeShortcutControl::registration_failure(Rc::clone(&shared), "register failed");
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, true, false).unwrap_err();
+
+        assert!(error.contains("register failed"));
+        assert!(error.contains("stop failed"));
+    }
+
+    #[test]
+    fn shortcut_transaction_restores_shortcuts_when_disable_stop_fails() {
+        let shared = Rc::new(FakeIntegrationState::default());
+        shared.audio_active.set(true);
+        shared.shortcuts_active.set(true);
+        let audio = FakeTransactionalAudio::stop_failure(Rc::clone(&shared), "stop failed");
+        let shortcuts = FakeShortcutControl::ready(Rc::clone(&shared));
+
+        let error = apply_shortcut_transition(&audio, &shortcuts, false, true).unwrap_err();
+
+        assert!(error.contains("stop failed"));
+        assert_eq!(
+            *shared.events.borrow(),
+            vec![
+                "shortcuts.unregister_previous",
+                "audio.stop",
+                "shortcuts.restore_previous"
+            ]
+        );
+        assert!(shared.audio_active.get());
+        assert!(shared.shortcuts_active.get());
+    }
+
+    #[test]
+    fn capture_sound_route_uses_the_persistent_queue_as_primary() {
+        let queue = FakeCaptureSoundQueue::ready();
+
+        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Topic);
+
+        assert_eq!(route, CaptureSoundRoute::Queued);
+        assert_eq!(queue.enqueue_calls.get(), 1);
+    }
+
+    #[test]
+    fn capture_sound_route_uses_fallback_when_the_queue_fails() {
+        let queue = FakeCaptureSoundQueue::unavailable("queue unavailable");
+
+        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Undo);
+
+        assert_eq!(route, CaptureSoundRoute::Fallback(CaptureSoundKind::Undo));
+        assert_eq!(queue.enqueue_calls.get(), 1);
     }
 
     #[test]
@@ -2192,10 +3319,57 @@ mod tests {
             image: "Alt + A".to_string(),
             topic: "Alt + Q".to_string(),
             undo: "Alt + Z".to_string(),
+            ..ShortcutConfig::default()
         };
 
         let error = validated_shortcuts(&config).unwrap_err();
         assert!(error.contains("Atalho duplicado"));
+    }
+
+    #[test]
+    fn keeps_the_middle_mouse_as_the_default_text_alternative() {
+        let parsed = validated_shortcuts(&ShortcutConfig::default()).unwrap();
+        assert_eq!(
+            parsed.alternatives[0],
+            Some(ShortcutBinding::Mouse(MouseBinding {
+                button: MouseButton::Middle,
+                modifiers: Modifiers::empty(),
+            }))
+        );
+    }
+
+    #[test]
+    fn accepts_mouse_buttons_as_secondary_bindings() {
+        let config = ShortcutConfig {
+            alternatives: ShortcutAlternatives {
+                image: Some("Ctrl + Mouse: Button 4".to_string()),
+                ..ShortcutAlternatives::default()
+            },
+            ..ShortcutConfig::default()
+        };
+
+        let parsed = validated_shortcuts(&config).unwrap();
+        assert_eq!(
+            parsed.alternatives[1],
+            Some(ShortcutBinding::Mouse(MouseBinding {
+                button: MouseButton::Button4,
+                modifiers: Modifiers::CONTROL,
+            }))
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_keyboard_primary_and_secondary_bindings() {
+        let config = ShortcutConfig {
+            alternatives: ShortcutAlternatives {
+                image: Some("Alt + A".to_string()),
+                ..ShortcutAlternatives::default()
+            },
+            ..ShortcutConfig::default()
+        };
+
+        let error = validated_shortcuts(&config).unwrap_err();
+        assert!(error.contains("segundo atalho"));
     }
 
     #[test]
@@ -2221,6 +3395,84 @@ mod tests {
             height: 2_160,
         })
         .is_ok());
+    }
+
+    #[test]
+    fn converts_gdi_pixels_without_changing_the_original_rgb_values() {
+        let mut pixels = vec![
+            0x33, 0x22, 0x11, 0x00, // BGRX for RGB #112233
+            0xCC, 0xBB, 0xAA, 0x7F, // BGRX for RGB #AABBCC
+        ];
+
+        convert_gdi_bgrx_to_rgba(&mut pixels);
+
+        assert_eq!(pixels, vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0xFF]);
+
+        let mut pixels_with_remainder = vec![
+            0x33, 0x22, 0x11, 0x00, // BGRX for RGB #112233
+            0xCC, 0xBB, 0xAA, 0x7F, // BGRX for RGB #AABBCC
+            0xDE, 0xAD, 0xBE, // remainder
+        ];
+
+        convert_gdi_bgrx_to_rgba(&mut pixels_with_remainder);
+
+        assert_eq!(
+            pixels_with_remainder,
+            vec![0x11, 0x22, 0x33, 0xFF, 0xAA, 0xBB, 0xCC, 0xFF, 0xDE, 0xAD, 0xBE,]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn undo_sound_uses_a_distinct_descending_profile() {
+        let undo = build_capture_sound("undo");
+        assert!(undo.starts_with(b"RIFF"));
+        assert_ne!(undo, build_capture_sound("text"));
+        assert_ne!(undo, build_capture_sound("image"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn topic_sound_uses_a_distinct_ascending_profile() {
+        let topic = build_capture_sound("topic");
+        assert!(topic.starts_with(b"RIFF"));
+        assert_ne!(topic, build_capture_sound("text"));
+        assert_ne!(topic, build_capture_sound("image"));
+        assert_ne!(topic, build_capture_sound("undo"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn capture_sounds_warm_an_idle_audio_endpoint_before_audible_samples() {
+        const WAVE_HEADER_BYTES: usize = 44;
+        const REQUIRED_WAKE_SAMPLES: usize = 44_100 * 300 / 1_000;
+        const REQUIRED_WAKE_BYTES: usize = REQUIRED_WAKE_SAMPLES * 2;
+
+        for kind in ["text", "image", "topic", "undo"] {
+            let wav = build_capture_sound(kind);
+            let pcm = &wav[WAVE_HEADER_BYTES..];
+
+            assert!(
+                pcm.len() > REQUIRED_WAKE_BYTES,
+                "{kind} must keep the audio stream active through the documented wake latency"
+            );
+            assert!(
+                pcm[..REQUIRED_WAKE_BYTES]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|sample| *sample == [0, 0]),
+                "{kind} must use an inaudible wake-up pre-roll"
+            );
+            assert!(
+                pcm[REQUIRED_WAKE_BYTES..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .any(|sample| *sample != [0, 0]),
+                "{kind} must preserve its audible confirmation after the pre-roll"
+            );
+        }
     }
 
     #[test]
@@ -2376,6 +3628,88 @@ mod tests {
     }
 
     #[test]
+    fn recovery_snapshot_writes_an_importable_atomic_backup() {
+        let directory = std::env::temp_dir().join(format!(
+            "resumoselect-recovery-test-{}-{}",
+            std::process::id(),
+            current_timestamp()
+        ));
+        let document = test_document("Recuperacao", "update-01");
+        let result = write_recovery_snapshot(
+            &directory,
+            vec![document.clone()],
+            "2026-07-26T12:34:56.789Z".to_string(),
+        )
+        .unwrap();
+
+        assert_eq!(result.status, RecoverySnapshotStatus::Created);
+        assert_eq!(result.document_count, 1);
+        assert!(result.size_bytes > 0);
+        assert_eq!(
+            result.file_name,
+            "resumoselect-recovery-20260726T123456789Z.json"
+        );
+        assert_eq!(
+            Path::new(&result.file_path),
+            directory.join(&result.file_name)
+        );
+
+        let bytes = fs::read(&result.file_path).unwrap();
+        let backup: EditableBackup = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(backup.schema_version, BACKUP_SCHEMA_VERSION);
+        assert_eq!(backup.exported_at, "2026-07-26T12:34:56.789Z");
+        assert_eq!(backup.documents.len(), 1);
+        assert_eq!(backup.documents[0].id, document.id);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn recovery_snapshot_rejects_empty_duplicate_or_invalid_documents() {
+        assert_eq!(
+            build_recovery_backup(Vec::new(), "timestamp".to_string()).unwrap_err(),
+            "recovery_snapshot_empty"
+        );
+
+        let document = test_document("Duplicado", "update-01");
+        assert_eq!(
+            build_recovery_backup(vec![document.clone(), document], "timestamp".to_string())
+                .unwrap_err(),
+            "recovery_snapshot_duplicate_document"
+        );
+
+        let mut invalid = test_document("Invalido", "update-01");
+        invalid.blocks = serde_json::json!([{
+            "id": "image-01",
+            "kind": "image",
+            "src": "file:///nao-permitido.png",
+            "width": 10,
+            "height": 10,
+            "createdAt": "2026-07-26T12:00:00Z"
+        }]);
+        let error = build_recovery_backup(vec![invalid], "timestamp".to_string()).unwrap_err();
+        assert!(error.contains("PNG"));
+    }
+
+    #[test]
+    fn recovery_snapshot_result_uses_the_frontend_contract() {
+        let result = RecoverySnapshotResult {
+            status: RecoverySnapshotStatus::Created,
+            created_at: "2026-07-26T12:34:56.789Z".to_string(),
+            file_name: "snapshot.json".to_string(),
+            file_path: "C:/Backups/snapshot.json".to_string(),
+            document_count: 2,
+            size_bytes: 123,
+        };
+        let json = serde_json::to_value(result).unwrap();
+        assert_eq!(json["status"], "created");
+        assert_eq!(json["createdAt"], "2026-07-26T12:34:56.789Z");
+        assert_eq!(json["fileName"], "snapshot.json");
+        assert_eq!(json["filePath"], "C:/Backups/snapshot.json");
+        assert_eq!(json["documentCount"], 2);
+        assert_eq!(json["sizeBytes"], 123);
+    }
+
+    #[test]
     fn diagnostic_report_contains_metadata_but_no_document_content_or_personal_path() {
         let mut connection = Connection::open_in_memory().unwrap();
         prepare_database(&connection).unwrap();
@@ -2392,6 +3726,7 @@ mod tests {
         let report = build_diagnostic_report(
             &connection,
             Path::new("C:/Users/Pessoa/segredo/resumoselect.sqlite"),
+            audio_runtime::AudioRuntimeSnapshot::default(),
         )
         .unwrap();
         let json = serde_json::to_string(&report).unwrap();
@@ -2401,6 +3736,30 @@ mod tests {
         assert!(!json.contains("Users"));
         assert!(!json.contains("Pessoa"));
         assert!(!json.contains("segredo"));
+    }
+
+    #[test]
+    fn diagnostic_report_contains_audio_metadata_but_no_device_identifiers() {
+        let connection = Connection::open_in_memory().unwrap();
+        prepare_database(&connection).unwrap();
+        let audio = audio_runtime::AudioRuntimeSnapshot {
+            state: audio_runtime::AudioRuntimeState::Reconnecting,
+            backend: "wasapi_shared",
+            reconnect_count: 2,
+            last_error: Some(audio_runtime::AudioRuntimeErrorCode::DeviceInvalidated),
+        };
+
+        let report = build_diagnostic_report(
+            &connection,
+            Path::new("C:/Users/Pessoa/segredo/resumoselect.sqlite"),
+            audio,
+        )
+        .unwrap();
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("\"backend\":\"wasapi_shared\""));
+        assert!(json.contains("\"reconnectCount\":2"));
+        assert!(!json.contains("Headphones"));
+        assert!(!json.contains("Bluetooth device name"));
     }
 
     #[test]

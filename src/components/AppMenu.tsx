@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { CaretDown } from '@phosphor-icons/react'
 
 type Action = { label: string; onSelect: () => void; disabled?: boolean; divider?: boolean }
 
@@ -62,7 +62,7 @@ export function AppMenu({ groups }: { groups: Array<{ label: string; actions: Ac
               }
             }}
           >
-            {group.label}<ChevronDown size={12} />
+            <span>{group.label}</span><CaretDown aria-hidden="true" size={13} weight="bold" />
           </button>
           {open === group.label && (
             <div className="menu-popover" role="menu" aria-label={group.label} onKeyDown={moveFocus}>

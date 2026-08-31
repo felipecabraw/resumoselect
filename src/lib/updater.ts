@@ -12,7 +12,16 @@ export type AvailableUpdate = {
   notes: string
   date?: string
   install: (onProgress?: (progress: UpdateProgress) => void) => Promise<void>
+  restart: () => Promise<void>
 }
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'error'
 
 export async function checkForAppUpdate(): Promise<AvailableUpdate | null> {
   if (!isTauri()) return null
@@ -51,6 +60,8 @@ export async function checkForAppUpdate(): Promise<AvailableUpdate | null> {
 
         onProgress?.({ phase: 'finished', downloadedBytes, totalBytes, percent: totalBytes ? 100 : undefined })
       })
+    },
+    restart: async () => {
       await relaunch()
     },
   }

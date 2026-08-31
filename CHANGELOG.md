@@ -2,7 +2,139 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
-## [Não publicado]
+## [0.5.0-beta.10] - 2026-08-29
+
+### Alterado
+
+- Hero da landing page substituído por um carrossel responsivo com telas reais do aplicativo, controles por teclado e pausa automática ao foco ou hover.
+- Hierarquia visual da vitrine de produto alinhada à paleta do ResumoSelect, sem o rótulo de janela que destoava da primeira dobra.
+
+### Adicionado
+
+- Confirmação de cadastro por código de seis dígitos também no portal web, com reenvio controlado e recuperação de senha por callback HTTPS.
+- Estado de pagamento anual pendente na área da conta, com consulta explícita do status confirmado pelo servidor.
+- Reuso e persistência do `orderId` entre o aplicativo e o portal, permitindo reconciliar o checkout depois do retorno do navegador.
+- Prévia da landing agora inclui a confirmação sonora de abertura de novo tópico, usando o mesmo perfil do aplicativo desktop.
+
+### Corrigido
+
+- Runtime de áudio mantém a confirmação enfileirada durante a troca da saída padrão, incluindo a alternância entre Bluetooth e alto-falantes do computador, sem alterar os sons existentes.
+- O atualizador não instala mais uma versão automaticamente ao iniciar: apresenta a atualização e aguarda a confirmação do usuário.
+- Falhas inesperadas ao salvar documentos interrompem a preparação da atualização; o backup alternativo só é usado para a indisponibilidade conhecida da licença.
+- Erros desconhecidos do provedor de autenticação e cobrança não são exibidos no portal ou no checkout.
+- Atualizações normais de acesso passaram a consultar a entitlement protegida; a provisão de trial, dispositivo e licença fica reservada ao onboarding ou reparo.
+
+## [0.5.0-beta.9] - 2026-08-23
+
+### Corrigido
+
+- Autoriza os hosts oficiais usados pelos campos seguros do Mercado Pago no ambiente de teste do WebView2.
+- Impede que uma consulta de pagamento antiga feche o formulário mensal recém-aberto.
+
+## [0.5.0-beta.8] - 2026-08-23
+
+### Alterado
+
+- A assinatura mensal agora usa autorização recorrente com cartão tokenizado pelo SDK oficial do Mercado Pago.
+- A tela comercial apresenta estados claros de preparação, autorização, processamento, aprovação e recusa.
+- O indicador de processamento aparece somente no plano selecionado; o Checkout Pro anual foi preservado.
+
+### Segurança
+
+- Acesso pago continua sendo concedido somente após pagamento aprovado, com idempotência e reconciliação no servidor.
+
+## [0.5.0-beta.7] - 2026-08-15
+
+### Adicionado
+
+- Formatação de texto por seleção, com itálico, cor do texto e marca-texto em cores selecionáveis.
+- Atalho alternativo de captura: selecione um texto e pressione a rodinha do mouse; `Alt + A` continua sendo o atalho principal.
+- Persistência do conteúdo rico e preservação da formatação inline ao mesclar blocos.
+- Onboarding comercial com nome completo, confirmação por código de seis dígitos e teste gratuito de sete dias sem cartão.
+
+### Alterado
+
+- Barras de edição e organização de blocos receberam hierarquia visual mais clara, incluindo o comando “Mesclar acima”.
+- Landing page comercial foi ampliada para apresentar o aplicativo, recursos, planos e teste gratuito de forma mais direta.
+
+### Corrigido
+
+- Menu do marca-texto deixou de ser cortado pela área rolável do editor.
+- Barra compacta de tópicos não empilha nem corta o texto do botão de mesclagem.
+- Após o fim do teste, leitura, exportação e backup continuam disponíveis; criação, captura e edição exigem assinatura.
+
+## [0.5.0-beta.4] - 2026-08-12
+
+### Alterado
+
+- O menu lateral passa a manter a navegação limpa, sem barras de rolagem visíveis.
+- O controle de atualização fica junto à identificação do desenvolvedor, e os avisos aparecem em uma área própria, separada do status do documento.
+- Os diálogos Sobre, Ajuda e Termos e privacidade foram reorganizados para uma apresentação mais clara e consistente com a fase beta final.
+
+### Removido
+
+- Área de apoio voluntário, convite após exportação e pagamento por Pix. A experiência comercial passa a usar somente o período gratuito de sete dias e os planos Pro.
+
+### Corrigido
+
+- A confirmação de novos cadastros passa a usar um código de seis dígitos dentro do aplicativo, sem redirecionamento para `localhost`.
+- Códigos expirados e limites de reenvio exibem mensagens claras em português.
+- O atualizador não interrompe mais o trabalho ao detectar uma versão: salva as
+  alterações pendentes, cria um snapshot de recuperação, baixa e instala
+  automaticamente o artefato assinado e reinicia o aplicativo para concluir.
+- Dependências transitivas `postcss`, `nanoid` e `brace-expansion` foram
+  atualizadas para corrigir vulnerabilidades conhecidas.
+
+### Adicionado
+
+- Regra atômica de licença vitalícia para os primeiros 50 cadastros elegíveis,
+  com acesso gratuito de lançamento enquanto a cobrança estiver desativada.
+- Fundação desativada do Checkout Pro: preferência hospedada, webhook assinado,
+  consulta canônica do pagamento, idempotência, auditoria e emissão
+  transacional de acesso por 30 dias após aprovação verificada.
+- Estados acessíveis do atualizador: verificando, disponível, baixando, pronto
+  para reiniciar e falha.
+
+### Segurança
+
+- Configuração exclusiva de release desabilita DevTools sem retirar a
+  depuração dos builds de desenvolvimento.
+- Checkout e webhook mantêm credenciais somente no servidor e nunca coletam
+  dados de cartão no aplicativo.
+
+## [0.5.0-beta.3] - 2026-08-06
+
+### Alterado
+
+- O login do aplicativo passa a destacar somente o teste gratuito de sete dias; os preços não aparecem enquanto a conta ainda tem acesso.
+- Ao vencer o acesso, a aplicação bloqueia os recursos de edição e captura e abre o modal obrigatório de assinatura.
+- O modal vencido exibe os planos de R$ 19,90 por 30 dias e R$ 159,90 por 12 meses, com opção de até 12 parcelas no cartão.
+- Os botões de assinatura abrem os links comerciais da landing page; o checkout Mercado Pago continua como fallback quando os links do site não estão configurados.
+
+## [0.5.0-beta.2] - 2026-08-05
+
+### Alterado
+
+- Primeira versão beta comercial com planos mensal e anual, Checkout Pro do Mercado Pago em ambiente de produção e distribuição assinada para Windows.
+- Atualizações futuras passam a ser verificadas pelo aplicativo instalado por meio do feed público de releases.
+
+## [0.5.0-beta.1] - 2026-07-26
+
+### Adicionado
+
+- Base segura do ResumoSelect Pro com conta, teste gratuito, licença assinada, limite de dispositivos e tolerância offline.
+- O comando **Mesclar seleção** permite selecionar dois ou mais blocos de texto consecutivos e reuni-los na ordem do documento.
+- O atalho Alt + Z possui confirmação sonora própria, inspirada no descarte de um item.
+
+### Alterado
+
+- Tópicos criados com Alt + Q aparecem e são exportados sempre em negrito.
+- Parágrafos de texto e bullet points usam distribuição manual de palavras para garantir alinhamento justificado consistente no PDF.
+
+### Corrigido
+
+- A camada visual da seleção de captura não altera mais as cores dos pixels escolhidos; a janela de seleção é removida do compositor antes da leitura da tela.
+- A mesclagem preserva a aparência do primeiro bloco formatado.
 
 ## [0.4.0] - 2026-07-23
 

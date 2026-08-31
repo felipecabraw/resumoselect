@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "lib": ["deno.window", "dom", "es2022"],
+    "strict": true
+  },
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.95.0"
+  },
+  "tasks": {
+    "check": "deno check _shared/*.ts start-trial/index.ts activate-device/index.ts issue-license/index.ts create-checkout/index.ts checkout-status/index.ts subscription-status/index.ts cancel-subscription/index.ts resume-subscription/index.ts prepare-web-checkout/index.ts process-payment/index.ts mercado-pago-webhook/index.ts payment-return/index.ts",
+    "test": "deno test --allow-env _shared/*_test.ts"
+  }
+}

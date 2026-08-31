@@ -1,16 +1,40 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App.tsx'
-import { CaptureApp } from './CaptureApp.tsx'
 
-const isCaptureWindow = new URLSearchParams(window.location.search).get('capture') === '1'
+async function bootstrap() {
+  const params = new URLSearchParams(window.location.search)
+  const isCaptureWindow = params.get('capture') === '1'
+  const isDesktopRuntime = '__TAURI_INTERNALS__' in window
+  const isAppPreview = params.get('app') === '1'
+  const root = createRoot(document.getElementById('root')!)
 
-if (isCaptureWindow) {
-  document.documentElement.classList.add('capture-mode')
+  if (isDesktopRuntime || isAppPreview || isCaptureWindow) {
+    const [{ default: App }, { CaptureApp }, { installProductionInspectionGuards }] = await Promise.all([
+      import('./App.tsx'),
+      import('./CaptureApp.tsx'),
+      import('./lib/productionHardening.ts'),
+    ])
+
+    installProductionInspectionGuards()
+
+    if (isCaptureWindow) {
+      document.documentElement.classList.add('capture-mode')
+    }
+
+    root.render(
+      <StrictMode>
+        {isCaptureWindow ? <CaptureApp /> : <App />}
+      </StrictMode>,
+    )
+    return
+  }
+
+  const { WebPortal } = await import('./web/WebPortal.tsx')
+  root.render(
+    <StrictMode>
+      <WebPortal />
+    </StrictMode>,
+  )
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {isCaptureWindow ? <CaptureApp /> : <App />}
-  </StrictMode>,
-)
+void bootstrap()
