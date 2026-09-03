@@ -10,7 +10,7 @@ function providerHeaders(config: MercadoPagoConfig): HeadersInit {
   return {
     authorization: `Bearer ${config.accessToken}`,
     "content-type": "application/json",
-    ...(config.environment === "test" && config.accessToken.startsWith("TEST-")
+    ...(config.environment === "test"
       ? { "x-scope": "stage" }
       : {}),
   };
@@ -140,11 +140,22 @@ export interface MercadoPagoWebPaymentInput {
 }
 
 export function normalizedPaymentStatus(value: string): string {
-  return value.toLowerCase() === "in_process" ? "pending" : value.toLowerCase();
+  switch (value.toLowerCase()) {
+    case "processed":
+      return "approved";
+    case "action_required":
+    case "at_terminal":
+    case "created":
+    case "in_process":
+      return "pending";
+    default:
+      return value.toLowerCase();
+  }
 }
 
 export type MercadoPagoNotificationType =
   | "payment"
+  | "order"
   | "subscription_preapproval"
   | "subscription_authorized_payment"
   | "subscription_preapproval_plan";
@@ -505,19 +516,19 @@ export async function createPayment(
   ) {
     throw new Error("invalid_commercial_plan");
   }
-  const response = await fetcher(`${API_BASE}/v1/payments`, {
+  const response = await fetcher(`${API_BASE}/v1/orders`, {
     method: "POST",
     headers: {
-      ...providerHeaders(config),
+      authorization: `Bearer ${config.accessToken}`,
+      "content-type": "application/json",
       "x-idempotency-key": order.order_id,
     },
     signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
-      token: input.token,
-      transaction_amount: order.amount_cents / 100,
-      installments: input.installments,
-      payment_method_id: input.paymentMethodId,
-      ...(input.issuerId ? { issuer_id: input.issuerId } : {}),
+      type: "online",
+      processing_mode: "automatic",
+      total_amount: (order.amount_cents / 100).toFixed(2),
+      external_reference: order.external_reference,
       payer: {
         email: input.payerEmail,
         identification: {
@@ -525,9 +536,17 @@ export async function createPayment(
           number: input.identificationNumber,
         },
       },
-      external_reference: order.external_reference,
-      description: plan.title,
-      notification_url: config.notificationUrl,
+      transactions: {
+        payments: [{
+          amount: (order.amount_cents / 100).toFixed(2),
+          payment_method: {
+            id: input.paymentMethodId,
+            type: "credit_card",
+            token: input.token,
+            installments: input.installments,
+          },
+        }],
+      },
     }),
   });
   const body = await response.json().catch(() => null) as
@@ -536,24 +555,33 @@ export async function createPayment(
   if (!response.ok) {
     throw providerFailure("mercado_pago_payment_failed", response.status, body);
   }
-  const transactionAmount = typeof body?.transaction_amount === "number"
-    ? body.transaction_amount
-    : typeof body?.transaction_amount === "string"
-      ? Number(body.transaction_amount)
-      : Number.NaN;
-  if (
-    (typeof body?.id !== "string" && typeof body?.id !== "number") ||
-    typeof body?.status !== "string" ||
-    !Number.isFinite(transactionAmount) ||
-    typeof body?.currency_id !== "string" ||
-    typeof body?.live_mode !== "boolean"
-  ) {
-    throw new Error("mercado_pago_invalid_payment");
+  return parseOrderPayment(body, config.environment, order.currency);
+}
+
+export async function fetchOrder(
+  orderId: string,
+  accessToken: string,
+  environment: "test" | "production",
+  currency = "BRL",
+  fetcher: typeof fetch = fetch,
+): Promise<MercadoPagoPayment> {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(orderId)) {
+    throw new Error("invalid_payment_notification");
   }
-  return {
-    ...body,
-    transaction_amount: transactionAmount,
-  } as unknown as MercadoPagoPayment;
+  const response = await fetcher(
+    `${API_BASE}/v1/orders/${encodeURIComponent(orderId)}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw providerFailure("mercado_pago_order_fetch_failed", response.status, body);
+  }
+  return parseOrderPayment(body, environment, currency);
 }
 
 function validSubscriptionId(subscriptionId: string): boolean {
@@ -566,6 +594,75 @@ function providerDate(value: unknown): string | null {
     throw new Error("mercado_pago_invalid_subscription");
   }
   return value;
+}
+
+function providerAmount(value: unknown): number {
+  const amount = typeof value === "number"
+    ? value
+    : typeof value === "string" && value.trim()
+    ? Number(value)
+    : Number.NaN;
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error("mercado_pago_invalid_payment");
+  }
+  return amount;
+}
+
+function parseOrderPayment(
+  body: Record<string, unknown> | null,
+  environment: "test" | "production",
+  currency: string,
+): MercadoPagoPayment {
+  const transactions = body?.transactions;
+  const transaction = transactions && typeof transactions === "object"
+    ? transactions as Record<string, unknown>
+    : null;
+  const payments = transaction?.payments;
+  const payment = Array.isArray(payments) && payments[0] &&
+      typeof payments[0] === "object"
+    ? payments[0] as Record<string, unknown>
+    : null;
+  const rawId = payment?.id;
+  const paymentId = typeof rawId === "string" || typeof rawId === "number"
+    ? String(rawId)
+    : "";
+  const providerStatus = typeof payment?.status === "string"
+    ? payment.status
+    : typeof body?.status === "string"
+    ? body.status
+    : "";
+  const externalReference = typeof body?.external_reference === "string"
+    ? body.external_reference
+    : null;
+  const lastUpdated = typeof body?.last_updated_date === "string"
+    ? body.last_updated_date
+    : null;
+  const rawAmount = payment?.amount ?? body?.total_amount;
+  if (
+    !body?.id ||
+    !paymentId ||
+    !/^[A-Za-z0-9_-]{1,100}$/.test(paymentId) ||
+    !providerStatus ||
+    !externalReference
+  ) {
+    throw new Error("mercado_pago_invalid_payment");
+  }
+  const normalizedStatus = normalizedPaymentStatus(providerStatus);
+  return {
+    id: paymentId,
+    status: normalizedStatus,
+    status_detail: typeof payment?.status_detail === "string"
+      ? payment.status_detail
+      : typeof body?.status_detail === "string"
+      ? body.status_detail
+      : null,
+    external_reference: externalReference,
+    transaction_amount: providerAmount(rawAmount),
+    currency_id: currency,
+    live_mode: environment === "production",
+    date_approved: normalizedStatus === "approved" ? lastUpdated : null,
+    date_last_updated: lastUpdated,
+  };
 }
 
 function parseSubscription(
@@ -758,6 +855,7 @@ export function parseNotification(value: unknown): PaymentNotification {
   if (
     !(
       type === "payment" ||
+      type === "order" ||
       type === "subscription_preapproval" ||
       type === "subscription_authorized_payment" ||
       type === "subscription_preapproval_plan"
@@ -913,6 +1011,52 @@ export async function searchPaymentsByExternalReference(
     if (
       (typeof rawId !== "string" && typeof rawId !== "number") ||
       !/^[0-9]{1,40}$/.test(String(rawId))
+    ) return [];
+    return [String(rawId)];
+  });
+}
+
+export async function searchOrdersByExternalReference(
+  externalReference: string,
+  accessToken: string,
+  beginDate: string,
+  endDate: string,
+  fetcher: typeof fetch = fetch,
+): Promise<string[]> {
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(externalReference)) {
+    throw new Error("invalid_payment_notification");
+  }
+  const query = new URLSearchParams({
+    begin_date: beginDate,
+    end_date: endDate,
+    external_reference: externalReference,
+    page: "1",
+    page_size: "20",
+    sort_by: "created_date",
+    sort_order: "desc",
+    type: "online",
+  });
+  const response = await fetcher(
+    `${API_BASE}/v1/orders?${query.toString()}`,
+    {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null) as
+    | Record<string, unknown>
+    | null;
+  if (!response.ok) {
+    throw new Error(`mercado_pago_order_search_failed:${response.status}`);
+  }
+  if (!Array.isArray(body?.data)) return [];
+
+  return body.data.flatMap((item): string[] => {
+    if (!item || typeof item !== "object") return [];
+    const rawId = (item as Record<string, unknown>).id;
+    if (
+      (typeof rawId !== "string" && typeof rawId !== "number") ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(String(rawId))
     ) return [];
     return [String(rawId)];
   });

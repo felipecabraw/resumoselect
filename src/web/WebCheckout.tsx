@@ -124,8 +124,11 @@ export function WebCheckout({ plan, email, orderId, paymentService, onBack, onCo
 
   const annualInitialization = useMemo(() => ({
     amount: 159.9,
-    payer: { email, entityType: 'individual' as const },
-  }), [email])
+    payer: {
+      email: annualIntent?.payerEmail ?? email,
+      entityType: 'individual' as const,
+    },
+  }), [annualIntent?.payerEmail, email])
   const annualCustomization = useMemo(() => ({
     paymentMethods: {
       creditCard: 'all' as const,

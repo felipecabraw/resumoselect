@@ -80,6 +80,7 @@ export type AnnualCheckoutIntent = {
   orderId: string
   publicKey: string
   environment: 'test' | 'production'
+  payerEmail: string
   status: 'card_required'
 }
 
@@ -345,6 +346,8 @@ export class PaymentService {
       || typeof response.public_key !== 'string'
       || !/^[A-Za-z0-9_-]{16,200}$/.test(response.public_key)
       || (response.environment !== 'test' && response.environment !== 'production')
+      || typeof response.payer_email !== 'string'
+      || !response.payer_email.includes('@')
       || response.status !== 'card_required'
     ) {
       throw new PaymentServiceError('invalid_server_response', 'Configuração de pagamento inválida.')
@@ -353,6 +356,7 @@ export class PaymentService {
       orderId: response.order_id,
       publicKey: response.public_key,
       environment: response.environment,
+      payerEmail: response.payer_email,
       status: 'card_required',
     }
   }

@@ -4,11 +4,12 @@ import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseCheckoutStatusInput } from "../_shared/input.ts";
 import {
   amountInCents,
+  fetchOrder,
   fetchPayment,
   mercadoPagoConfig,
   providerPaymentEnvironmentMatches,
   providerSearchDate,
-  searchPaymentsByExternalReference,
+  searchOrdersByExternalReference,
   searchAuthorizedPayments,
   sha256Hex,
 } from "../_shared/mercado_pago.ts";
@@ -105,18 +106,23 @@ Deno.serve(async (request) => {
             }
           }
         } else if (config.enabled && data.billing_mode === "one_time") {
-          // Checkout Pro does not always deliver a usable webhook for a
-          // seller test account. Reconcile the canonical payment by the
-          // external reference while the client is checking its order.
-          const paymentIds = await searchPaymentsByExternalReference(
+          // Orders API does not always deliver a usable webhook for a seller
+          // test account. Reconcile the canonical order by its external
+          // reference while the client is checking its order.
+          const providerOrderIds = await searchOrdersByExternalReference(
             data.external_reference,
             config.accessToken,
             providerSearchDate(data.created_at),
             new Date().toISOString(),
           );
           const expectedLiveMode = config.environment === "production";
-          for (const paymentId of paymentIds.slice(0, 5)) {
-            const payment = await fetchPayment(paymentId, config.accessToken);
+          for (const providerOrderId of providerOrderIds.slice(0, 5)) {
+            const payment = await fetchOrder(
+              providerOrderId,
+              config.accessToken,
+              config.environment,
+              data.currency,
+            );
             const externalReference = payment.external_reference;
             if (
               config.environment !== data.environment ||

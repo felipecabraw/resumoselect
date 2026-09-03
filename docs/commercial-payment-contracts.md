@@ -11,8 +11,8 @@ Uiag/controle de contratos não faz parte desta arquitetura.
   paga usa `founder_limit = 0` e não concede novas licenças promocionais.
 - Novas contas elegíveis recebem um trial único de sete dias.
 - O plano mensal libera 30 dias por R$ 19,90 (`1990` centavos).
-- O plano anual libera 365 dias por R$ 159,90 (`15990` centavos) e solicita ao
-  Checkout Pro a exibição de até 12 parcelas no cartão.
+- O plano anual libera 365 dias por R$ 159,90 (`15990` centavos) pelo Payment
+  Brick e pela Orders API, com até 12 parcelas no cartão e sem renovação.
 - Pix (`bank_transfer`) e boleto (`ticket`) são excluídos da preferência; o
   checkout oferece cartão e opções não excluíveis da conta Mercado Pago.
 - O plano mensal é uma assinatura recorrente no cartão; cada pagamento
@@ -24,8 +24,9 @@ Uiag/controle de contratos não faz parte desta arquitetura.
 - A assinatura mensal envia `MERCADO_PAGO_NOTIFICATION_URL` no próprio POST de
   criação. Para assinaturas, a URL informada durante a criação tem prioridade
   sobre uma configuração global do painel do Mercado Pago.
-- Checkout Pro hospeda toda a coleta do meio de pagamento. O ResumoSelect nunca
-  recebe número de cartão, CVV ou token de cartão.
+- O Payment Brick hospeda a coleta segura do meio de pagamento. O ResumoSelect
+  nunca recebe número de cartão, CVV ou dados permanentes do cartão; recebe
+  somente o token efêmero para a criação da order no servidor.
 
 O limite dos fundadores não depende de estado no aplicativo. A ordem é
 persistida em `commercial.registration_order`, protegida por lock transacional,
@@ -79,6 +80,14 @@ Resposta `201`:
 O aplicativo deve abrir somente um `checkout_url` HTTPS pertencente ao Mercado
 Pago. O serviço TypeScript em `src/lib/payments.ts` já faz essa validação.
 
+### `POST /functions/v1/prepare-web-checkout`
+
+Requer JWT Supabase de uma conta confirmada e prepara o Payment Brick anual.
+O servidor cria a ordem comercial e devolve somente a Public Key, o ambiente e
+o e-mail de teste quando o ambiente é `test`. O pagamento seguinte é enviado
+por `process-payment` para `POST /v1/orders` do Mercado Pago, em modo
+`automatic`, usando a referência externa da ordem comercial.
+
 ### `POST /functions/v1/checkout-status`
 
 Requer JWT Supabase. RLS garante que a conta veja somente o próprio pedido.
@@ -119,7 +128,8 @@ Mercado Pago. O processamento:
 1. exige `x-signature`, `x-request-id` e `data.id`;
 2. valida HMAC-SHA256 conforme o manifesto oficial;
 3. confere que o ID do corpo coincide com o ID da URL;
-4. para `payment`, busca `GET /v1/payments/{id}` com token somente do servidor;
+4. para `order`, busca `GET /v1/orders/{id}` e extrai a transação canônica;
+   para `payment`, busca `GET /v1/payments/{id}` com token somente do servidor;
    para `subscription_authorized_payment`, resolve a fatura em
    `GET /authorized_payments/{id}` e então busca o pagamento canônico;
 5. compara referência externa, ambiente, valor e moeda;
@@ -157,9 +167,10 @@ Antes de ativar:
 1. concluir o cadastro de vendedor e criar a aplicação no Mercado Pago;
 2. validar identidade, conta bancária e dados fiscais aplicáveis;
 3. registrar um domínio HTTPS e publicar as três páginas de retorno;
-4. configurar a URL de webhook na criação dos pagamentos/assinaturas e ativar
-   os tópicos `payment`, `subscription_preapproval` e
-   `subscription_authorized_payment` conforme o fluxo usado;
+4. configurar a URL de webhook no painel do Mercado Pago e ativar o tópico
+   `order` para o anual, além de `subscription_preapproval` e
+   `subscription_authorized_payment` para o mensal; mantenha `payment` somente
+   para pagamentos legados ainda em circulação;
 5. salvar `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_PUBLIC_KEY` e `MERCADO_PAGO_WEBHOOK_SECRET` somente
    nos Secrets do projeto ResumeSelect;
 6. executar os testes de preferência e a simulação oficial de webhook;

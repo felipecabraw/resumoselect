@@ -9,6 +9,7 @@ import { parseCheckoutInput } from "../_shared/input.ts";
 import {
   COMMERCIAL_PLANS,
   mercadoPagoConfig,
+  payerEmailForCheckout,
 } from "../_shared/mercado_pago.ts";
 
 Deno.serve(async (request) => {
@@ -25,6 +26,7 @@ Deno.serve(async (request) => {
     if (input.plan !== "annual" || input.cardTokenId) {
       throw new Error("invalid_web_checkout");
     }
+    const payerEmail = payerEmailForCheckout(config, user.email);
     const plan = COMMERCIAL_PLANS.annual;
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -44,6 +46,7 @@ Deno.serve(async (request) => {
       checkout_type: "payment",
       public_key: config.publicKey,
       environment: config.environment,
+      payer_email: payerEmail,
       status: "card_required",
     }, 201);
   } catch (error) {

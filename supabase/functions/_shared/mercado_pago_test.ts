@@ -16,6 +16,7 @@ import {
   createSubscription,
   cancelSubscription,
   fetchAuthorizedPayment,
+  fetchOrder,
   fetchPayment,
   fetchSubscription,
   resumeSubscription,
@@ -28,6 +29,7 @@ import {
   providerPaymentEnvironmentMatches,
   normalizedPaymentStatus,
   providerSearchDate,
+  searchOrdersByExternalReference,
   searchPaymentsByExternalReference,
   searchAuthorizedPayments,
   verifyWebhookSignature,
@@ -351,7 +353,7 @@ Deno.test("subscription creation uses the Mercado Pago preapproval endpoint", as
   });
 });
 
-Deno.test("does not send stage scope for APP_USR test credentials", async () => {
+Deno.test("sends stage scope for APP_USR test credentials", async () => {
   let scope = "missing";
   await createSubscription(
     order,
@@ -366,7 +368,7 @@ Deno.test("does not send stage scope for APP_USR test credentials", async () => 
       }, { status: 201 });
     },
   );
-  assertEquals(scope, "");
+  assertEquals(scope, "stage");
 });
 
 Deno.test("disabled adapter makes no provider request", async () => {
@@ -441,6 +443,7 @@ Deno.test("validates Mercado Pago HMAC and rejects tampering", async () => {
 Deno.test("parses payment and subscription notifications", () => {
   for (const type of [
     "payment",
+    "order",
     "subscription_preapproval",
     "subscription_authorized_payment",
     "subscription_preapproval_plan",
@@ -558,6 +561,29 @@ Deno.test("searches Checkout Pro payments by external reference", async () => {
   assertEquals(paymentIds, ["174431466411"]);
 });
 
+Deno.test("searches Checkout API orders by external reference", async () => {
+  const orderIds = await searchOrdersByExternalReference(
+    order.external_reference,
+    "TEST-token",
+    "2026-08-23T00:00:00.000Z",
+    "2026-08-24T00:00:00.000Z",
+    (request, init) => {
+      assertEquals(
+        String(request),
+        "https://api.mercadopago.com/v1/orders?begin_date=2026-08-23T00%3A00%3A00.000Z&end_date=2026-08-24T00%3A00%3A00.000Z&external_reference=rs_10000000000040008000000000000001&page=1&page_size=20&sort_by=created_date&sort_order=desc&type=online",
+      );
+      assertEquals(
+        new Headers(init?.headers).get("authorization"),
+        "Bearer TEST-token",
+      );
+      return Promise.resolve(Response.json({
+        data: [{ id: "ORD01JS2V6CM8KJ0EC4H502TGK1WP" }],
+      }));
+    },
+  );
+  assertEquals(orderIds, ["ORD01JS2V6CM8KJ0EC4H502TGK1WP"]);
+});
+
 Deno.test("normalizes Supabase payment timestamps for Mercado Pago search", () => {
   assertEquals(
     providerSearchDate("2026-08-23 19:13:17.424754+00"),
@@ -613,6 +639,45 @@ Deno.test("normalizes Mercado Pago string transaction amounts", async () => {
   );
   assertEquals(payment.transaction_amount, 19.9);
   assertEquals(amountInCents(payment.transaction_amount), 1990);
+});
+
+Deno.test("fetches the canonical order payment after an order notification", async () => {
+  const payment = await fetchOrder(
+    "ORD01JS2V6CM8KJ0EC4H502TGK1WP",
+    "TEST-token",
+    "test",
+    "BRL",
+    (request, init) => {
+      assertEquals(
+        String(request),
+        "https://api.mercadopago.com/v1/orders/ORD01JS2V6CM8KJ0EC4H502TGK1WP",
+      );
+      assertEquals(
+        new Headers(init?.headers).get("authorization"),
+        "Bearer TEST-token",
+      );
+      return Promise.resolve(Response.json({
+        id: "ORD01JS2V6CM8KJ0EC4H502TGK1WP",
+        status: "processed",
+        external_reference: order.external_reference,
+        status_detail: "accredited",
+        total_amount: "159.90",
+        last_updated_date: "2026-08-26T12:00:00Z",
+        transactions: {
+          payments: [{
+            id: "PAY01JS2V6CM8KJ0EC4H504R7YE34",
+            amount: "159.90",
+            status: "processed",
+            status_detail: "accredited",
+          }],
+        },
+      }));
+    },
+  );
+  assertEquals(payment.id, "PAY01JS2V6CM8KJ0EC4H504R7YE34");
+  assertEquals(payment.status, "approved");
+  assertEquals(payment.transaction_amount, 159.9);
+  assertEquals(payment.live_mode, false);
 });
 
 Deno.test("recognizes the Mercado Pago webhook simulator without confusing real events", () => {
@@ -805,43 +870,59 @@ Deno.test("creates a one-time annual payment from the web checkout", async () =>
     },
     config,
     (request, init) => {
-      assertEquals(String(request), "https://api.mercadopago.com/v1/payments");
+      assertEquals(String(request), "https://api.mercadopago.com/v1/orders");
       assertEquals(new Headers(init?.headers).get("authorization"), "Bearer TEST-token");
-      assertEquals(new Headers(init?.headers).get("x-scope"), "stage");
+      assertEquals(new Headers(init?.headers).get("x-scope"), null);
       assertEquals(new Headers(init?.headers).get("x-idempotency-key"), annualOrder.order_id);
       assertEquals(JSON.parse(String(init?.body)), {
-        token: "card-token-1234567890abcdef",
-        transaction_amount: 159.9,
-        installments: 12,
-        payment_method_id: "master",
-        issuer_id: "123",
+        type: "online",
+        processing_mode: "automatic",
+        total_amount: "159.90",
+        external_reference: annualOrder.external_reference,
         payer: {
           email: "buyer@testuser.com",
           identification: { type: "CPF", number: "12345678909" },
         },
-        external_reference: annualOrder.external_reference,
-        description: "ResumoSelect Pro - 12 meses",
-        notification_url: config.notificationUrl,
+        transactions: {
+          payments: [{
+            amount: "159.90",
+            payment_method: {
+              id: "master",
+              type: "credit_card",
+              token: "card-token-1234567890abcdef",
+              installments: 12,
+            },
+          }],
+        },
       });
       return Promise.resolve(Response.json({
-        id: 174431466411,
-        status: "approved",
+        id: "ORD01JS2V6CM8KJ0EC4H502TGK1WP",
+        status: "processed",
         status_detail: "accredited",
         external_reference: annualOrder.external_reference,
-        transaction_amount: 159.9,
-        currency_id: "BRL",
-        live_mode: false,
-        date_approved: "2026-08-26T12:00:00Z",
-        date_last_updated: "2026-08-26T12:00:00Z",
+        total_amount: "159.90",
+        last_updated_date: "2026-08-26T12:00:00Z",
+        transactions: {
+          payments: [{
+            id: "PAY01JS2V6CM8KJ0EC4H504R7YE34",
+            amount: "159.90",
+            status: "processed",
+            status_detail: "accredited",
+          }],
+        },
       }, { status: 201 }));
     },
   );
-  assertEquals(payment.id, 174431466411);
+  assertEquals(payment.id, "PAY01JS2V6CM8KJ0EC4H504R7YE34");
   assertEquals(payment.status, "approved");
+  assertEquals(payment.transaction_amount, 159.9);
+  assertEquals(payment.currency_id, "BRL");
+  assertEquals(payment.live_mode, false);
 });
 
 Deno.test("normalizes provider in-process payments to the commercial pending state", () => {
   assertEquals(normalizedPaymentStatus("in_process"), "pending");
+  assertEquals(normalizedPaymentStatus("processed"), "approved");
   assertEquals(normalizedPaymentStatus("approved"), "approved");
 });
 

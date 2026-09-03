@@ -118,6 +118,7 @@ describe('PaymentService', () => {
         checkout_type: 'payment',
         public_key: 'TEST-public-key-1234567890',
         environment: 'test',
+        payer_email: 'buyer@testuser.com',
         status: 'card_required',
       },
       error: null,
@@ -127,6 +128,7 @@ describe('PaymentService', () => {
       orderId: '10000000-0000-4000-8000-000000000004',
       publicKey: 'TEST-public-key-1234567890',
       environment: 'test',
+      payerEmail: 'buyer@testuser.com',
       status: 'card_required',
     })
     expect(mock.functions.invoke).toHaveBeenCalledWith('prepare-web-checkout', {

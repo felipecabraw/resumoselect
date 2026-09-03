@@ -4,6 +4,7 @@ import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import {
   amountInCents,
   fetchAuthorizedPayment,
+  fetchOrder,
   fetchPayment,
   isWebhookSimulation,
   mercadoPagoWebhookConfig,
@@ -82,10 +83,16 @@ Deno.serve(async (request) => {
         "subscription_authorized_payment"
       ? await fetchAuthorizedPayment(bodyDataId, config.accessToken)
       : null;
-    const payment = await fetchPayment(
-      authorizedInvoice?.paymentId ?? bodyDataId,
-      config.accessToken,
-    );
+    const payment = notification.type === "order"
+      ? await fetchOrder(
+        bodyDataId,
+        config.accessToken,
+        config.environment,
+      )
+      : await fetchPayment(
+        authorizedInvoice?.paymentId ?? bodyDataId,
+        config.accessToken,
+      );
     const externalReference = payment.external_reference ??
       authorizedInvoice?.externalReference ?? null;
     if (!externalReference) {

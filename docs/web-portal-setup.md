@@ -34,20 +34,22 @@ Para o aplicativo Tauri, permita também `http://tauri.localhost` e `https://tau
 O pagamento no portal usa os Checkout Bricks oficiais:
 
 - Card Payment Brick para a assinatura mensal recorrente;
-- Payment Brick para o plano anual de pagamento único.
+- Payment Brick para o plano anual de pagamento único, processado pela Orders API.
 
 Os Bricks exigem uma página HTTPS em produção. O frontend recebe somente a Public Key; o processamento usa as Edge Functions `prepare-web-checkout` e `process-payment`, com o Access Token mantido nos Secrets.
 
-Durante a homologação, mantenha `MERCADO_PAGO_ENVIRONMENT=test` e `MERCADO_PAGO_ENABLED=true`. O webhook continua apontando para `mercado-pago-webhook` e é a fonte assíncrona de confirmação; o retorno do navegador nunca concede acesso sozinho.
+Durante a homologação, mantenha `MERCADO_PAGO_ENVIRONMENT=test` e `MERCADO_PAGO_ENABLED=true`. O mensal usa a API de assinaturas; o anual usa `POST /v1/orders` em modo automático. O webhook continua apontando para `mercado-pago-webhook` e é a fonte assíncrona de confirmação; o retorno do navegador nunca concede acesso sozinho.
 
-Use sempre o par de `Public Key` e `Access Token` exibido em **Testes > Credenciais de teste** da mesma aplicação. Não misture uma credencial de produção com `MERCADO_PAGO_ENVIRONMENT=test`; o Mercado Pago rejeita a chamada antes de criar o pagamento. No Payment Brick, o e-mail do pagador pode ser o e-mail da conta do portal, desde que seja diferente do vendedor.
+Use sempre o par de `Public Key` e `Access Token` exibido em **Testes > Credenciais de teste** da mesma aplicação. Não misture uma credencial de produção com `MERCADO_PAGO_ENVIRONMENT=test`; o Mercado Pago rejeita a chamada antes de criar o pagamento. Em produção, o Payment Brick usa o e-mail confirmado da conta do portal; na homologação, usa o e-mail de comprador de teste configurado no servidor.
+
+Para o fluxo anual via Orders API, mantenha `MERCADO_PAGO_TEST_PAYER_EMAIL` configurado durante a homologação. A licença continua vinculada à conta autenticada pelo `external_reference` interno, não ao e-mail do comprador de teste. Ative no painel do Mercado Pago o evento **Order (Mercado Pago)** para o webhook; **Pagamentos (legacy)** é mantido apenas para compatibilidade com o Checkout Pro legado e com as faturas de assinatura que usam a API antiga.
 
 ## Fluxo de teste
 
 1. Acesse `/#/criar-conta` e crie uma conta com e-mail/senha ou use “Continuar com Google”.
 2. Confirme que a conta aparece em `/#/conta` e que o teste de 7 dias foi iniciado.
 3. Abra `/#/assinar?plan=monthly`, teste o Card Payment Brick e aguarde a confirmação da assinatura.
-4. Abra `/#/assinar?plan=annual`, confira o Payment Brick, parcelas e identificação do pagador, sem usar dados pessoais em sandbox.
+4. Abra `/#/assinar?plan=annual`, confira o Payment Brick, parcelas e identificação do pagador, sem usar dados pessoais em sandbox. A confirmação anual deve resultar em uma order processada e em um período de 365 dias.
 5. Após aprovação, confirme a data de acesso no portal e no aplicativo Windows.
 6. No app, use “Gerenciar pagamentos no site” e repita a consulta após voltar ao aplicativo.
 

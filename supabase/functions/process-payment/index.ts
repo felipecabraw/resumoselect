@@ -13,6 +13,7 @@ import {
   type CheckoutOrder,
   mercadoPagoConfig,
   normalizedPaymentStatus,
+  payerEmailForCheckout,
   providerPaymentEnvironmentMatches,
   sha256Hex,
 } from "../_shared/mercado_pago.ts";
@@ -52,10 +53,9 @@ Deno.serve(async (request) => {
 
       const payment = await createPayment(order, {
         ...input,
-        // Checkout Bricks test cards use an arbitrary payer email that is
-        // different from the Mercado Pago seller account. The portal account
-        // email is the correct payer identity for this one-time payment.
-        payerEmail: user.email,
+        // The provider test buyer email is independent from the authenticated
+        // ResumeSelect account. The internal order remains the account link.
+        payerEmail: payerEmailForCheckout(config, user.email),
       }, config);
       const paymentStatus = normalizedPaymentStatus(payment.status);
       const expectedLiveMode = config.environment === "production";
