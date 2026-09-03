@@ -159,6 +159,21 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
+function normalizedCheckoutStatus(value: string): string {
+  switch (value.toLowerCase()) {
+    case 'processed':
+      return 'approved'
+    case 'action_required':
+    case 'at_terminal':
+    case 'created':
+    case 'in_process':
+    case 'processing':
+      return 'pending'
+    default:
+      return value.toLowerCase()
+  }
+}
+
 function providerCheckoutUrl(value: unknown): string {
   if (typeof value !== 'string') {
     throw new PaymentServiceError('invalid_checkout_url', 'Link de pagamento inválido.')
@@ -209,6 +224,7 @@ async function serviceError(error: ServiceError, fallback: string): Promise<Paym
     invalid_card_token: 'Preencha novamente os dados seguros do cartão.',
     active_subscription_exists: 'Sua assinatura mensal já está ativa nesta conta.',
     invalid_payment_payer: 'Confira os dados de identificação do pagador.',
+    mercado_pago_payment_rejected: 'O Mercado Pago não aprovou este pagamento. Nenhum acesso foi alterado.',
     mercado_pago_test_credentials_required: 'O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.',
     subscription_resume_failed: 'Não foi possível reativar a renovação agora.',
   }
@@ -394,14 +410,13 @@ export class PaymentService {
     )
     if (error) throw await serviceError(error, 'checkout_creation_failed')
     const response = object(data)
-    if (
-      typeof response.order_id !== 'string'
-      || typeof response.status !== 'string'
-      || !CHECKOUT_STATUSES.has(response.status as CheckoutStatus)
-    ) {
+    const status = typeof response.status === 'string'
+      ? normalizedCheckoutStatus(response.status)
+      : ''
+    if (typeof response.order_id !== 'string' || !CHECKOUT_STATUSES.has(status as CheckoutStatus)) {
       throw new PaymentServiceError('invalid_server_response', 'Resposta de pagamento inválida.')
     }
-    return { orderId: response.order_id, status: response.status as CheckoutStatus }
+    return { orderId: response.order_id, status: status as CheckoutStatus }
   }
 
   async status(orderId: string): Promise<CheckoutSnapshot> {

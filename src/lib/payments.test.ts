@@ -176,6 +176,75 @@ describe('PaymentService', () => {
     })
   })
 
+  it('normalizes an Orders API pending status returned by the payment endpoint', async () => {
+    const service = new PaymentService(client({
+      data: {
+        order_id: '10000000-0000-4000-8000-000000000004',
+        status: 'in_process',
+      },
+      error: null,
+    }))
+
+    await expect(service.payAnnual(
+      '10000000-0000-4000-8000-000000000004',
+      {
+        token: 'card-token-1234567890abcdef',
+        paymentMethodId: 'master',
+        issuerId: null,
+        installments: 1,
+        identificationType: 'CPF',
+        identificationNumber: '12345678909',
+      },
+    )).resolves.toMatchObject({ status: 'pending' })
+  })
+
+  it('normalizes the Orders API processing status returned by the payment endpoint', async () => {
+    const service = new PaymentService(client({
+      data: {
+        order_id: '10000000-0000-4000-8000-000000000004',
+        status: 'processing',
+      },
+      error: null,
+    }))
+
+    await expect(service.payAnnual(
+      '10000000-0000-4000-8000-000000000004',
+      {
+        token: 'card-token-1234567890abcdef',
+        paymentMethodId: 'master',
+        issuerId: null,
+        installments: 1,
+        identificationType: 'CPF',
+        identificationNumber: '12345678909',
+      },
+    )).resolves.toMatchObject({ status: 'pending' })
+  })
+
+  it('explains a rejected annual payment without exposing provider details', async () => {
+    const service = new PaymentService(client({
+      data: null,
+      error: {
+        code: 'mercado_pago_payment_rejected',
+        message: 'private provider details',
+      },
+    }))
+
+    await expect(service.payAnnual(
+      '10000000-0000-4000-8000-000000000004',
+      {
+        token: 'card-token-1234567890abcdef',
+        paymentMethodId: 'master',
+        issuerId: null,
+        installments: 1,
+        identificationType: 'CPF',
+        identificationNumber: '12345678909',
+      },
+    )).rejects.toMatchObject({
+      code: 'mercado_pago_payment_rejected',
+      message: 'O Mercado Pago não aprovou este pagamento. Nenhum acesso foi alterado.',
+    })
+  })
+
   it('keeps compatibility with the current preference response during rollout', async () => {
     const service = new PaymentService(client({
       data: {

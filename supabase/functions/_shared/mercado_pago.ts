@@ -147,6 +147,7 @@ export function normalizedPaymentStatus(value: string): string {
     case "at_terminal":
     case "created":
     case "in_process":
+    case "processing":
       return "pending";
     default:
       return value.toLowerCase();
@@ -553,6 +554,9 @@ export async function createPayment(
     | Record<string, unknown>
     | null;
   if (!response.ok) {
+    if (response.status === 402) {
+      throw new Error("mercado_pago_payment_rejected");
+    }
     throw providerFailure("mercado_pago_payment_failed", response.status, body);
   }
   return parseOrderPayment(body, config.environment, order.currency);

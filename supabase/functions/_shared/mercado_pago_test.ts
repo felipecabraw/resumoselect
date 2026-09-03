@@ -920,8 +920,40 @@ Deno.test("creates a one-time annual payment from the web checkout", async () =>
   assertEquals(payment.live_mode, false);
 });
 
+Deno.test("classifies a provider 402 as a rejected annual payment", async () => {
+  const annualOrder = {
+    ...order,
+    product_code: "resumoselect_pro_365d",
+    amount_cents: 15990,
+    access_days: 365,
+    billing_mode: "one_time" as const,
+  };
+  await assertRejects(
+    () => createPayment(
+      annualOrder,
+      {
+        token: "card-token-1234567890abcdef",
+        paymentMethodId: "master",
+        issuerId: null,
+        installments: 1,
+        identificationType: "CPF",
+        identificationNumber: "12345678909",
+        payerEmail: "buyer@testuser.com",
+      },
+      config,
+      () => Promise.resolve(Response.json({
+        status: 402,
+        message: "payment rejected",
+      }, { status: 402 })),
+    ),
+    Error,
+    "mercado_pago_payment_rejected",
+  );
+});
+
 Deno.test("normalizes provider in-process payments to the commercial pending state", () => {
   assertEquals(normalizedPaymentStatus("in_process"), "pending");
+  assertEquals(normalizedPaymentStatus("processing"), "pending");
   assertEquals(normalizedPaymentStatus("processed"), "approved");
   assertEquals(normalizedPaymentStatus("approved"), "approved");
 });

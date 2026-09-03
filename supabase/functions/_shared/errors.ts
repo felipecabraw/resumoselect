@@ -78,6 +78,10 @@ const CLIENT_ERRORS = new Map<string, [number, string]>([
     502,
     "O Mercado Pago não autorizou este pagamento.",
   ]],
+  ["mercado_pago_payment_rejected", [
+    402,
+    "O Mercado Pago não aprovou este pagamento. Nenhum acesso foi alterado.",
+  ]],
   ["mercado_pago_test_credentials_required", [
     503,
     "O Mercado Pago está usando uma credencial de produção no ambiente de teste. Configure as credenciais de teste.",
