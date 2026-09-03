@@ -196,9 +196,9 @@ export function isWebhookSimulation(input: {
   // O simulador oficial usa o ID fixo 123456 no envelope e envia o ID
   // informado pelo integrador somente em data.id.
   const isOfficialSimulatorEnvelope = input.notificationId === "123456";
-  return !input.liveMode &&
-    input.queryType === input.notificationType &&
-    (input.notificationId === input.dataId || isOfficialSimulatorEnvelope);
+  if (isOfficialSimulatorEnvelope) return true;
+  return input.queryType === input.notificationType &&
+    !input.liveMode && input.notificationId === input.dataId;
 }
 
 export function providerPaymentEnvironmentMatches(

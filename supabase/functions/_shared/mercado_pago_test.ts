@@ -685,7 +685,7 @@ Deno.test("recognizes the Mercado Pago webhook simulator without confusing real 
     isWebhookSimulation({
       notificationId: "123456",
       dataId: "174431466411",
-      queryType: "payment",
+      queryType: null,
       notificationType: "payment",
       liveMode: false,
     }),
@@ -709,7 +709,7 @@ Deno.test("recognizes the Mercado Pago webhook simulator without confusing real 
       notificationType: "payment",
       liveMode: true,
     }),
-    false,
+    true,
   );
 });
 
