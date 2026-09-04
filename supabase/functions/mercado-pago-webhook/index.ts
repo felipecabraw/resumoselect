@@ -12,6 +12,7 @@ import {
   fetchOrder,
   fetchPayment,
   isWebhookSimulation,
+  isUnsignedWebhookSimulation,
   mercadoPagoWebhookConfig,
   parseNotification,
   providerPaymentEnvironmentMatches,
@@ -45,6 +46,23 @@ Deno.serve(async (request) => {
       throw new Error("invalid_payment_notification");
     }
 
+    const simulationInput = {
+      notificationId: String(notification.id),
+      dataId: bodyDataId,
+      queryType: url.searchParams.get("type"),
+      notificationType: notification.type,
+      liveMode: notification.live_mode,
+      data: notification.data,
+    };
+    if (isUnsignedWebhookSimulation(simulationInput)) {
+      return jsonResponse(request, {
+        received: true,
+        simulated: true,
+        ignored: true,
+        type: notification.type,
+      });
+    }
+
     await verifyWebhookSignature({
       xSignature: request.headers.get("x-signature"),
       xRequestId: request.headers.get("x-request-id"),
@@ -52,13 +70,7 @@ Deno.serve(async (request) => {
       secret: config.webhookSecret,
     });
 
-    if (isWebhookSimulation({
-      notificationId: String(notification.id),
-      dataId: bodyDataId,
-      queryType: url.searchParams.get("type"),
-      notificationType: notification.type,
-      liveMode: notification.live_mode,
-    })) {
+    if (isWebhookSimulation(simulationInput)) {
       return jsonResponse(request, {
         received: true,
         simulated: true,

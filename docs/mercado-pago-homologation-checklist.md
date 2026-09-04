@@ -123,3 +123,17 @@ registrar a atualização do entitlement, do portal e do aplicativo Windows.
 - A evidência confirma o fluxo direto do pagamento anual e a proteção contra
   cobrança recorrente duplicada. Continua sendo evidência de sandbox, não de
   cobrança real em produção.
+
+## Evidência de 04/09/2026 — simulador oficial de Webhooks
+
+- O simulador oficial do Mercado Pago retornou `200 - OK` para `Order (Mercado
+  Pago)` após o parser passar a reconhecer o pedido completo dentro de `data`
+  e o envelope sem `x-signature`.
+- O tópico `Pagamentos` retornou `200 - OK` com `payment.updated` e não alterou
+  a licença, pois o simulador é ignorado.
+- O tópico `Planos e assinaturas` retornou `200 - OK` com
+  `subscription_preapproval` e não concedeu acesso.
+- O painel externo não oferece seletores separados para
+  `subscription_authorized_payment` e `subscription_preapproval_plan`; ambos
+  permanecem cobertos pelos testes automatizados do parser, mas não possuem
+  evidência externa individual nesta etapa.

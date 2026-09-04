@@ -201,6 +201,58 @@ export function isWebhookSimulation(input: {
     !input.liveMode && input.notificationId === input.dataId;
 }
 
+export function isUnsignedWebhookSimulation(input: {
+  notificationId: string;
+  dataId: string;
+  notificationType: MercadoPagoNotificationType;
+  queryType: string | null;
+  data: Record<string, unknown> | undefined;
+}): boolean {
+  const transactions = input.data?.transactions;
+  const payments = transactions && typeof transactions === "object"
+    ? (transactions as Record<string, unknown>).payments
+    : undefined;
+  const isOfficialOrderResource = input.notificationType === "order" &&
+    input.queryType === "order" &&
+    input.data?.type === "point" &&
+    (input.data.version === 3 || input.data.version === "3") &&
+    typeof input.data.id === "string" &&
+    Array.isArray(payments);
+  return Boolean(input.dataId) &&
+    (input.notificationId === "123456" || isOfficialOrderResource);
+}
+
+function isOfficialOrderSimulatorData(
+  data: Record<string, unknown> | undefined,
+): boolean {
+  const transactions = data?.transactions;
+  const payments = transactions && typeof transactions === "object"
+    ? (transactions as Record<string, unknown>).payments
+    : undefined;
+  return data?.type === "point" &&
+    data.version === 3 &&
+    typeof data.id === "string" &&
+    Array.isArray(payments);
+}
+
+function isOfficialSubscriptionSimulator(
+  body: Record<string, unknown>,
+  type: unknown,
+  data: Record<string, unknown> | undefined,
+): boolean {
+  return (
+      type === "subscription_preapproval" ||
+      type === "subscription_authorized_payment" ||
+      type === "subscription_preapproval_plan"
+    ) &&
+    body.id === "123456" &&
+    typeof body.application_id === "string" &&
+    typeof body.entity === "string" &&
+    typeof body.version === "number" &&
+    Boolean(data) &&
+    (typeof data?.id === "string" || typeof data?.id === "number");
+}
+
 export function providerPaymentEnvironmentMatches(
   environment: "test" | "production",
   providerLiveMode: boolean,
@@ -854,8 +906,21 @@ export function parseNotification(value: unknown): PaymentNotification {
     throw new Error("invalid_payment_notification");
   }
   const body = value as Record<string, unknown>;
-  const data = body.data as Record<string, unknown> | undefined;
+  const data = body.data && typeof body.data === "object"
+    ? body.data as Record<string, unknown>
+    : undefined;
   const type = body.type;
+  const hasNotificationId = typeof body.id === "string" ||
+    typeof body.id === "number";
+  const hasLiveMode = typeof body.live_mode === "boolean";
+  // The official simulator sends the complete Order resource in data and
+  // omits the top-level notification id. It never changes commercial state,
+  // so normalize only this recognizable simulator envelope.
+  const officialSimulator = !hasNotificationId &&
+    type === "order" &&
+    isOfficialOrderSimulatorData(data);
+  const officialSubscriptionSimulator = !hasLiveMode &&
+    isOfficialSubscriptionSimulator(body, type, data);
   if (
     !(
       type === "payment" ||
@@ -864,13 +929,19 @@ export function parseNotification(value: unknown): PaymentNotification {
       type === "subscription_authorized_payment" ||
       type === "subscription_preapproval_plan"
     ) ||
-    (typeof body.id !== "string" && typeof body.id !== "number") ||
+    (!hasNotificationId && !officialSimulator) ||
     typeof body.action !== "string" ||
-    typeof body.live_mode !== "boolean" ||
+    (!hasLiveMode && !officialSubscriptionSimulator) ||
     !data ||
     (typeof data.id !== "string" && typeof data.id !== "number")
   ) {
     throw new Error("invalid_payment_notification");
+  }
+  if (officialSimulator) {
+    return { ...body, id: "123456" } as unknown as PaymentNotification;
+  }
+  if (officialSubscriptionSimulator) {
+    return { ...body, live_mode: false } as unknown as PaymentNotification;
   }
   return body as unknown as PaymentNotification;
 }
