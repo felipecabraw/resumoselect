@@ -1,10 +1,36 @@
 import {
+  automaticSubscriptionSyncInput,
   cancelMonthlySubscriptionsAfterAnnualApproval,
   shouldCancelMonthlySubscriptionsAfterAnnual,
   type AutomaticMonthlyCancellationDependencies,
 } from "./annual_subscription.ts";
 
 const NOW = "2026-09-04T12:00:00.000Z";
+
+Deno.test("clears the next billing date when the provider pauses a subscription", () => {
+  const input = automaticSubscriptionSyncInput(
+    {
+      orderId: "10000000-0000-4000-8000-000000000001",
+      subscriptionId: "preapproval-active",
+      amountCents: 1990,
+      currency: "BRL",
+    },
+    {
+      id: "preapproval-active",
+      status: "paused",
+      nextPaymentDate: "2026-10-04T12:00:00.000Z",
+      transactionAmount: 19.9,
+      currencyId: "BRL",
+      dateCreated: NOW,
+      lastModified: NOW,
+    },
+    NOW,
+  );
+
+  if (input.p_next_payment_at !== null || input.p_provider_status !== "paused") {
+    throw new Error(`unexpected paused sync input: ${JSON.stringify(input)}`);
+  }
+});
 
 Deno.test("only an approved annual order triggers automatic monthly cancellation", () => {
   if (!shouldCancelMonthlySubscriptionsAfterAnnual(

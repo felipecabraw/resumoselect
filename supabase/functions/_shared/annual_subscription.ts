@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  amountInCents,
   cancelSubscription as cancelProviderSubscription,
   fetchSubscription as fetchProviderSubscription,
   type MercadoPagoSubscription,
@@ -42,6 +43,30 @@ export interface AutomaticMonthlyCancellationResult {
   attempted: number;
   succeeded: number;
   failed: number;
+}
+
+export function automaticSubscriptionSyncInput(
+  candidate: CancellableSubscriptionOrder,
+  provider: MercadoPagoSubscription,
+  now = new Date().toISOString(),
+) {
+  if (
+    provider.id !== candidate.subscriptionId ||
+    amountInCents(provider.transactionAmount) !== candidate.amountCents ||
+    provider.currencyId !== candidate.currency
+  ) {
+    throw new Error("subscription_provider_mismatch");
+  }
+  return {
+    p_order_id: candidate.orderId,
+    p_provider_status: provider.status,
+    p_next_payment_at: provider.status === "paused" || provider.status === "cancelled"
+      ? null
+      : provider.nextPaymentDate,
+    p_cancelled_at: provider.status === "cancelled"
+      ? provider.lastModified ?? now
+      : null,
+  };
 }
 
 export async function cancelMonthlySubscriptionsAfterAnnualApproval(
@@ -116,18 +141,12 @@ export function createAutomaticMonthlyCancellationDependencies(
       );
     },
     async syncSubscription(userId, candidate, provider) {
+      const sync = automaticSubscriptionSyncInput(candidate, provider);
       const { error } = await admin
         .schema("commercial")
         .rpc("sync_subscription_lifecycle", {
           p_user_id: userId,
-          p_order_id: candidate.orderId,
-          p_provider_status: provider.status,
-          p_next_payment_at: provider.status === "cancelled"
-            ? null
-            : provider.nextPaymentDate,
-          p_cancelled_at: provider.status === "cancelled"
-            ? provider.lastModified ?? new Date().toISOString()
-            : null,
+          ...sync,
         });
       if (error) throw error;
     },
