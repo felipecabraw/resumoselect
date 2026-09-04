@@ -110,3 +110,16 @@ Substituir `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_PUBLIC_KEY` pelo par da
 mesma aplicação em **Testes > Credenciais de teste**, mantendo
 `MERCADO_PAGO_ENVIRONMENT=test`. Depois repetir uma compra anual aprovada e
 registrar a atualização do entitlement, do portal e do aplicativo Windows.
+
+## Evidência de 04/09/2026 — anual pausa a mensal automaticamente
+
+- A assinatura mensal foi reativada no portal e retornou a `active`, com próxima
+  cobrança em 02/10/2026 e acesso preservado até 06/10/2026.
+- Uma nova compra anual aprovada foi concluída no Payment Brick, em uma parcela,
+  usando os dados oficiais de cartão de teste do Mercado Pago e titular `APRO`.
+- O portal confirmou o pagamento anual e estendeu o acesso até 05/10/2028.
+- Na mesma atualização, a mensal recorrente passou automaticamente para
+  `Renovação pausada`, sem próxima cobrança, preservando o período já pago.
+- A evidência confirma o fluxo direto do pagamento anual e a proteção contra
+  cobrança recorrente duplicada. Continua sendo evidência de sandbox, não de
+  cobrança real em produção.
