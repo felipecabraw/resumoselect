@@ -16,6 +16,7 @@ import {
   searchOrdersByExternalReference,
   searchAuthorizedPayments,
   sha256Hex,
+  shouldReconcileCheckoutOrder,
 } from "../_shared/mercado_pago.ts";
 
 Deno.serve(async (request) => {
@@ -37,17 +38,7 @@ Deno.serve(async (request) => {
     if (error) throw error;
     if (!data) throw new Error("checkout_order_not_found");
 
-    if (
-      data.status !== "approved" &&
-      (
-        data.billing_mode === "one_time" ||
-        (
-          data.billing_mode === "recurring" &&
-          typeof data.provider_subscription_id === "string" &&
-          data.provider_subscription_id
-        )
-      )
-    ) {
+    if (shouldReconcileCheckoutOrder(data.status, data.billing_mode)) {
       try {
         const config = mercadoPagoConfig();
         if (
@@ -134,7 +125,6 @@ Deno.serve(async (request) => {
                 config.environment,
                 payment.live_mode,
               ) ||
-              payment.status.toLowerCase() !== "approved" ||
               amountInCents(payment.transaction_amount) !==
                 data.expected_amount_cents ||
               payment.currency_id.toUpperCase() !== data.currency.toUpperCase() ||
@@ -150,7 +140,7 @@ Deno.serve(async (request) => {
             const { error: applyError } = await admin
               .schema("commercial")
               .rpc("apply_mercado_pago_payment", {
-                p_event_key: `${expectedLiveMode ? "live" : "test"}:reconcile:${payment.id}`,
+                p_event_key: `${expectedLiveMode ? "live" : "test"}:reconcile:${payment.id}:${payment.status}:${payment.date_last_updated ?? "unknown"}`,
                 p_provider_payment_id: String(payment.id),
                 p_external_reference: externalReference,
                 p_action: "payment.reconcile",

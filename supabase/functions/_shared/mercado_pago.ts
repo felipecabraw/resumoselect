@@ -235,6 +235,25 @@ function isOfficialOrderSimulatorData(
     Array.isArray(payments);
 }
 
+function isRealOrderResourceWithoutNotificationId(
+  body: Record<string, unknown>,
+  data: Record<string, unknown> | undefined,
+): boolean {
+  const transactions = data?.transactions;
+  const payments = transactions && typeof transactions === "object"
+    ? (transactions as Record<string, unknown>).payments
+    : undefined;
+  return typeof body.action === "string" &&
+    /^order\.[a-z_]+$/u.test(body.action) &&
+    body.api_version === "v1" &&
+    typeof body.date_created === "string" &&
+    !Number.isNaN(Date.parse(body.date_created)) &&
+    data?.type === "online" &&
+    data.version === 2 &&
+    typeof data.id === "string" &&
+    Array.isArray(payments);
+}
+
 function isOfficialSubscriptionSimulator(
   body: Record<string, unknown>,
   type: unknown,
@@ -260,6 +279,14 @@ export function providerPaymentEnvironmentMatches(
   // Seller test accounts may report live_mode=true even though the request
   // was created with test credentials. Production still requires live_mode.
   return environment === "test" || providerLiveMode;
+}
+
+export function shouldReconcileCheckoutOrder(
+  status: unknown,
+  billingMode: unknown,
+): boolean {
+  return billingMode === "one_time" ||
+    (billingMode === "recurring" && status !== "approved");
 }
 
 export function providerSearchDate(value: string): string {
@@ -919,6 +946,9 @@ export function parseNotification(value: unknown): PaymentNotification {
   const officialSimulator = !hasNotificationId &&
     type === "order" &&
     isOfficialOrderSimulatorData(data);
+  const realOrderResource = !hasNotificationId &&
+    type === "order" &&
+    isRealOrderResourceWithoutNotificationId(body, data);
   const officialSubscriptionSimulator = !hasLiveMode &&
     isOfficialSubscriptionSimulator(body, type, data);
   if (
@@ -929,7 +959,7 @@ export function parseNotification(value: unknown): PaymentNotification {
       type === "subscription_authorized_payment" ||
       type === "subscription_preapproval_plan"
     ) ||
-    (!hasNotificationId && !officialSimulator) ||
+    (!hasNotificationId && !officialSimulator && !realOrderResource) ||
     typeof body.action !== "string" ||
     (!hasLiveMode && !officialSubscriptionSimulator) ||
     !data ||
@@ -939,6 +969,12 @@ export function parseNotification(value: unknown): PaymentNotification {
   }
   if (officialSimulator) {
     return { ...body, id: "123456" } as unknown as PaymentNotification;
+  }
+  if (realOrderResource) {
+    return {
+      ...body,
+      id: `order:${String(data?.id)}:${body.action}:${body.date_created}`,
+    } as unknown as PaymentNotification;
   }
   if (officialSubscriptionSimulator) {
     return { ...body, live_mode: false } as unknown as PaymentNotification;

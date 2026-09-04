@@ -1,5 +1,5 @@
 begin;
-select plan(43);
+select plan(51);
 
 select has_column(
   'commercial', 'launch_settings', 'mercado_pago_monthly_plan_id',
@@ -385,6 +385,125 @@ select is(
    where provider_payment_id = '800002'),
   'refunded',
   'the refunded monthly invoice is marked independently'
+);
+
+insert into auth.users (
+  id, email, email_confirmed_at, created_at, is_anonymous
+) values (
+  '55000000-0000-4000-8000-000000000001',
+  'multi-order-reversal@example.invalid',
+  clock_timestamp(),
+  clock_timestamp(),
+  false
+);
+insert into commercial.entitlements (
+  user_id, state, source, valid_from, valid_until
+) values (
+  '55000000-0000-4000-8000-000000000001',
+  'expired',
+  'trial',
+  clock_timestamp() - interval '8 days',
+  clock_timestamp() - interval '1 day'
+);
+select lives_ok(
+  $$
+    select commercial.create_checkout_order(
+      '55000000-0000-4000-8000-000000000001',
+      '56000000-0000-4000-8000-000000000001',
+      'resumoselect_pro_365d',
+      15990,
+      365::smallint,
+      'test'
+    )
+  $$,
+  'first annual order is created for a multi-order account'
+);
+select lives_ok(
+  $$
+    select commercial.create_checkout_order(
+      '55000000-0000-4000-8000-000000000001',
+      '56000000-0000-4000-8000-000000000002',
+      'resumoselect_pro_365d',
+      15990,
+      365::smallint,
+      'test'
+    )
+  $$,
+  'second annual order is created for the same account'
+);
+select is(
+  (commercial.apply_mercado_pago_payment(
+    'multi-order-approval-1',
+    '900001',
+    'rs_56000000000040008000000000000001',
+    'payment.updated',
+    'approved',
+    'accredited',
+    false,
+    15990,
+    'BRL',
+    clock_timestamp(),
+    clock_timestamp(),
+    repeat('e', 64)
+  )->>'result'),
+  'license_activated',
+  'first annual order activates the multi-order account'
+);
+select is(
+  (commercial.apply_mercado_pago_payment(
+    'multi-order-approval-2',
+    '900002',
+    'rs_56000000000040008000000000000002',
+    'payment.updated',
+    'approved',
+    'accredited',
+    false,
+    15990,
+    'BRL',
+    clock_timestamp(),
+    clock_timestamp(),
+    repeat('f', 64)
+  )->>'result'),
+  'license_activated',
+  'second annual order extends the multi-order account'
+);
+select is(
+  (commercial.apply_mercado_pago_payment(
+    'multi-order-refund-2',
+    '900002',
+    'rs_56000000000040008000000000000002',
+    'payment.updated',
+    'refunded',
+    'refunded',
+    false,
+    15990,
+    'BRL',
+    clock_timestamp(),
+    clock_timestamp(),
+    repeat('0', 64)
+  )->>'result'),
+  'license_recomputed_after_reversal',
+  'refunding the latest annual order recomputes access'
+);
+select is(
+  (select state::text
+   from commercial.entitlements
+   where user_id = '55000000-0000-4000-8000-000000000001'),
+  'active',
+  'an earlier annual order remains active after a later annual refund'
+);
+select ok(
+  (select valid_until > clock_timestamp() + interval '364 days'
+   from commercial.entitlements
+   where user_id = '55000000-0000-4000-8000-000000000001'),
+  'the earlier annual period remains the entitlement end date'
+);
+select is(
+  (select payment_status
+   from commercial.payment_periods
+   where provider_payment_id = '900002'),
+  'refunded',
+  'the refunded annual payment is marked independently'
 );
 
 select is(
