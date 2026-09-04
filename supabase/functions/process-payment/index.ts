@@ -7,6 +7,10 @@ import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseWebPaymentInput } from "../_shared/input.ts";
 import {
+  shouldCancelMonthlySubscriptionsAfterAnnual,
+  tryCancelMonthlySubscriptionsAfterAnnualApproval,
+} from "../_shared/annual_subscription.ts";
+import {
   amountInCents,
   createPayment,
   COMMERCIAL_PLANS,
@@ -89,6 +93,18 @@ Deno.serve(async (request) => {
           p_payload_sha256: await sha256Hex(payload),
         });
       if (applyError) throw applyError;
+
+      if (shouldCancelMonthlySubscriptionsAfterAnnual(
+        order.product_code,
+        order.billing_mode,
+        paymentStatus,
+      )) {
+        await tryCancelMonthlySubscriptionsAfterAnnualApproval(
+          user.id,
+          admin,
+          config.accessToken,
+        );
+      }
 
       return jsonResponse(request, {
         order_id: order.order_id,

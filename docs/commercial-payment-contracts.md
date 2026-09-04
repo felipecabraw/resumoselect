@@ -18,6 +18,10 @@ Uiag/controle de contratos não faz parte desta arquitetura.
 - O plano mensal é uma assinatura recorrente no cartão; cada pagamento
   aprovado libera um período mensal idempotente. O plano anual é um pagamento
   único por 365 dias, sem renovação automática.
+- Quando um pagamento anual é aprovado para uma conta que possui uma assinatura
+  mensal recorrente elegível, o servidor pausa automaticamente essa renovação
+  mensal no Mercado Pago e sincroniza o estado. O período já pago não é
+  reduzido, e o acesso anual permanece independente.
 - Durante a homologação, `MERCADO_PAGO_TEST_PAYER_EMAIL` substitui o e-mail da
   conta do aplicativo no campo `payer_email`; em produção, o e-mail confirmado
   do cliente é usado normalmente.
@@ -137,7 +141,10 @@ Mercado Pago. O processamento:
    `subscription_preapproval_plan` sem conceder acesso;
 7. registra o evento de pagamento de modo idempotente;
 8. aplica licença somente para pagamento canônico `approved`, na mesma
-   transação do registro do evento.
+   transação do registro do evento;
+9. após uma aprovação anual, pausa as assinaturas mensais recorrentes elegíveis
+   da mesma conta e solicita nova entrega do webhook se essa proteção não puder
+   ser concluída.
 
 Retornos de navegador e parâmetros do site nunca concedem licença. As páginas
 `/pagamento/sucesso`, `/pagamento/pendente` e `/pagamento/falha` devem apenas

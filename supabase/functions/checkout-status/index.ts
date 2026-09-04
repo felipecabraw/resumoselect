@@ -3,6 +3,10 @@ import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseCheckoutStatusInput } from "../_shared/input.ts";
 import {
+  shouldCancelMonthlySubscriptionsAfterAnnual,
+  tryCancelMonthlySubscriptionsAfterAnnualApproval,
+} from "../_shared/annual_subscription.ts";
+import {
   amountInCents,
   fetchOrder,
   fetchPayment,
@@ -20,7 +24,7 @@ Deno.serve(async (request) => {
 
   try {
     const client = createRequestClient(request);
-    await requireUser(request, client);
+    const user = await requireUser(request, client);
     const input = parseCheckoutStatusInput(await request.json());
     const { data, error } = await client
       .schema("commercial")
@@ -179,6 +183,31 @@ Deno.serve(async (request) => {
       .eq("id", input.requestId)
       .maybeSingle();
     if (refreshError) throw refreshError;
+
+    if (
+      refreshed?.status === "approved" &&
+      shouldCancelMonthlySubscriptionsAfterAnnual(
+        refreshed.product_code,
+        data.billing_mode,
+        "approved",
+      )
+    ) {
+      try {
+        const config = mercadoPagoConfig();
+        if (config.enabled) {
+          await tryCancelMonthlySubscriptionsAfterAnnualApproval(
+            user.id,
+            createAdminClient(),
+            config.accessToken,
+          );
+        }
+      } catch (automaticCancellationError) {
+        console.error(
+          "Automatic annual subscription cancellation retry failed",
+          automaticCancellationError,
+        );
+      }
+    }
     return jsonResponse(request, { order: refreshed ?? data });
   } catch (error) {
     return handledError(request, error);

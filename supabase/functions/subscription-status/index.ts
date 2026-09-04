@@ -7,6 +7,9 @@ import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseCheckoutStatusInput } from "../_shared/input.ts";
 import {
+  tryCancelMonthlySubscriptionsAfterAnnualApproval,
+} from "../_shared/annual_subscription.ts";
+import {
   fetchSubscription,
   mercadoPagoConfig,
 } from "../_shared/mercado_pago.ts";
@@ -27,10 +30,11 @@ Deno.serve(async (request) => {
     const user = await requireUser(request, requestClient);
     parseCheckoutStatusInput(await request.json());
     const admin = createAdminClient();
-    const { data, error } = await admin
+    const { data: initialData, error } = await admin
       .schema("commercial")
       .rpc("current_subscription", { p_user_id: user.id });
     if (error) throw error;
+    let data = initialData;
     const { data: annualOrder, error: annualError } = await requestClient
       .schema("commercial")
       .from("payment_orders")
@@ -50,6 +54,20 @@ Deno.serve(async (request) => {
       ? publicOneTimePaymentSummary(annualOrder)
       : null;
 
+    const config = mercadoPagoConfig();
+    if (annualOrder && data !== null && config.enabled) {
+      await tryCancelMonthlySubscriptionsAfterAnnualApproval(
+        user.id,
+        admin,
+        config.accessToken,
+      );
+      const { data: refreshed, error: refreshError } = await admin
+        .schema("commercial")
+        .rpc("current_subscription", { p_user_id: user.id });
+      if (refreshError) throw refreshError;
+      data = refreshed;
+    }
+
     if (data === null) {
       return jsonResponse(request, {
         subscription: null,
@@ -58,7 +76,6 @@ Deno.serve(async (request) => {
     }
 
     let stored: StoredSubscription = parseStoredSubscription(data);
-    const config = mercadoPagoConfig();
     if (config.enabled) {
       try {
         const provider = await fetchSubscription(

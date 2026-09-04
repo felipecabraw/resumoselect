@@ -46,12 +46,14 @@ frontend, em `.env` versionado ou no instalador.
 6. Reenviar a mesma notificação; o pagamento deve ser idempotente e os eventos
    de assinatura não podem conceder acesso sozinhos.
 7. Voltar ao aplicativo e confirmar o status da compra.
-8. Testar pausa da renovação mensal, reativação antes do fim do período,
-   escolha do plano anual, estorno e chargeback no ambiente permitido pelo
-   provedor.
-9. Confirmar que uma aprovação atualiza somente a conta e o dispositivo
+8. Com uma mensal ativa, aprovar uma compra anual e confirmar que o servidor
+   pausa automaticamente a renovação mensal, preserva o período já pago e
+   mantém o acesso anual; reenviar o webhook e confirmar a idempotência.
+9. Testar pausa manual da renovação mensal, reativação antes do fim do período,
+   estorno e chargeback no ambiente permitido pelo provedor.
+10. Confirmar que uma aprovação atualiza somente a conta e o dispositivo
    corretos.
-10. Desligar `MERCADO_PAGO_ENABLED` ao terminar a janela de teste.
+11. Desligar `MERCADO_PAGO_ENABLED` ao terminar a janela de teste.
 
 ## Critério de aprovação
 

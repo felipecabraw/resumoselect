@@ -2,6 +2,11 @@ import { createAdminClient } from "../_shared/auth.ts";
 import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import {
+  cancelMonthlySubscriptionsAfterAnnualApproval,
+  createAutomaticMonthlyCancellationDependencies,
+  shouldCancelMonthlySubscriptionsAfterAnnual,
+} from "../_shared/annual_subscription.ts";
+import {
   amountInCents,
   fetchAuthorizedPayment,
   fetchOrder,
@@ -128,6 +133,32 @@ Deno.serve(async (request) => {
         p_payload_sha256: await sha256Hex(rawBody),
       });
     if (error) throw error;
+
+    if (payment.status === "approved") {
+      const { data: order, error: orderError } = await admin
+        .schema("commercial")
+        .from("payment_orders")
+        .select("user_id,product_code,billing_mode")
+        .eq("external_reference", externalReference)
+        .maybeSingle();
+      if (orderError) throw orderError;
+      if (order && shouldCancelMonthlySubscriptionsAfterAnnual(
+        order.product_code,
+        order.billing_mode,
+        payment.status,
+      )) {
+        const cancellation = await cancelMonthlySubscriptionsAfterAnnualApproval(
+          order.user_id,
+          createAutomaticMonthlyCancellationDependencies(
+            admin,
+            config.accessToken,
+          ),
+        );
+        if (cancellation.failed > 0) {
+          throw new Error("annual_subscription_cancellation_incomplete");
+        }
+      }
+    }
     return jsonResponse(request, { received: true, result: data });
   } catch (error) {
     return handledError(request, error);
