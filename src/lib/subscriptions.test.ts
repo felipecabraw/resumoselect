@@ -154,6 +154,7 @@ describe('SubscriptionService', () => {
       data: {
         subscription: null,
         one_time_payment: {
+          order_id: '52000000-0000-4000-8000-000000000001',
           plan_code: 'resumoselect_pro_365d',
           amount_cents: 15990,
           currency: 'BRL',
@@ -167,6 +168,7 @@ describe('SubscriptionService', () => {
     await expect(service.billingStatus()).resolves.toEqual({
       subscription: null,
       oneTimePayment: {
+        orderId: '52000000-0000-4000-8000-000000000001',
         planCode: 'resumoselect_pro_365d',
         amountCents: 15990,
         currency: 'BRL',

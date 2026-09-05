@@ -47,6 +47,8 @@ export function publicOneTimePaymentSummary(value: unknown) {
   }
   const payment = value as Record<string, unknown>;
   if (
+    typeof payment.id !== "string" ||
+    !/^[0-9a-f-]{36}$/i.test(payment.id) ||
     payment.product_code !== "resumoselect_pro_365d" ||
     typeof payment.expected_amount_cents !== "number" ||
     !Number.isSafeInteger(payment.expected_amount_cents) ||
@@ -56,6 +58,7 @@ export function publicOneTimePaymentSummary(value: unknown) {
     throw new Error("invalid_one_time_payment_summary");
   }
   return {
+    order_id: payment.id,
     plan_code: "resumoselect_pro_365d" as const,
     amount_cents: payment.expected_amount_cents,
     currency: "BRL" as const,

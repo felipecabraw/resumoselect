@@ -58,6 +58,7 @@ Deno.test("public summary excludes provider and order identifiers", () => {
 
 Deno.test("publishes only the safe fields for a confirmed annual payment", () => {
   assertEquals(publicOneTimePaymentSummary({
+    id: "52000000-0000-4000-8000-000000000001",
     product_code: "resumoselect_pro_365d",
     expected_amount_cents: 15990,
     currency: "BRL",
@@ -66,6 +67,7 @@ Deno.test("publishes only the safe fields for a confirmed annual payment", () =>
     provider_payment_id: "174431466411",
     external_reference: "rs_private",
   }), {
+    order_id: "52000000-0000-4000-8000-000000000001",
     plan_code: "resumoselect_pro_365d",
     amount_cents: 15990,
     currency: "BRL",

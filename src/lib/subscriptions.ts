@@ -37,6 +37,7 @@ export type SubscriptionSummary = {
 }
 
 export type OneTimePaymentSummary = {
+  orderId: string
   planCode: 'resumoselect_pro_365d'
   amountCents: number
   currency: 'BRL'
@@ -130,7 +131,9 @@ function parseOneTimePayment(value: unknown): OneTimePaymentSummary | null {
   if (value === null || value === undefined) return null
   const payment = object(value)
   if (
-    payment.plan_code !== 'resumoselect_pro_365d'
+    typeof payment.order_id !== 'string'
+    || !/^[0-9a-f-]{36}$/iu.test(payment.order_id)
+    || payment.plan_code !== 'resumoselect_pro_365d'
     || typeof payment.amount_cents !== 'number'
     || !Number.isSafeInteger(payment.amount_cents)
     || payment.amount_cents <= 0
@@ -142,6 +145,7 @@ function parseOneTimePayment(value: unknown): OneTimePaymentSummary | null {
     )
   }
   return {
+    orderId: payment.order_id,
     planCode: 'resumoselect_pro_365d',
     amountCents: payment.amount_cents,
     currency: 'BRL',

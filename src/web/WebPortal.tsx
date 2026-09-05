@@ -185,11 +185,31 @@ export function WebPortal() {
             : null,
       })
     }
-    const billing = await subscriptionService.billingStatus()
+    let billing = await subscriptionService.billingStatus()
+    if (billing.oneTimePayment) {
+      try {
+        const annualStatus = await paymentService.status(billing.oneTimePayment.orderId)
+        if (annualStatus.status !== 'approved') {
+          const { data: reconciledEntitlement, error: reconciledEntitlementError } = await supabase
+            .schema('commercial')
+            .from('entitlements')
+            .select('state, valid_until, grace_until')
+            .maybeSingle()
+          if (reconciledEntitlementError) throw reconciledEntitlementError
+          if (reconciledEntitlement) {
+            const reconciled = parseEntitlementStatus(reconciledEntitlement)
+            setAccess({ state: reconciled.state, expiresAt: reconciled.expiresAt })
+          }
+          billing = await subscriptionService.billingStatus()
+        }
+      } catch {
+        // A pending provider reconciliation must not prevent account access.
+      }
+    }
     setSubscription(billing.subscription)
     setAnnualPayment(billing.oneTimePayment)
     return billing.subscription
-  }, [subscriptionService, supabase])
+  }, [paymentService, subscriptionService, supabase])
 
   useEffect(() => {
     const onHashChange = () => {
