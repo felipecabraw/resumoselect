@@ -173,6 +173,17 @@ Deno.serve(async (request) => {
     }
     return jsonResponse(request, { received: true, result: data });
   } catch (error) {
+    if (error instanceof Error && error.message === "invalid_webhook_signature") {
+      const signature = request.headers.get("x-signature") ?? "";
+      console.warn("Mercado Pago webhook signature rejected", {
+        hasRequestId: Boolean(request.headers.get("x-request-id")),
+        requestIdLength: request.headers.get("x-request-id")?.length ?? 0,
+        signatureParts: signature.split(",").map((part) => part.split("=")[0]?.trim()),
+        xHeaders: [...request.headers.keys()]
+          .filter((header) => header.startsWith("x-"))
+          .sort(),
+      });
+    }
     return handledError(request, error);
   }
 });
