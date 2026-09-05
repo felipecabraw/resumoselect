@@ -112,6 +112,24 @@ Deno.test("accepts a signed real Order refund without a top-level notification i
   }
 });
 
+Deno.test("accepts a signed real Order update with only its resource id", () => {
+  const notification = parseNotification({
+    action: "order.processed",
+    api_version: "v1",
+    data: { id: "ORDTST01M1QFGME89TAEH0GEPFTBHWZ7" },
+    date_created: "2026-09-05T00:29:27.000Z",
+    live_mode: false,
+    type: "order",
+  });
+
+  if (
+    String(notification.id) !==
+      "order:ORDTST01M1QFGME89TAEH0GEPFTBHWZ7:order.processed:2026-09-05T00:29:27.000Z"
+  ) {
+    throw new Error(`unexpected compact order event id: ${String(notification.id)}`);
+  }
+});
+
 Deno.test("reconciles a previously approved one-time checkout", () => {
   if (!shouldReconcileCheckoutOrder("approved", "one_time")) {
     throw new Error("approved one-time orders must be reconciled");

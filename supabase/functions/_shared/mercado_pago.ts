@@ -235,23 +235,16 @@ function isOfficialOrderSimulatorData(
     Array.isArray(payments);
 }
 
-function isRealOrderResourceWithoutNotificationId(
+function isRealOrderNotificationWithoutNotificationId(
   body: Record<string, unknown>,
   data: Record<string, unknown> | undefined,
 ): boolean {
-  const transactions = data?.transactions;
-  const payments = transactions && typeof transactions === "object"
-    ? (transactions as Record<string, unknown>).payments
-    : undefined;
   return typeof body.action === "string" &&
     /^order\.[a-z_]+$/u.test(body.action) &&
     body.api_version === "v1" &&
     typeof body.date_created === "string" &&
     !Number.isNaN(Date.parse(body.date_created)) &&
-    data?.type === "online" &&
-    data.version === 2 &&
-    typeof data.id === "string" &&
-    Array.isArray(payments);
+    (typeof data?.id === "string" || typeof data?.id === "number");
 }
 
 function isOfficialSubscriptionSimulator(
@@ -948,7 +941,7 @@ export function parseNotification(value: unknown): PaymentNotification {
     isOfficialOrderSimulatorData(data);
   const realOrderResource = !hasNotificationId &&
     type === "order" &&
-    isRealOrderResourceWithoutNotificationId(body, data);
+    isRealOrderNotificationWithoutNotificationId(body, data);
   const officialSubscriptionSimulator = !hasLiveMode &&
     isOfficialSubscriptionSimulator(body, type, data);
   if (
