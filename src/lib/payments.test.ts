@@ -330,7 +330,7 @@ describe('PaymentService', () => {
     }))
     await expect(service.createCheckout('monthly')).rejects.toMatchObject({
       code: 'payments_disabled',
-      message: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+      message: 'Os pagamentos estão indisponíveis temporariamente. Tente novamente em alguns instantes.',
     })
   })
 

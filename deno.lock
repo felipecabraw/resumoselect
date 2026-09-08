@@ -19,6 +19,7 @@
     "packageJson": {
       "dependencies": [
         "npm:@eslint/js@^10.0.1",
+        "npm:@mercadopago/sdk-js@0.0.3",
         "npm:@mercadopago/sdk-react@^1.0.7",
         "npm:@phosphor-icons/react@^2.1.10",
         "npm:@supabase/supabase-js@2.110.8",
@@ -38,6 +39,7 @@
         "npm:clsx@^2.1.1",
         "npm:docx@^9.7.1",
         "npm:dompurify@^3.4.11",
+        "npm:embla-carousel-react@^8.6.0",
         "npm:eslint-plugin-react-hooks@^7.1.1",
         "npm:eslint-plugin-react-refresh@~0.5.2",
         "npm:eslint@^10.3.0",

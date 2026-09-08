@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe('LandingPage sound preview', () => {
   it('offers and plays the new-topic confirmation alongside the other sounds', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
@@ -59,5 +59,17 @@ describe('LandingPage sound preview', () => {
 
     act(() => { topicButton?.click() })
     expect(sounds.playTopicCapturedSound).toHaveBeenCalledOnce()
+  })
+
+  it('does not present the commercial checkout as homologation', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    expect(container.textContent).not.toContain('homologação do checkout')
+    expect(container.textContent).toContain('Checkout disponível no aplicativo')
   })
 })

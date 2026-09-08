@@ -74,7 +74,7 @@ const faqs = [
   },
   {
     question: 'A cobrança já está ativa?',
-    answer: 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão. Quando liberado, o plano mensal será recorrente no cartão e o anual será uma compra única por 12 meses.',
+    answer: 'O teste grátis começa no aplicativo, sem cartão. Depois, você pode escolher o plano mensal recorrente no cartão ou o anual com acesso por 12 meses.',
   },
   {
     question: 'A renovação é automática?',
@@ -428,7 +428,7 @@ export function LandingPage() {
   )
   const billingAnswer = purchaseEnabled
     ? 'A assinatura está disponível depois dos 7 dias gratuitos: mensal por R$ 19,90/mês, com cobrança recorrente no cartão, ou anual por R$ 159,90 em pagamento único por 12 meses, com opção de parcelamento em até 12x no cartão.'
-    : 'A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.'
+    : 'O teste grátis começa no aplicativo, sem cartão. Depois, escolha o plano mensal ou anual na sua conta.'
 
   const playFeedback = async (kind: 'text' | 'image' | 'topic' | 'undo') => {
     if (kind === 'text') await playTextCapturedSound()
@@ -761,10 +761,10 @@ export function LandingPage() {
           <div className="landing-payment-assurance">
             <CreditCard aria-hidden="true" />
             <span>
-              <strong>{purchaseEnabled ? 'Checkout seguro Mercado Pago' : 'Checkout em homologação'}</strong>
+              <strong>{purchaseEnabled ? 'Checkout seguro Mercado Pago' : 'Checkout disponível no aplicativo'}</strong>
               {purchaseEnabled
                 ? 'Pagamento processado fora do ResumoSelect.'
-                : 'Os links de compra serão liberados após os testes de pagamento.'}
+                : 'Crie sua conta e escolha seu plano depois dos 7 dias gratuitos.'}
             </span>
           </div>
         </div>

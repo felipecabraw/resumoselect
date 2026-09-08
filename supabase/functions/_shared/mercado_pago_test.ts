@@ -414,6 +414,30 @@ async function signature(
   return `ts=${timestamp},v1=${hash}`;
 }
 
+async function rawSignature(
+  dataId: string,
+  requestId: string,
+  timestamp: string,
+  secret: string,
+): Promise<string> {
+  const manifest =
+    `id:${dataId};request-id:${requestId};ts:${timestamp};`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest)),
+  );
+  const hash = [...digest]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `ts=${timestamp},v1=${hash}`;
+}
+
 Deno.test("validates Mercado Pago HMAC and rejects tampering", async () => {
   const xSignature = await signature(
     "123456",
@@ -438,6 +462,22 @@ Deno.test("validates Mercado Pago HMAC and rejects tampering", async () => {
     Error,
     "invalid_webhook_signature",
   );
+});
+
+Deno.test("accepts the provider's raw uppercase order id in the HMAC manifest", async () => {
+  const dataId = "ORD01JQ4S4KY8HWQ6NA5PXB65B3D3";
+  const xSignature = await rawSignature(
+    dataId,
+    "request-1",
+    "1704908010",
+    "webhook-secret",
+  );
+  await verifyWebhookSignature({
+    xSignature,
+    xRequestId: "request-1",
+    dataId,
+    secret: "webhook-secret",
+  });
 });
 
 Deno.test("parses payment and subscription notifications", () => {

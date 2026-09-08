@@ -65,7 +65,7 @@ function webAuthErrorMessage(reason: unknown, fallback: string): string {
     web_portal_not_configured: 'O portal web ainda não foi configurado para recuperar a senha.',
     access_status_failed: 'Não foi possível verificar o acesso agora.',
     invalid_server_response: 'O servidor retornou uma resposta inválida. Tente novamente.',
-    payments_disabled: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+    payments_disabled: 'Os pagamentos estão indisponíveis temporariamente. Tente novamente em alguns instantes.',
     checkout_creation_failed: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
     checkout_order_not_found: 'Não encontramos essa tentativa de pagamento. Inicie uma nova compra.',
     checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',

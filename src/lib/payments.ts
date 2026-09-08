@@ -216,7 +216,7 @@ async function serviceError(error: ServiceError, fallback: string): Promise<Paym
   }
   const code = structuredCode ?? error.code ?? fallback
   const friendlyMessages: Record<string, string> = {
-    payments_disabled: 'As assinaturas ainda estão em homologação. O teste grátis continua disponível.',
+    payments_disabled: 'Os pagamentos estão indisponíveis temporariamente. Tente novamente em alguns instantes.',
     checkout_creation_failed: 'Não foi possível preparar o checkout. Tente novamente em alguns instantes.',
     checkout_status_failed: 'Não foi possível consultar o pagamento. Tente novamente em alguns instantes.',
     checkout_order_not_found: 'Não encontramos essa tentativa de pagamento. Inicie uma nova compra.',

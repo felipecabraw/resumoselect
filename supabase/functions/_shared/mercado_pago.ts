@@ -1018,8 +1018,6 @@ export async function verifyWebhookSignature(input: {
     throw new Error("invalid_webhook_signature");
   }
   const { timestamp, hash } = parseSignature(input.xSignature);
-  const manifest =
-    `id:${input.dataId.toLowerCase()};request-id:${input.xRequestId};ts:${timestamp};`;
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(input.secret),
@@ -1027,10 +1025,21 @@ export async function verifyWebhookSignature(input: {
     false,
     ["sign"],
   );
-  const calculated = hex(
-    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest)),
-  );
-  if (!constantTimeHexEquals(calculated, hash)) {
+  const manifests = [
+    `id:${input.dataId};request-id:${input.xRequestId};ts:${timestamp};`,
+  ];
+  const lowerDataId = input.dataId.toLowerCase();
+  if (lowerDataId !== input.dataId) {
+    manifests.push(
+      `id:${lowerDataId};request-id:${input.xRequestId};ts:${timestamp};`,
+    );
+  }
+  const calculated = await Promise.all(manifests.map(async (manifest) =>
+    hex(
+      await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest)),
+    )
+  ));
+  if (!calculated.some((candidate) => constantTimeHexEquals(candidate, hash))) {
     throw new Error("invalid_webhook_signature");
   }
 }

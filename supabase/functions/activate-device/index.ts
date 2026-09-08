@@ -1,4 +1,8 @@
-import { createRequestClient, requireUser } from "../_shared/auth.ts";
+import {
+  createAdminClient,
+  createRequestClient,
+  requireUser,
+} from "../_shared/auth.ts";
 import { handledError } from "../_shared/errors.ts";
 import { jsonResponse, methodGuard } from "../_shared/http.ts";
 import { parseDeviceInput } from "../_shared/input.ts";
@@ -9,11 +13,12 @@ Deno.serve(async (request) => {
 
   try {
     const client = createRequestClient(request);
-    await requireUser(request, client);
+    const user = await requireUser(request, client);
     const input = parseDeviceInput(await request.json());
-    const { data, error } = await client
+    const { data, error } = await createAdminClient()
       .schema("commercial")
-      .rpc("activate_device", {
+      .rpc("activate_device_for_user", {
+        p_user_id: user.id,
         p_device_hash: input.deviceHash,
         p_display_name: input.displayName,
       });
