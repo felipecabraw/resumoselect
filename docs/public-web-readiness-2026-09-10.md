@@ -15,7 +15,7 @@ Escopo: implementação local aprovada. Produção ainda não promovida. A Verce
 | Loading e erros | Estados existentes de autenticação/checkout preservados e regressões aprovadas. |
 | Agradecimento | `/obrigado`, integrado ao CTA de download, sem conceder licença ou confirmar pagamento. |
 | Privacidade e Termos | Páginas HTML acessíveis geradas a partir dos Markdown; fatos de renovação mensal e analytics atualizados. Revisão jurídica/fiscal detalhada continua adiada pelo proprietário. |
-| Cookies | Aceitar/recusar, preferência persistente, reabertura, revogação e sincronização entre abas. |
+| Cookies | CookieConsent v3 em faixa responsiva de largura total, com texto pt-BR, aceitar/recusar, painel de preferências, revogação e limpeza automática dos cookies opcionais. |
 | Analytics | Código GA4 implementado e testado. Falta ID `G-...`, configuração da propriedade e prova de pageview recebido. |
 | Contato | E-mail existente `felipecabraw@gmail.com` preservado e acessível. Não foi inventado endereço físico/fiscal. |
 | Compressão | Capturas de 1.069.724 bytes para 353.662 bytes em WebP, redução aproximada de 67%; originais preservados. |
