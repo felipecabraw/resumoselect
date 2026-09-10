@@ -488,6 +488,7 @@ export function WebPortal() {
   }, [subscriptionService])
 
   if (route.name === 'home') return <LandingPage />
+  if (route.name === 'notFound') return <main className="public-article"><h1>Página não encontrada</h1><p>Confira o endereço ou volte ao início.</p><a href="/">Voltar ao início</a></main>
   const callbackPending = window.location.pathname === '/auth/callback'
     && (hasGoogleAuthCallbackCode() || hasPasswordRecoveryCallback())
   if (loading || route.name === 'callback' || callbackPending) {

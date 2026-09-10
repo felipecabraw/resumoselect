@@ -1,7 +1,7 @@
 export type WebPlan = 'monthly' | 'annual'
 
 export type WebRoute = {
-  name: 'home' | 'auth' | 'checkout' | 'account' | 'callback'
+  name: 'home' | 'auth' | 'checkout' | 'account' | 'callback' | 'notFound'
   plan: WebPlan | null
   orderId?: string
 }
@@ -32,6 +32,6 @@ export function parseWebRoute(hash: string): WebRoute {
     case 'auth/callback':
       return { name: 'callback', plan }
     default:
-      return { name: 'home', plan: null }
+      return { name: path === '' || path === 'inicio' ? 'home' : 'notFound', plan: null }
   }
 }

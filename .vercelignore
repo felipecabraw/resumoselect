@@ -6,3 +6,8 @@ src-tauri/target-*
 .git
 .codex
 .env*
+.codex-build*
+outputs
+media
+docs/security-audit
+public/social

@@ -1,7 +1,7 @@
 # Política de Privacidade — ResumoSelect Pro
 
-Versão do documento: 0.5.0-beta.4
-Última atualização: 12 de agosto de 2026.
+Versão do documento: 0.5.0-beta.10
+Última atualização: 9 de setembro de 2026.
 
 Esta Política explica quais dados são tratados pelo ResumoSelect Pro, para
 quais finalidades e quais escolhas estão disponíveis para o usuário. Ela se
@@ -22,7 +22,7 @@ identidade do solicitante e proteger a conta contra acesso indevido.
 
 ### 2.1 Conta e autenticação
 
-Podem ser tratados o endereço de e-mail, o identificador da conta, o estado de
+Podem ser tratados o nome informado no cadastro ou pelo provedor Google, o endereço de e-mail, o identificador da conta, o estado de
 confirmação do e-mail e os dados técnicos necessários para manter a sessão.
 Senhas não são exibidas ao aplicativo nem armazenadas por ele em texto aberto.
 
@@ -54,6 +54,22 @@ da proteção da conta do Windows e das permissões do sistema.
 
 ## 3. Finalidades
 
+### Cookies e medição opcional do site
+
+O site armazena localmente sua escolha de cookies. O acesso à conta utiliza
+armazenamento essencial para manter a sessão. Com sua autorização, e quando
+configurado, o Google Analytics 4 mede visitas às páginas públicas por meio de
+cookies. Antes da autorização ou após a recusa, a integração não é carregada.
+
+Você pode recusar os cookies opcionais ou revogar a autorização em
+**Preferências de cookies**. Isso não impede o uso do serviço. A integração
+foi limitada às páginas públicas: não envia conteúdo dos resumos, e-mail,
+nome, identificadores de pedidos ou códigos de autenticação. Dados técnicos
+da conexão podem ser tratados pelo Google para prestar o serviço de medição.
+Os recursos publicitários e de personalização de anúncios ficam desativados.
+
+### Uso dos dados de serviço
+
 Os dados são tratados somente na medida necessária para:
 
 - criar e autenticar a conta;
@@ -78,6 +94,10 @@ utilizada:
   a política do próprio provedor; e
 - **GitHub Releases:** distribuição dos instaladores assinados e dos metadados
   necessários ao mecanismo de atualização.
+- **Brevo:** entrega de e-mails de confirmação e recuperação de conta;
+- **Vercel:** hospedagem do site e processamento técnico das solicitações web;
+- **Google:** autenticação quando você escolhe entrar com Google e medição
+  opcional de visitas públicas quando autorizada e configurada.
 
 O ResumoSelect não vende dados pessoais. Dados poderão ser conservados ou
 fornecidos quando necessário para cumprir obrigação legal, exercer direitos ou
@@ -115,5 +135,5 @@ prestadores ou nas exigências legais. A versão vigente ficará identificada pe
 data de atualização. Mudanças relevantes serão comunicadas por meio adequado,
 quando necessário.
 
-Esta Política acompanha a versão beta 0.5.0-beta.4 e poderá ser aperfeiçoada
+Esta Política acompanha a versão beta 0.5.0-beta.10 e poderá ser aperfeiçoada
 antes da oferta comercial definitiva.

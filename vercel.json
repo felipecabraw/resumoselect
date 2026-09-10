@@ -3,7 +3,9 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "cleanUrls": true,
+  "headers": [{ "source": "/auth/callback", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/auth/callback", "destination": "/" }
   ]
 }

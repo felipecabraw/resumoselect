@@ -15,7 +15,7 @@ describe('web portal routes', () => {
   it('only accepts known plans and routes', () => {
     expect(parseWebRoute('#/assinar?plan=monthly')).toEqual({ name: 'checkout', plan: 'monthly' })
     expect(parseWebRoute('#/assinar?plan=invalid')).toEqual({ name: 'checkout', plan: null })
-    expect(parseWebRoute('#/unknown')).toEqual({ name: 'home', plan: null })
+    expect(parseWebRoute('#/unknown')).toEqual({ name: 'notFound', plan: null })
   })
 
   it('keeps only a valid checkout order id across the login redirect', () => {

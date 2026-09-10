@@ -1,7 +1,7 @@
 # Termos de Uso — ResumoSelect Pro
 
-Versão do documento: 0.5.0-beta.4
-Última atualização: 12 de agosto de 2026.
+Versão do documento: 0.5.0-beta.10
+Última atualização: 9 de setembro de 2026.
 
 Estes Termos estabelecem as condições de uso do ResumoSelect Pro, aplicativo
 para Windows destinado à captura, organização, edição e exportação de resumos.
@@ -31,14 +31,14 @@ observadas as condições da concessão e a integridade da licença instalada.
 
 ## 3. Planos e pagamento
 
-- **Mensal:** R$ 19,90 por 30 dias de acesso;
+- **Mensal:** R$ 19,90 por mês, com cobrança recorrente no cartão até o cancelamento da renovação;
 - **Anual:** R$ 159,90 por 365 dias de acesso, com parcelamento em até 12 vezes
   no cartão, conforme as opções exibidas no checkout.
 
 O pagamento é iniciado no ambiente externo do Mercado Pago. O acesso pago é
-ativado depois que o servidor confirma a aprovação do pedido. Na versão beta
-0.5.0-beta.4 não há renovação automática: cada novo período depende de uma
-nova compra confirmada.
+ativado depois que o servidor confirma a aprovação do pedido. O plano mensal
+renova automaticamente até o cancelamento. O plano anual é um pagamento único
+por 365 dias, sem renovação automática.
 
 Pedidos de cancelamento, reembolso ou contestação serão analisados conforme a
 legislação aplicável, o estado do pedido e as regras do meio de pagamento. Nada
@@ -109,5 +109,5 @@ atualização e passará a valer para novos usos após sua publicação.
 
 Dúvidas sobre estes Termos, pagamentos ou acesso: **felipecabraw@gmail.com**.
 
-Estes Termos acompanham a versão beta 0.5.0-beta.4 e poderão ser aperfeiçoados
+Estes Termos acompanham a versão beta 0.5.0-beta.10 e poderão ser aperfeiçoados
 antes da oferta comercial definitiva.
