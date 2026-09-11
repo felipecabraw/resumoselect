@@ -905,13 +905,19 @@ export function LandingPage() {
           <img src="/app-icon.png" alt="" width="38" height="38" loading="lazy" />
           <span><strong>ResumoSelect</strong><small>Desenvolvido por @felipecabraw</small></span>
         </a>
-        <div>
+        <div className="landing-footer-links">
           <a href="/privacidade">Privacidade</a>
           <a href="/termos">Termos de Uso</a>
           <a href="#perguntas">Perguntas</a>
           <a href="mailto:felipecabraw@gmail.com">Suporte</a>
         </div>
         <small>Aplicativo para Windows. Todos os direitos reservados.</small>
+        <div className="landing-footer-cookie">
+          <span>Este site utiliza cookies.</span>
+          <button type="button" data-cookie-preferences>
+            Configurar cookies
+          </button>
+        </div>
       </footer>
       <aside className="landing-mobile-cta" aria-label="Comece com o ResumoSelect">
         <CommercialLink className="landing-button landing-button-primary">Começar 7 dias grátis <ArrowRight aria-hidden="true" /></CommercialLink>

@@ -1058,14 +1058,14 @@ summary:focus-visible {
   color: var(--landing-muted);
 }
 
-.landing-footer > div {
+.landing-footer-links {
   display: flex;
   gap: 22px;
   font-size: 12px;
   font-weight: 700;
 }
 
-.landing-footer > div a:hover {
+.landing-footer-links a:hover {
   color: var(--landing-ink);
 }
 
@@ -1074,6 +1074,39 @@ summary:focus-visible {
   font-size: 10px;
   line-height: 1.5;
   text-align: right;
+}
+
+.landing-footer-cookie {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0 22px;
+  border-top: 1px solid var(--landing-line);
+  color: var(--landing-muted);
+  font-size: 10px;
+}
+
+.landing-footer-cookie button {
+  border: 1px solid color-mix(in srgb, var(--landing-accent) 44%, var(--landing-line));
+  border-radius: 999px;
+  padding: 8px 12px;
+  color: var(--landing-accent-dark);
+  background: transparent;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, translate 180ms ease;
+}
+
+.landing-footer-cookie button:hover {
+  border-color: var(--landing-accent);
+  background: var(--landing-accent-soft);
+}
+
+.landing-footer-cookie button:active {
+  translate: 0 1px;
 }
 
 [data-reveal] {
@@ -1429,7 +1462,7 @@ summary:focus-visible {
     padding: 34px 0;
   }
 
-  .landing-footer > div {
+  .landing-footer-links {
     flex-wrap: wrap;
   }
 

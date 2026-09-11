@@ -22,7 +22,7 @@ function publicHeader() {
 }
 
 function publicFooter() {
-  return '<footer class="public-footer"><div class="public-footer-inner"><div class="public-footer-brand"><a class="public-brand public-brand-footer" href="/" aria-label="ResumoSelect, início"><span class="public-brand-mark"><img src="/app-icon.png" width="30" height="30" alt=""></span><span class="public-brand-copy"><strong>ResumoSelect</strong><small>Documentação pública</small></span></a><p>Informações claras para usar o aplicativo com segurança.</p></div><nav class="public-footer-links" aria-label="Links institucionais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></nav></div></footer>'
+  return '<footer class="public-footer"><div class="public-footer-inner"><div class="public-footer-brand"><a class="public-brand public-brand-footer" href="/" aria-label="ResumoSelect, início"><span class="public-brand-mark"><img src="/app-icon.png" width="30" height="30" alt=""></span><span class="public-brand-copy"><strong>ResumoSelect</strong><small>Documentação pública</small></span></a><p>Informações claras para usar o aplicativo com segurança.</p></div><nav class="public-footer-links" aria-label="Links institucionais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></nav><div class="public-footer-cookie"><span>Este site utiliza cookies.</span><button class="public-cookie-button" type="button" data-cookie-preferences>Configurar cookies</button></div></div></footer>'
 }
 
 export function publicPages(): Plugin {
