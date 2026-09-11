@@ -72,4 +72,23 @@ describe('LandingPage sound preview', () => {
     expect(container.textContent).not.toContain('homologação do checkout')
     expect(container.textContent).toContain('Checkout disponível no aplicativo')
   })
+
+  it('presents diverse study stories as clearly fictional examples', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const section = container.querySelector('#depoimentos')
+    expect(section?.textContent).toContain('exemplos fictícios')
+    expect(section?.querySelectorAll('.landing-testimonial-slide')).toHaveLength(5)
+    expect(section?.textContent).toContain('Salvador, BA')
+    expect(section?.textContent).toContain('Recife, PE')
+    expect(section?.textContent).toContain('Curitiba, PR')
+    expect(section?.textContent).toContain('Goiânia, GO')
+    expect(section?.textContent).toContain('Belém, PA')
+    expect(section?.textContent).not.toContain('avaliação autorizada em breve')
+  })
 })

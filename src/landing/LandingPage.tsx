@@ -279,30 +279,45 @@ function LandingHeroCarousel() {
 }
 
 type TestimonialCard = {
-  eyebrow: string
+  state: string
   title: string
   body: string
-  role: string
+  name: string
+  profile: string
+  location: string
+  initials: string
 }
 
 const testimonialCards: TestimonialCard[] = [
   {
-    eyebrow: 'Relato em coleta',
-    title: 'Conte como você transforma leitura em revisão.',
-    body: 'Estamos reunindo avaliações autorizadas de estudantes da versão beta. O seu relato entra aqui com contexto real, sem frase inventada.',
-    role: 'Estudante beta',
+    state: 'Bahia',
+    title: 'Meus PDFs deixaram de ser um monte de marcações soltas.',
+    body: 'Eu costumava destacar quase tudo e depois não sabia por onde revisar. No exemplo, Larissa usa as capturas para montar tópicos enquanto lê e termina com um material bem mais fácil de retomar na semana seguinte.',
+    name: 'Larissa M.', profile: 'Concurso público', location: 'Salvador, BA', initials: 'LM',
   },
   {
-    eyebrow: 'Relato em coleta',
-    title: 'Mostre o que mudou no seu tempo de estudo.',
-    body: 'Queremos registrar experiências sobre captura, organização e exportação — sempre com nome, curso e imagem somente se você autorizar.',
-    role: 'Estudante beta',
+    state: 'Pernambuco',
+    title: 'Consigo juntar doutrina, lei e minhas observações no mesmo resumo.',
+    body: 'Camila alterna entre livros digitais e aulas. As capturas de texto e imagem ajudam a reunir as fontes sem perder a ordem, e a exportação em PDF vira uma base única para a revisão antes das provas.',
+    name: 'Camila R.', profile: 'Graduação em Direito', location: 'Recife, PE', initials: 'CR',
   },
   {
-    eyebrow: 'Relato em coleta',
-    title: 'Ajude outro aluno a estudar com mais clareza.',
-    body: 'Depois de testar o aplicativo, envie seu feedback. Publicaremos apenas depoimentos verificáveis e aprovados por quem escreveu.',
-    role: 'Estudante beta',
+    state: 'Paraná',
+    title: 'A revisão ficou menos cansativa porque o resumo segue meu raciocínio.',
+    body: 'Bruno organiza cada assunto em blocos curtos, acrescenta imagens só quando ajudam e usa a busca para localizar conceitos. O ganho do cenário está na clareza do material, sem promessa de nota ou aprovação.',
+    name: 'Bruno A.', profile: 'Residência multiprofissional', location: 'Curitiba, PR', initials: 'BA',
+  },
+  {
+    state: 'Goiás',
+    title: 'Parei de abrir cinco arquivos diferentes para revisar uma matéria.',
+    body: 'João usa tópicos para separar teoria, exemplos e erros de exercícios. Com tudo no mesmo documento, ele consegue voltar ao ponto exato que precisa reforçar sem reconstruir o estudo a cada sessão.',
+    name: 'João V.', profile: 'Preparação para o ENEM', location: 'Goiânia, GO', initials: 'JV',
+  },
+  {
+    state: 'Pará',
+    title: 'O histórico me dá liberdade para reorganizar sem medo de perder conteúdo.',
+    body: 'Marina trabalha com textos longos e muitas referências. No cenário, ela testa estruturas diferentes, volta a versões anteriores quando necessário e mantém um backup antes de fechar o material final.',
+    name: 'Marina S.', profile: 'Pós-graduação', location: 'Belém, PA', initials: 'MS',
   },
 ]
 
@@ -332,23 +347,33 @@ function LandingTestimonialsCarousel() {
     emblaApi?.scrollTo(index)
   }
 
+  const handleTestimonialKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      emblaApi?.scrollNext()
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      emblaApi?.scrollPrev()
+    }
+  }
+
   return (
-    <div className="landing-testimonials-carousel" aria-label="Depoimentos de estudantes em coleta">
+    <div className="landing-testimonials-carousel" role="region" aria-roledescription="carrossel" aria-label="Exemplos ilustrativos de rotinas de estudo" tabIndex={0} onKeyDown={handleTestimonialKeyDown}>
       <div className="landing-testimonials-viewport" ref={emblaRef}>
         <div className="landing-testimonials-container">
           {testimonialCards.map((testimonial, index) => (
-            <article className="landing-testimonial-slide" key={testimonial.title}>
+            <article className="landing-testimonial-slide" key={testimonial.name} aria-label={`${index + 1} de ${testimonialCards.length}: ${testimonial.name}`}>
               <div className="landing-testimonial-card">
                 <div className="landing-testimonial-card-topline">
-                  <span>{testimonial.eyebrow}</span>
+                  <span>Perfil ilustrativo · {testimonial.state}</span>
                   <span>0{index + 1}</span>
                 </div>
                 <div className="landing-testimonial-quote-mark" aria-hidden="true">“</div>
                 <h3>{testimonial.title}</h3>
                 <p>{testimonial.body}</p>
                 <footer>
-                  <span className="landing-testimonial-avatar" aria-hidden="true">RS</span>
-                  <span><strong>{testimonial.role}</strong><small>avaliação autorizada em breve</small></span>
+                  <span className="landing-testimonial-avatar" aria-hidden="true">{testimonial.initials}</span>
+                  <span><strong>{testimonial.name}</strong><small>{testimonial.profile} · {testimonial.location}</small><em>Personagem fictício</em></span>
                 </footer>
               </div>
             </article>
@@ -360,7 +385,7 @@ function LandingTestimonialsCarousel() {
           {testimonialCards.map((testimonial, index) => (
             <button
               className={`landing-testimonials-dot${index === activeIndex ? ' is-active' : ''}`}
-              key={testimonial.title}
+              key={testimonial.name}
               type="button"
               aria-label={`Ver cartão ${index + 1}`}
               aria-current={index === activeIndex ? 'true' : undefined}
@@ -369,10 +394,10 @@ function LandingTestimonialsCarousel() {
           ))}
         </div>
         <div className="landing-testimonials-controls">
-          <button type="button" aria-label="Depoimento anterior" onClick={() => emblaApi?.scrollPrev()}>
+          <button type="button" aria-label="Exemplo anterior" onClick={() => emblaApi?.scrollPrev()}>
             <CaretLeft aria-hidden="true" weight="bold" />
           </button>
-          <button type="button" aria-label="Próximo depoimento" onClick={() => emblaApi?.scrollNext()}>
+          <button type="button" aria-label="Próximo exemplo" onClick={() => emblaApi?.scrollNext()}>
             <CaretRight aria-hidden="true" weight="bold" />
           </button>
         </div>
@@ -618,10 +643,10 @@ export function LandingPage() {
 
       <section id="depoimentos" className="landing-section landing-testimonials">
         <div className="landing-testimonials-intro" data-reveal>
-          <span className="landing-eyebrow">Experiências reais, sem maquiagem</span>
-          <h2>A prova vem de quem estuda.</h2>
-          <p>Estamos abrindo a beta para estudantes que querem transformar leitura em revisão. Os depoimentos entram aqui somente depois do teste e da autorização de quem escreveu.</p>
-          <a className="landing-button landing-button-secondary" href="mailto:felipecabraw@gmail.com?subject=Depoimento%20ResumoSelect">Quero enviar meu feedback <ArrowRight aria-hidden="true" weight="bold" /></a>
+          <span className="landing-eyebrow">Cenários de estudo pelo Brasil</span>
+          <h2>Rotinas diferentes. Um material mais claro para revisar.</h2>
+          <p>Os relatos abaixo são exemplos fictícios de como estudantes podem incorporar o ResumoSelect à rotina. Eles não representam clientes, resultados comprovados ou promessas de desempenho.</p>
+          <a className="landing-button landing-button-secondary" href="mailto:felipecabraw@gmail.com?subject=Relato%20real%20sobre%20o%20ResumoSelect">Testou? Envie um relato real <ArrowRight aria-hidden="true" weight="bold" /></a>
         </div>
         <LandingTestimonialsCarousel />
       </section>
