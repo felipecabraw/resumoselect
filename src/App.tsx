@@ -2268,16 +2268,20 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
       title: 'Termos e privacidade',
       intro: 'Este resumo apresenta, em linguagem direta, como o ResumoSelect Pro trata dados, oferece acesso e processa pagamentos nesta versão beta.',
       facts: [
-        { label: 'Atualização', value: '12 de agosto de 2026' },
+        { label: 'Responsável', value: 'FELIPE CABRAL FAGUNDES BEZERRA' },
+        { label: 'CPF', value: '04864817430' },
+        { label: 'Atualização', value: '11 de setembro de 2026' },
         { label: 'Documentos', value: 'Mantidos neste computador' },
         { label: 'Pagamento', value: 'Mercado Pago' },
         { label: 'Contato', value: 'felipecabraw@gmail.com' },
       ],
       sections: [
+        { title: 'Responsável pelo serviço', body: 'O ResumoSelect Pro é desenvolvido por FELIPE CABRAL FAGUNDES BEZERRA, CPF 04864817430, com endereço na Av. Romualdo Galvão, 2235, Natal/RN. O canal de contato é felipecabraw@gmail.com.' },
         { title: 'Conta e acesso', body: 'O cadastro usa e-mail e senha. Novas contas elegíveis recebem sete dias gratuitos, sem cartão. O plano mensal custa R$ 19,90 por mês, com cobrança recorrente no cartão. O anual custa R$ 159,90 em pagamento único por 365 dias, sem renovação automática.' },
         { title: 'Dados e armazenamento', body: 'Textos, imagens, títulos, histórico e preferências permanecem no computador e não são enviados ao Supabase. O serviço remoto trata dados de conta, acesso, licença, dispositivos e um identificador não reversível da instalação. Backups podem conter material confidencial e não têm criptografia própria.' },
         { title: 'Pagamentos e atualizações', body: 'O checkout ocorre no ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena o número completo do cartão ou o CVV. O aplicativo consulta a internet para autenticação, acesso, licenças, pagamento e atualizações.' },
-        { title: 'Direitos e contato', body: `Solicitações sobre conta, privacidade, correção, exclusão ou informações sobre o tratamento podem ser enviadas para felipecabraw@gmail.com. Este documento acompanha a versão ${__APP_VERSION__} e poderá ser atualizado quando o serviço evoluir.` },
+        { title: 'Propriedade intelectual', body: 'O aplicativo, código, marca, interface e materiais associados são protegidos pelas Leis 9.609/1998 e 9.610/1998. Sem autorização, não é permitido copiar, compartilhar, vender, modificar, fraudar licenças, fazer engenharia reversa ou burlar autenticação e atualizações, ressalvadas as exceções legais. A violação pode gerar medidas civis e, quando presentes os requisitos legais, responsabilidade penal.' },
+        { title: 'Direitos e contato', body: `Solicitações sobre conta, privacidade, correção, exclusão ou informações sobre o tratamento, nos termos da LGPD, podem ser enviadas para felipecabraw@gmail.com. Este documento acompanha a versão ${__APP_VERSION__} e poderá ser atualizado quando o serviço evoluir.` },
       ],
     },
   }

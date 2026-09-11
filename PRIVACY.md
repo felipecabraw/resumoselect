@@ -1,7 +1,7 @@
 # Política de Privacidade — ResumoSelect Pro
 
 Versão do documento: 0.5.0-beta.10
-Última atualização: 9 de setembro de 2026.
+Última atualização: 11 de setembro de 2026.
 
 Esta Política explica quais dados são tratados pelo ResumoSelect Pro, para
 quais finalidades e quais escolhas estão disponíveis para o usuário. Ela se
@@ -10,13 +10,20 @@ licenciamento, aos pagamentos e ao mecanismo de atualização.
 
 ## 1. Responsável e contato
 
-O serviço ResumoSelect Pro mantém este canal para solicitações relacionadas a
-conta, privacidade e tratamento de dados:
+O serviço ResumoSelect Pro é desenvolvido e disponibilizado por FELIPE CABRAL
+FAGUNDES BEZERRA, responsável pelo serviço e controlador do tratamento de dados
+nas operações em que decide as finalidades e os meios do tratamento:
 
-**E-mail:** felipecabraw@gmail.com
+- **CPF:** 04864817430;
+- **Endereço:** Av. Romualdo Galvão, 2235, Natal/RN;
+- **E-mail:** felipecabraw@gmail.com.
 
-Ao enviar uma solicitação, poderemos pedir informações mínimas para confirmar a
-identidade do solicitante e proteger a conta contra acesso indevido.
+Este é o canal para solicitações relacionadas a conta, privacidade e tratamento
+de dados. Ao enviar uma solicitação, poderemos pedir informações mínimas para
+confirmar a identidade do solicitante e proteger a conta contra acesso indevido.
+
+O tratamento observa a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados
+Pessoais — LGPD), sem prejuízo de outras normas aplicáveis.
 
 ## 2. Dados tratados
 
@@ -53,6 +60,20 @@ Backups automáticos e manuais podem conter material confidencial. Eles ficam em
 da proteção da conta do Windows e das permissões do sistema.
 
 ## 3. Finalidades
+
+### Bases legais
+
+As bases legais são avaliadas conforme a operação e a finalidade, nos termos do
+art. 7º da LGPD. Em geral, podem incluir:
+
+- consentimento para cookies opcionais e medição pública, que pode ser revogado;
+- execução de contrato ou de procedimentos preliminares para cadastro, acesso,
+  licenças e pagamentos;
+- cumprimento de obrigação legal ou regulatória e conservação de registros;
+- exercício regular de direitos em processos judiciais, administrativos ou
+  arbitrais; e
+- legítimo interesse para segurança, prevenção de fraude e suporte, quando
+  necessário, proporcional e compatível com os direitos do titular.
 
 ### Cookies e medição opcional do site
 
@@ -103,6 +124,10 @@ O ResumoSelect não vende dados pessoais. Dados poderão ser conservados ou
 fornecidos quando necessário para cumprir obrigação legal, exercer direitos ou
 atender uma requisição válida de autoridade competente.
 
+Quando houver transferência internacional de dados por algum prestador, ela
+será realizada conforme as hipóteses, garantias e requisitos previstos na LGPD e
+na regulamentação aplicável.
+
 ## 5. Armazenamento e segurança
 
 Sessões e licenças locais usam o Windows Credential Manager quando essa função
@@ -122,11 +147,18 @@ que possam precisar ser conservados para essas finalidades.
 
 ## 7. Direitos do titular
 
-Nos limites da legislação aplicável, o titular pode solicitar confirmação da
-existência de tratamento, acesso, correção, atualização, informação sobre o uso
-compartilhado, eliminação de dados tratados com base em consentimento e outras
-medidas previstas na Lei Geral de Proteção de Dados Pessoais. O pedido deve ser
-enviado ao e-mail indicado na seção 1.
+Nos limites da legislação aplicável, especialmente do art. 18 da LGPD, o titular
+pode solicitar confirmação da existência de tratamento, acesso aos dados,
+correção de dados incompletos, inexatos ou desatualizados, anonimização,
+bloqueio ou eliminação de dados desnecessários ou tratados em desconformidade,
+portabilidade quando regulamentada, informação sobre compartilhamentos,
+revogação do consentimento, eliminação dos dados tratados com base em
+consentimento e revisão das informações cabíveis sobre o tratamento.
+
+O exercício de direitos pode estar sujeito às limitações legais de conservação
+de dados para cumprimento de obrigação, segurança, prevenção de fraude ou
+exercício regular de direitos. O pedido deve ser enviado ao e-mail indicado na
+seção 1.
 
 ## 8. Atualizações desta Política
 
