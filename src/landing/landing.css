@@ -2899,7 +2899,7 @@ summary:focus-visible {
   font-weight: 400;
 }
 
-/* Study scenarios: Embla carousel with transparent fictional personas. */
+/* Study scenarios: Embla carousel with generic, non-attributed use cases. */
 .landing-testimonials {
   display: grid;
   grid-template-columns: 1fr;
@@ -2978,14 +2978,6 @@ summary:focus-visible {
   color: var(--landing-muted);
 }
 
-.landing-testimonial-quote-mark {
-  margin-top: 28px;
-  color: var(--landing-accent);
-  font-family: Georgia, serif;
-  font-size: 70px;
-  line-height: .6;
-}
-
 .landing-testimonial-card h3 {
   max-width: 20ch;
   margin-top: 22px;
@@ -3016,8 +3008,7 @@ summary:focus-visible {
 
 .landing-testimonial-card footer > span:last-child,
 .landing-testimonial-card footer strong,
-.landing-testimonial-card footer small,
-.landing-testimonial-card footer em {
+.landing-testimonial-card footer small {
   display: block;
 }
 
@@ -3044,17 +3035,6 @@ summary:focus-visible {
   margin-top: 3px;
   color: var(--landing-muted);
   font-size: 10px;
-}
-
-.landing-testimonial-card footer em {
-  margin-top: 5px;
-  color: var(--landing-accent-dark);
-  font-family: var(--landing-mono);
-  font-size: 8px;
-  font-style: normal;
-  font-weight: 800;
-  letter-spacing: .06em;
-  text-transform: uppercase;
 }
 
 .landing-testimonials-toolbar {

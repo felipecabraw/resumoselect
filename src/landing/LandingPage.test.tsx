@@ -73,7 +73,7 @@ describe('LandingPage sound preview', () => {
     expect(container.textContent).toContain('Checkout disponível no aplicativo')
   })
 
-  it('presents diverse study stories as clearly fictional examples', () => {
+  it('presents study routines without attributing invented stories to people', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     container = document.createElement('div')
     document.body.append(container)
@@ -82,13 +82,15 @@ describe('LandingPage sound preview', () => {
     act(() => { root.render(<LandingPage />) })
 
     const section = container.querySelector('#depoimentos')
-    expect(section?.textContent).toContain('exemplos fictícios')
+    expect(section?.textContent).toContain('Exemplos de uso por rotina de estudo')
     expect(section?.querySelectorAll('.landing-testimonial-slide')).toHaveLength(5)
-    expect(section?.textContent).toContain('Salvador, BA')
-    expect(section?.textContent).toContain('Recife, PE')
-    expect(section?.textContent).toContain('Curitiba, PR')
-    expect(section?.textContent).toContain('Goiânia, GO')
-    expect(section?.textContent).toContain('Belém, PA')
-    expect(section?.textContent).not.toContain('avaliação autorizada em breve')
+    expect(section?.textContent).toContain('Organização de leituras extensas')
+    expect(section?.textContent).toContain('Revisão antes da prova')
+    expect(section?.textContent).toContain('Doutrina, lei e observações')
+    expect(section?.textContent).toContain('Envie um relato real')
+    expect(section?.querySelectorAll('.landing-testimonial-quote-mark')).toHaveLength(0)
+    expect(section?.textContent).not.toContain('Salvador, BA')
+    expect(section?.textContent).not.toContain('Perfil ilustrativo')
+    expect(section?.textContent).not.toContain('Personagem fictício')
   })
 })

@@ -44,7 +44,7 @@ const navigation = [
   { label: 'Como funciona', href: '#como-funciona' },
   { label: 'Recursos', href: '#recursos' },
   { label: 'Planos', href: '#preco' },
-  { label: 'Depoimentos', href: '#depoimentos' },
+  { label: 'Exemplos de uso', href: '#depoimentos' },
   { label: 'Perguntas', href: '#perguntas' },
 ]
 
@@ -279,45 +279,36 @@ function LandingHeroCarousel() {
 }
 
 type TestimonialCard = {
-  state: string
+  category: string
   title: string
   body: string
-  name: string
-  profile: string
-  location: string
-  initials: string
 }
 
 const testimonialCards: TestimonialCard[] = [
   {
-    state: 'Bahia',
-    title: 'Meus PDFs deixaram de ser um monte de marcações soltas.',
-    body: 'Eu costumava destacar quase tudo e depois não sabia por onde revisar. No exemplo, Larissa usa as capturas para montar tópicos enquanto lê e termina com um material bem mais fácil de retomar na semana seguinte.',
-    name: 'Larissa M.', profile: 'Concurso público', location: 'Salvador, BA', initials: 'LM',
+    category: 'Organização de leituras extensas',
+    title: 'Transforme marcações soltas em uma sequência de revisão.',
+    body: 'Capture os trechos importantes enquanto lê, agrupe conceitos relacionados e retome o material com uma ordem que faça sentido para a sua rotina.',
   },
   {
-    state: 'Pernambuco',
-    title: 'Consigo juntar doutrina, lei e minhas observações no mesmo resumo.',
-    body: 'Camila alterna entre livros digitais e aulas. As capturas de texto e imagem ajudam a reunir as fontes sem perder a ordem, e a exportação em PDF vira uma base única para a revisão antes das provas.',
-    name: 'Camila R.', profile: 'Graduação em Direito', location: 'Recife, PE', initials: 'CR',
+    category: 'Revisão antes da prova',
+    title: 'Reúna teoria, exemplos e pontos de atenção no mesmo resumo.',
+    body: 'Alterne entre textos e imagens sem perder a ordem da pesquisa. Ao final, exporte um material único para revisar com mais clareza.',
   },
   {
-    state: 'Paraná',
-    title: 'A revisão ficou menos cansativa porque o resumo segue meu raciocínio.',
-    body: 'Bruno organiza cada assunto em blocos curtos, acrescenta imagens só quando ajudam e usa a busca para localizar conceitos. O ganho do cenário está na clareza do material, sem promessa de nota ou aprovação.',
-    name: 'Bruno A.', profile: 'Residência multiprofissional', location: 'Curitiba, PR', initials: 'BA',
+    category: 'Doutrina, lei e observações',
+    title: 'Mantenha fontes diferentes dentro do mesmo fluxo de estudo.',
+    body: 'Separe fundamentos, exemplos e suas próprias observações em blocos curtos. A busca ajuda a reencontrar o conceito quando chegar a hora de revisar.',
   },
   {
-    state: 'Goiás',
-    title: 'Parei de abrir cinco arquivos diferentes para revisar uma matéria.',
-    body: 'João usa tópicos para separar teoria, exemplos e erros de exercícios. Com tudo no mesmo documento, ele consegue voltar ao ponto exato que precisa reforçar sem reconstruir o estudo a cada sessão.',
-    name: 'João V.', profile: 'Preparação para o ENEM', location: 'Goiânia, GO', initials: 'JV',
+    category: 'Resumos por tópico',
+    title: 'Divida uma matéria grande em partes que cabem na revisão.',
+    body: 'Use tópicos para separar teoria, exercícios e dúvidas. Assim, cada sessão começa de um ponto claro e o conteúdo continua conectado.',
   },
   {
-    state: 'Pará',
-    title: 'O histórico me dá liberdade para reorganizar sem medo de perder conteúdo.',
-    body: 'Marina trabalha com textos longos e muitas referências. No cenário, ela testa estruturas diferentes, volta a versões anteriores quando necessário e mantém um backup antes de fechar o material final.',
-    name: 'Marina S.', profile: 'Pós-graduação', location: 'Belém, PA', initials: 'MS',
+    category: 'Reorganização sem medo',
+    title: 'Teste uma nova estrutura e preserve suas versões anteriores.',
+    body: 'Compare alterações, reorganize blocos e mantenha um backup antes de fechar o material. O histórico acompanha o caminho da sua pesquisa.',
   },
 ]
 
@@ -358,22 +349,21 @@ function LandingTestimonialsCarousel() {
   }
 
   return (
-    <div className="landing-testimonials-carousel" role="region" aria-roledescription="carrossel" aria-label="Exemplos ilustrativos de rotinas de estudo" tabIndex={0} onKeyDown={handleTestimonialKeyDown}>
+    <div className="landing-testimonials-carousel" role="region" aria-roledescription="carrossel" aria-label="Exemplos de uso por rotina de estudo" tabIndex={0} onKeyDown={handleTestimonialKeyDown}>
       <div className="landing-testimonials-viewport" ref={emblaRef}>
         <div className="landing-testimonials-container">
           {testimonialCards.map((testimonial, index) => (
-            <article className="landing-testimonial-slide" key={testimonial.name} aria-label={`${index + 1} de ${testimonialCards.length}: ${testimonial.name}`}>
+            <article className="landing-testimonial-slide" key={testimonial.category} aria-label={`${index + 1} de ${testimonialCards.length}: ${testimonial.category}`}>
               <div className="landing-testimonial-card">
                 <div className="landing-testimonial-card-topline">
-                  <span>Perfil ilustrativo · {testimonial.state}</span>
+                  <span>EXEMPLO DE USO</span>
                   <span>0{index + 1}</span>
                 </div>
-                <div className="landing-testimonial-quote-mark" aria-hidden="true">“</div>
                 <h3>{testimonial.title}</h3>
                 <p>{testimonial.body}</p>
                 <footer>
-                  <span className="landing-testimonial-avatar" aria-hidden="true">{testimonial.initials}</span>
-                  <span><strong>{testimonial.name}</strong><small>{testimonial.profile} · {testimonial.location}</small><em>Personagem fictício</em></span>
+                  <span className="landing-testimonial-avatar" aria-hidden="true">RS</span>
+                  <span><strong>{testimonial.category}</strong><small>Fluxo possível no ResumoSelect</small></span>
                 </footer>
               </div>
             </article>
@@ -385,7 +375,7 @@ function LandingTestimonialsCarousel() {
           {testimonialCards.map((testimonial, index) => (
             <button
               className={`landing-testimonials-dot${index === activeIndex ? ' is-active' : ''}`}
-              key={testimonial.name}
+              key={testimonial.category}
               type="button"
               aria-label={`Ver cartão ${index + 1}`}
               aria-current={index === activeIndex ? 'true' : undefined}
@@ -643,9 +633,9 @@ export function LandingPage() {
 
       <section id="depoimentos" className="landing-section landing-testimonials">
         <div className="landing-testimonials-intro" data-reveal>
-          <span className="landing-eyebrow">Cenários de estudo pelo Brasil</span>
-          <h2>Rotinas diferentes. Um material mais claro para revisar.</h2>
-          <p>Os relatos abaixo são exemplos fictícios de como estudantes podem incorporar o ResumoSelect à rotina. Eles não representam clientes, resultados comprovados ou promessas de desempenho.</p>
+          <span className="landing-eyebrow">Fluxos possíveis no aplicativo</span>
+          <h2>Exemplos de uso por rotina de estudo</h2>
+          <p>Veja formas práticas de incorporar o ResumoSelect à rotina de estudo. Os cards descrevem situações de uso do aplicativo, sem atribuí-las a pessoas específicas.</p>
           <a className="landing-button landing-button-secondary" href="mailto:felipecabraw@gmail.com?subject=Relato%20real%20sobre%20o%20ResumoSelect">Testou? Envie um relato real <ArrowRight aria-hidden="true" weight="bold" /></a>
         </div>
         <LandingTestimonialsCarousel />
