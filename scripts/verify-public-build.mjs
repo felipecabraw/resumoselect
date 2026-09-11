@@ -15,7 +15,7 @@ for (const file of ['index.html', 'privacidade.html', 'termos.html', 'obrigado.h
   assert.match(html, /rel="canonical" href="https:\/\/resumoselect.vercel.app/)
   const image = html.match(/property="og:image" content="([^"]+)"/)?.[1]
   assert.ok(image && existsSync(`dist${new URL(image).pathname}`), `Broken OG: ${file}`)
-  assert.match(html, /favicon.svg/)
+  assert.match(html, /app-icon\.png/)
   if (file !== 'index.html') {
     assert.match(html, /<h1>/)
     assert.match(html, /<script[^>]+type="module"/)

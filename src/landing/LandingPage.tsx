@@ -473,7 +473,7 @@ export function LandingPage() {
       <header className="landing-nav-shell">
         <nav className="landing-nav" aria-label="Navegação principal">
           <a className="landing-brand" href="#inicio" aria-label="ResumoSelect, início">
-            <img src="/favicon.svg" alt="" width="42" height="42" />
+            <img src="/app-icon.png" alt="" width="42" height="42" />
             <span>
               <strong>ResumoSelect</strong>
               <small>Captura inteligente</small>
@@ -776,7 +776,7 @@ export function LandingPage() {
 
       <section id="preco" className="landing-section landing-pricing">
         <div className="landing-pricing-copy" data-reveal>
-          <span className="landing-eyebrow landing-eyebrow-brand"><img src="/favicon.svg" alt="" width="18" height="18" />Assinatura ResumoSelect Pro</span>
+          <span className="landing-eyebrow landing-eyebrow-brand"><img src="/app-icon.png" alt="" width="18" height="18" />Assinatura ResumoSelect Pro</span>
           <h2>Seu material de revisão custa menos do que você imagina.</h2>
           <p>Use tudo por 7 dias. Depois, escolha a flexibilidade da cobrança mensal ou economize R$ 78,90 no pagamento único de 12 meses.</p>
           <div className="landing-launch-note">
@@ -912,7 +912,7 @@ export function LandingPage() {
 
       <footer className="landing-footer">
         <a className="landing-brand" href="#inicio" aria-label="ResumoSelect, início">
-          <img src="/favicon.svg" alt="" width="38" height="38" loading="lazy" />
+          <img src="/app-icon.png" alt="" width="38" height="38" loading="lazy" />
           <span><strong>ResumoSelect</strong><small>Desenvolvido por @felipecabraw</small></span>
         </a>
         <div>

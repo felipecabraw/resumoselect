@@ -42,7 +42,7 @@ export function publicPages(): Plugin {
           .replace(/(<link rel="canonical" href=")[^"]*/, `$1${origin}${page.path}`)
           .replace(/(<meta property="og:url" content=")[^"]*/, `$1${origin}${page.path}`)
           .replace(/(<meta name="robots" content=")[^"]*/, `$1${page.file === '404.html' ? 'noindex, follow' : 'index, follow'}`)
-        this.emitFile({ type: 'asset', fileName: page.file, source: `<!doctype html><html lang="pt-BR"><head>${head}<style>${css}</style></head><body class="public-page" data-public-page><header class="public-header"><a href="/"><img src="/favicon.svg" width="32" height="32" alt="">ResumoSelect</a><a href="/#/entrar">Entrar na conta</a></header><main class="public-article">${page.body}</main><footer class="public-footer"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></footer></body></html>` })
+        this.emitFile({ type: 'asset', fileName: page.file, source: `<!doctype html><html lang="pt-BR"><head>${head}<style>${css}</style></head><body class="public-page" data-public-page><header class="public-header"><a href="/"><img src="/app-icon.png" width="32" height="32" alt="">ResumoSelect</a><a href="/#/entrar">Entrar na conta</a></header><main class="public-article">${page.body}</main><footer class="public-footer"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></footer></body></html>` })
       }
     },
   }
