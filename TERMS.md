@@ -14,7 +14,6 @@ garantidos pela legislação aplicável.
 O ResumoSelect Pro é desenvolvido e disponibilizado por:
 
 - **Proprietário e desenvolvedor:** FELIPE CABRAL FAGUNDES BEZERRA;
-- **CPF:** 04864817430;
 - **Endereço:** Av. Romualdo Galvão, 2235, Natal/RN;
 - **Contato:** felipecabraw@gmail.com.
 

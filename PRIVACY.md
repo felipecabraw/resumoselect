@@ -14,7 +14,6 @@ O serviço ResumoSelect Pro é desenvolvido e disponibilizado por FELIPE CABRAL
 FAGUNDES BEZERRA, responsável pelo serviço e controlador do tratamento de dados
 nas operações em que decide as finalidades e os meios do tratamento:
 
-- **CPF:** 04864817430;
 - **Endereço:** Av. Romualdo Galvão, 2235, Natal/RN;
 - **E-mail:** felipecabraw@gmail.com.
 

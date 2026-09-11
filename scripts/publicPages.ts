@@ -17,6 +17,14 @@ export function renderLegalMarkdown(markdown: string): string {
   }).join('\n')
 }
 
+function publicHeader() {
+  return '<header class="public-header"><div class="public-header-inner"><a class="public-brand" href="/" aria-label="ResumoSelect, início"><span class="public-brand-mark"><img src="/app-icon.png" width="36" height="36" alt=""></span><span class="public-brand-copy"><strong>ResumoSelect</strong><small>Documentação pública</small></span></a><nav class="public-nav" aria-label="Navegação institucional"><a href="/privacidade">Privacidade</a><a class="public-nav-account" href="/#/entrar">Entrar na conta</a></nav></div></header>'
+}
+
+function publicFooter() {
+  return '<footer class="public-footer"><div class="public-footer-inner"><div class="public-footer-brand"><a class="public-brand public-brand-footer" href="/" aria-label="ResumoSelect, início"><span class="public-brand-mark"><img src="/app-icon.png" width="30" height="30" alt=""></span><span class="public-brand-copy"><strong>ResumoSelect</strong><small>Documentação pública</small></span></a><p>Informações claras para usar o aplicativo com segurança.</p></div><nav class="public-footer-links" aria-label="Links institucionais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></nav></div></footer>'
+}
+
 export function publicPages(): Plugin {
   return {
     name: 'resumoselect-public-pages', enforce: 'post',
@@ -42,7 +50,7 @@ export function publicPages(): Plugin {
           .replace(/(<link rel="canonical" href=")[^"]*/, `$1${origin}${page.path}`)
           .replace(/(<meta property="og:url" content=")[^"]*/, `$1${origin}${page.path}`)
           .replace(/(<meta name="robots" content=")[^"]*/, `$1${page.file === '404.html' ? 'noindex, follow' : 'index, follow'}`)
-        this.emitFile({ type: 'asset', fileName: page.file, source: `<!doctype html><html lang="pt-BR"><head>${head}<style>${css}</style></head><body class="public-page" data-public-page><header class="public-header"><a href="/"><img src="/app-icon.png" width="32" height="32" alt="">ResumoSelect</a><a href="/#/entrar">Entrar na conta</a></header><main class="public-article">${page.body}</main><footer class="public-footer"><a href="/privacidade">Privacidade</a><a href="/termos">Termos de Uso</a><a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></footer></body></html>` })
+        this.emitFile({ type: 'asset', fileName: page.file, source: `<!doctype html><html lang="pt-BR"><head>${head}<style>${css}</style></head><body class="public-page" data-public-page>${publicHeader()}<main class="public-article">${page.body}</main>${publicFooter()}</body></html>` })
       }
     },
   }
