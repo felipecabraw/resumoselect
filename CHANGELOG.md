@@ -2,15 +2,19 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
-## [0.5.0-beta.10] - 2026-08-29
+## [0.5.0] - 2026-09-13
 
 ### Alterado
 
+- Área de edição ampliada e centralizada pela caixa de conteúdo, mantendo os controles de movimentação na margem externa.
+- Seletores de cor do texto e marca-texto compactados em grades visuais sem rótulos que ocupem a barra.
+- Identidade visual do acesso com Google atualizada para usar as cores reconhecíveis da marca.
 - Hero da landing page substituído por um carrossel responsivo com telas reais do aplicativo, controles por teclado e pausa automática ao foco ou hover.
 - Hierarquia visual da vitrine de produto alinhada à paleta do ResumoSelect, sem o rótulo de janela que destoava da primeira dobra.
 
 ### Adicionado
 
+- Confirmação de senha no cadastro manual, no aplicativo e no portal web, com bloqueio quando os campos não coincidem.
 - Confirmação de cadastro por código de seis dígitos também no portal web, com reenvio controlado e recuperação de senha por callback HTTPS.
 - Estado de pagamento anual pendente na área da conta, com consulta explícita do status confirmado pelo servidor.
 - Reuso e persistência do `orderId` entre o aplicativo e o portal, permitindo reconciliar o checkout depois do retorno do navegador.
@@ -18,6 +22,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ### Corrigido
 
+- Menus de cores agora usam superfície opaca e camada própria, sem sobreposição das ferramentas de mesclagem.
 - Runtime de áudio mantém a confirmação enfileirada durante a troca da saída padrão, incluindo a alternância entre Bluetooth e alto-falantes do computador, sem alterar os sons existentes.
 - O atualizador não instala mais uma versão automaticamente ao iniciar: apresenta a atualização e aguarda a confirmação do usuário.
 - Falhas inesperadas ao salvar documentos interrompem a preparação da atualização; o backup alternativo só é usado para a indisponibilidade conhecida da licença.

@@ -129,7 +129,10 @@ describe('DocumentEditor keyboard deletion', () => {
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Escolher cor do texto"]')
     expect(trigger?.disabled).toBe(false)
     act(() => trigger?.click())
-    expect(container.querySelector('[role="menu"][aria-label="Cores do texto"]')).not.toBeNull()
+    const colorMenu = container.querySelector('[role="menu"][aria-label="Cores do texto"]')
+    expect(colorMenu).not.toBeNull()
+    expect(colorMenu?.querySelectorAll('.color-swatch')).toHaveLength(7)
+    expect(colorMenu?.textContent).toBe('')
 
     const blue = container.querySelector<HTMLButtonElement>('button[aria-label="Aplicar cor Azul"]')
     act(() => blue?.click())
@@ -228,6 +231,13 @@ describe('DocumentEditor keyboard deletion', () => {
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Escolher cor do marca-texto"]')
     act(() => trigger?.click())
     expect(container.querySelector('[role="menu"][aria-label="Cores do marca-texto"]')).not.toBeNull()
+
+    const textColorTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="Escolher cor do texto"]')
+    act(() => textColorTrigger?.click())
+    expect(container.querySelector('[role="menu"][aria-label="Cores do marca-texto"]')).toBeNull()
+    expect(container.querySelector('[role="menu"][aria-label="Cores do texto"]')).not.toBeNull()
+
+    act(() => trigger?.click())
 
     const yellow = container.querySelector<HTMLButtonElement>('button[aria-label="Aplicar marca-texto Amarelo"]')
     act(() => yellow?.click())

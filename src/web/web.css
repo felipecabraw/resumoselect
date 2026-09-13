@@ -268,6 +268,28 @@
   transform: translateY(1px);
 }
 
+.web-auth-recovery-link {
+  justify-self: center;
+  min-height: auto;
+  border: 0;
+  padding: 2px 4px;
+  color: #315f58;
+  background: transparent;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+.web-auth-recovery-link:hover:not(:disabled) { color: #117f73; text-decoration-color: currentColor; }
+.web-auth-recovery-link:focus-visible { outline: 3px solid rgba(17, 127, 115, .2); outline-offset: 2px; }
+
+.google-wordmark { display: inline-flex; align-items: baseline; font-weight: 800; letter-spacing: -.035em; }
+.google-wordmark-letter { color: inherit; }
+
 .web-auth-divider {
   display: flex;
   align-items: center;

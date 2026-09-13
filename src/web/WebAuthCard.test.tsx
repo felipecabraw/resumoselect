@@ -34,6 +34,7 @@ function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword
   const onUpdatePassword = vi.fn().mockResolvedValue(undefined)
   const onConfirmEmail = vi.fn().mockResolvedValue(undefined)
   const onResendConfirmation = vi.fn().mockResolvedValue(undefined)
+  const onSubmit = vi.fn().mockResolvedValue(undefined)
   act(() => {
     root.render(
       <WebAuthCard
@@ -46,15 +47,21 @@ function renderCard(mode: 'signIn' | 'signUp' | 'requestReset' | 'updatePassword
         onModeChange={onModeChange}
         onResetPassword={onResetPassword}
         onResendConfirmation={onResendConfirmation}
-        onSubmit={vi.fn().mockResolvedValue(undefined)}
+        onSubmit={onSubmit}
         onUpdatePassword={onUpdatePassword}
       />,
     )
   })
-  return { onConfirmEmail, onModeChange, onResendConfirmation, onResetPassword, onUpdatePassword }
+  return { onConfirmEmail, onModeChange, onResendConfirmation, onResetPassword, onSubmit, onUpdatePassword }
 }
 
 describe('WebAuthCard recovery states', () => {
+  it('renders the Google name with its brand colors', () => {
+    renderCard('signIn')
+    const googleButton = container?.querySelector('button[data-auth-provider="google"]')
+    expect(googleButton?.querySelectorAll('.google-wordmark-letter')).toHaveLength(6)
+  })
+
   it('offers password recovery from the sign-in state', () => {
     const { onModeChange } = renderCard('signIn')
     const button = [...(container?.querySelectorAll('button') ?? [])]
@@ -62,6 +69,29 @@ describe('WebAuthCard recovery states', () => {
     expect(button).not.toBeUndefined()
     act(() => button?.click())
     expect(onModeChange).toHaveBeenCalledWith('requestReset')
+  })
+
+  it('does not create an account when the password confirmation differs', async () => {
+    const { onSubmit } = renderCard('signUp')
+    const fields = [...(container?.querySelectorAll<HTMLInputElement>('input[type="password"]') ?? [])]
+    expect(fields).toHaveLength(2)
+    act(() => {
+      setField(fields[0], 'senha-segura')
+      setField(fields[1], 'senha-diferente')
+    })
+    await act(async () => {
+      container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(container?.textContent).toContain('As senhas não coincidem')
+
+    act(() => setField(fields[1], 'senha-segura'))
+    await act(async () => {
+      container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 
   it('submits the reset request with the entered email', async () => {

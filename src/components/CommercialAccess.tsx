@@ -6,7 +6,6 @@ import {
   CircleNotch,
   ClockCountdown,
   CreditCard,
-  GoogleLogo,
   LockKey,
   ShieldCheck,
   UserCircle,
@@ -15,6 +14,7 @@ import {
 } from '@phosphor-icons/react'
 
 import type { CommercialAccessSnapshot } from '../lib/commercialAccess'
+import { validatePasswordChange } from '../lib/authRecovery'
 import type {
   CheckoutUiState,
   MonthlyCheckoutIntent,
@@ -23,6 +23,7 @@ import type {
 import type { SubscriptionSummary } from '../lib/subscriptions'
 import { MonthlyCardCheckout } from './MonthlyCardCheckout'
 import { SubscriptionAccountCard } from './SubscriptionAccountCard'
+import { GoogleWordmark } from './GoogleWordmark'
 
 type Props = {
   access: CommercialAccessSnapshot
@@ -115,6 +116,7 @@ export function CommercialAccess({
   const [password, setPassword] = useState('')
   const [confirmationCode, setConfirmationCode] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
+  const [signUpError, setSignUpError] = useState<string | null>(null)
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false)
   const [showPlans, setShowPlans] = useState(false)
   const dialogRef = useRef<HTMLDivElement | null>(null)
@@ -186,8 +188,18 @@ export function CommercialAccess({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (mode === 'signIn') await onSignIn(email, password)
-    else await onSignUp(fullName, email, password)
+    if (mode === 'signIn') {
+      setSignUpError(null)
+      await onSignIn(email, password)
+      return
+    }
+    const validation = validatePasswordChange(password, passwordConfirmation)
+    if (validation) {
+      setSignUpError(validation.message)
+      return
+    }
+    setSignUpError(null)
+    await onSignUp(fullName, email, password)
   }
 
   const detail = localOfflineMode
@@ -516,7 +528,7 @@ export function CommercialAccess({
                   <button
                     aria-selected={mode === 'signIn'}
                     className={mode === 'signIn' ? 'active' : ''}
-                    onClick={() => setMode('signIn')}
+                    onClick={() => { setMode('signIn'); setSignUpError(null) }}
                     role="tab"
                     type="button"
                   >
@@ -525,7 +537,7 @@ export function CommercialAccess({
                   <button
                     aria-selected={mode === 'signUp'}
                     className={mode === 'signUp' ? 'active' : ''}
-                    onClick={() => setMode('signUp')}
+                    onClick={() => { setMode('signUp'); setSignUpError(null) }}
                     role="tab"
                     type="button"
                   >
@@ -570,12 +582,26 @@ export function CommercialAccess({
                     />
                     {mode === 'signUp' && <small>Use pelo menos 8 caracteres.</small>}
                   </label>
+                  {mode === 'signUp' && (
+                    <label className="field-group">
+                      <span>Confirmar senha</span>
+                      <input
+                        autoComplete="new-password"
+                        minLength={8}
+                        onChange={(event) => { setPasswordConfirmation(event.target.value); setSignUpError(null) }}
+                        required
+                        type="password"
+                        value={passwordConfirmation}
+                      />
+                    </label>
+                  )}
+                  {signUpError && <p className="access-form-error" role="alert">{signUpError}</p>}
                   {mode === 'signIn' && (
-                    <button className="access-link" onClick={() => setPasswordRecoveryMode(true)} type="button">
+                    <button className="access-link access-recovery-link" onClick={() => setPasswordRecoveryMode(true)} type="button">
                       Esqueci minha senha
                     </button>
                   )}
-                  <button className="confirm-button" disabled={busy} type="submit">
+                  <button className="confirm-button" disabled={busy || (mode === 'signUp' && (password.length < 8 || password !== passwordConfirmation))} type="submit">
                   {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar e verificar' : 'Criar conta gratuita'}
                   </button>
                 </form>
@@ -589,8 +615,7 @@ export function CommercialAccess({
                       onClick={() => { void onGoogleSignIn() }}
                       type="button"
                     >
-                      <GoogleLogo aria-hidden="true" size={18} weight="bold" />
-                      {googleBusy ? 'Abrindo Google…' : 'Continuar com Google'}
+                      {googleBusy ? 'Abrindo Google…' : <><span>Continuar com</span> <GoogleWordmark /></>}
                     </button>
                   </div>
                 )}

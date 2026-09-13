@@ -248,14 +248,15 @@ describe('WebPortal', () => {
 
     const email = container?.querySelector<HTMLInputElement>('input[type="email"]')
     const name = container?.querySelector<HTMLInputElement>('input[autocomplete="name"]')
-    const password = container?.querySelector<HTMLInputElement>('input[type="password"]')
+    const passwords = [...(container?.querySelectorAll<HTMLInputElement>('input[type="password"]') ?? [])]
     expect(email).not.toBeNull()
     expect(name).not.toBeNull()
-    expect(password).not.toBeNull()
+    expect(passwords).toHaveLength(2)
     act(() => {
       if (email) setField(email, 'buyer@example.com')
       if (name) setField(name, 'Buyer')
-      if (password) setField(password, 'safe-password')
+      setField(passwords[0], 'safe-password')
+      setField(passwords[1], 'safe-password')
     })
     await flush()
     await act(async () => {

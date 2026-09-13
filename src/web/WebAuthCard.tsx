@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, GoogleLogo, LockKey } from '@phosphor-icons/react'
+import { ArrowRight, LockKey } from '@phosphor-icons/react'
+import { GoogleWordmark } from '../components/GoogleWordmark'
 
 import { validatePasswordChange } from '../lib/authRecovery'
 
@@ -43,6 +44,14 @@ export function WebAuthCard({
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (mode === 'signUp') {
+      const validation = validatePasswordChange(password, confirmation)
+      if (validation) {
+        setLocalError(validation.message)
+        return
+      }
+    }
+    setLocalError(null)
     void onSubmit({ fullName, email, password })
   }
 
@@ -174,7 +183,13 @@ export function WebAuthCard({
           <span>Senha</span>
           <input autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'} minLength={8} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
         </label>
-        <button className="web-primary-button" disabled={busy || googleBusy} type="submit">
+        {mode === 'signUp' && (
+          <label>
+            <span>Confirmar senha</span>
+            <input autoComplete="new-password" minLength={8} onChange={(event) => { setConfirmation(event.target.value); setLocalError(null) }} required type="password" value={confirmation} />
+          </label>
+        )}
+        <button className="web-primary-button" disabled={busy || googleBusy || (mode === 'signUp' && (password.length < 8 || password !== confirmation))} type="submit">
           {busy ? 'Aguarde…' : mode === 'signIn' ? 'Entrar na conta' : 'Criar conta gratuita'}
           <ArrowRight aria-hidden="true" size={17} weight="bold" />
         </button>
@@ -184,8 +199,7 @@ export function WebAuthCard({
         {mode === 'signIn' && <button className="web-auth-recovery-link" disabled={busy || googleBusy} onClick={() => changeMode('requestReset')} type="button">Esqueci minha senha</button>}
         <div className="web-auth-divider"><span>ou</span></div>
         <button className="web-google-button" data-auth-provider="google" disabled={busy || googleBusy} onClick={() => { void onGoogle() }} type="button">
-          <GoogleLogo aria-hidden="true" size={18} weight="bold" />
-          {googleBusy ? 'Abrindo Google…' : 'Continuar com Google'}
+          {googleBusy ? 'Abrindo Google…' : <><span>Continuar com</span> <GoogleWordmark /></>}
         </button>
       </>}
 

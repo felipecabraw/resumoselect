@@ -851,6 +851,7 @@ function RichTextComposer({
 }) {
   const editorRef = useRef<RichTextEditorHandle | null>(null)
   const [selectionFormat, setSelectionFormat] = useState<SelectionFormatState>(emptySelectionFormat)
+  const [openColorMenu, setOpenColorMenu] = useState<'text' | 'highlight' | null>(null)
   const selectionRequiredTitle = selectionFormat.hasSelection ? undefined : 'Selecione um trecho do texto para formatar'
   const preserveSelection = (event: React.MouseEvent) => {
     event.preventDefault()
@@ -863,8 +864,8 @@ function RichTextComposer({
         {!compact && <span className={`format-selection-label${selectionFormat.hasSelection ? ' is-ready' : ''}`}>{selectionFormat.hasSelection ? 'Trecho selecionado' : 'Selecione um trecho'}</span>}
         <button disabled={!selectionFormat.hasSelection} aria-pressed={selectionFormat.bold} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('bold')} aria-label="Aplicar negrito à seleção" title={selectionRequiredTitle ?? 'Negrito (Ctrl + B)'}><TextB aria-hidden="true" size={compact ? 13 : 14} weight="bold" /></button>
         <button disabled={!selectionFormat.hasSelection} aria-pressed={selectionFormat.italic} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('italic')} aria-label="Aplicar itálico à seleção" title={selectionRequiredTitle ?? 'Itálico (Ctrl + I)'}><TextItalic aria-hidden="true" size={compact ? 13 : 14} weight="bold" /></button>
-        <TextColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.color} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('color', color)} />
-        <HighlightColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.highlight} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('highlight', color)} />
+        <TextColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.color} open={openColorMenu === 'text'} onOpenChange={(open) => setOpenColorMenu(open ? 'text' : null)} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('color', color)} />
+        <HighlightColorMenu compact={compact} disabled={!selectionFormat.hasSelection} currentColor={selectionFormat.highlight} open={openColorMenu === 'highlight'} onOpenChange={(open) => setOpenColorMenu(open ? 'highlight' : null)} onPreserveSelection={() => editorRef.current?.preserveSelection()} onSelect={(color) => editorRef.current?.apply('highlight', color)} />
         <button disabled={!selectionFormat.hasSelection} onMouseDown={preserveSelection} onClick={() => editorRef.current?.apply('clear')} aria-label="Limpar formatação da seleção" title={selectionRequiredTitle ?? 'Limpar formatação da seleção'}><Eraser aria-hidden="true" size={compact ? 13 : 14} weight="duotone" /></button>
         {toolbarActions}
       </div>
@@ -963,6 +964,8 @@ type ColorMenuProps = {
   onPreserveSelection: () => void
   compact?: boolean
   disabled?: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
 function TextColorMenu(props: ColorMenuProps) {
@@ -973,11 +976,10 @@ function HighlightColorMenu(props: ColorMenuProps) {
   return <FormattingColorMenu {...props} kind="highlight" colors={HIGHLIGHT_COLORS} />
 }
 
-function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, compact = false, disabled = false, kind, colors }: ColorMenuProps & {
+function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, compact = false, disabled = false, open, onOpenChange, kind, colors }: ColorMenuProps & {
   kind: 'text' | 'highlight'
   colors: ReadonlyArray<{ value: string; label: string }>
 }) {
-  const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const isHighlight = kind === 'highlight'
   const menuLabel = isHighlight ? 'Cores do marca-texto' : 'Cores do texto'
@@ -987,10 +989,10 @@ function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, comp
   useEffect(() => {
     if (!isOpen) return
     const closeOutside = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
+      if (!containerRef.current?.contains(event.target as Node)) onOpenChange(false)
     }
     const closeWithEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') onOpenChange(false)
     }
     window.addEventListener('pointerdown', closeOutside)
     window.addEventListener('keydown', closeWithEscape)
@@ -998,10 +1000,10 @@ function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, comp
       window.removeEventListener('pointerdown', closeOutside)
       window.removeEventListener('keydown', closeWithEscape)
     }
-  }, [isOpen])
+  }, [isOpen, onOpenChange])
 
   return (
-    <div className={`text-color-control${isHighlight ? ' highlight-color-control' : ''}${compact ? ' compact' : ''}`} ref={containerRef}>
+    <div className={`text-color-control${isHighlight ? ' highlight-color-control' : ''}${compact ? ' compact' : ''}${isOpen ? ' is-open' : ''}`} ref={containerRef}>
       <button
         type="button"
         className={`text-color-trigger${isHighlight ? ' highlight-color-trigger' : ''}`}
@@ -1014,15 +1016,13 @@ function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, comp
           event.preventDefault()
           onPreserveSelection()
         }}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => onOpenChange(!isOpen)}
       >
         {isHighlight ? <HighlighterCircle size={compact ? 13 : 14} weight="duotone" /> : <Palette size={compact ? 13 : 14} />}
-        {!compact && <span>{isHighlight ? 'Marca-texto' : 'Cor'}</span>}
         <span className="current-color-mark" style={{ background: currentColor || 'linear-gradient(135deg, #25302e 0 48%, #f5f7f6 48% 52%, #ffffff 52%)' }} />
       </button>
       {isOpen && (
         <div className="text-color-popover" role="menu" aria-label={menuLabel}>
-          <span className="text-color-title">{isHighlight ? 'Marca-texto' : 'Cor do texto'}</span>
           <div className="text-color-grid">
             {colors.map((color) => (
               <button
@@ -1039,11 +1039,10 @@ function FormattingColorMenu({ currentColor, onSelect, onPreserveSelection, comp
                 }}
                 onClick={() => {
                   onSelect(color.value)
-                  setOpen(false)
+                  onOpenChange(false)
                 }}
               >
                 <span className={color.value ? 'color-swatch' : 'color-swatch automatic'} style={color.value ? { background: color.value } : undefined} />
-                <span>{color.label}</span>
               </button>
             ))}
           </div>

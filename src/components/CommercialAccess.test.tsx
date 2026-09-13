@@ -24,6 +24,12 @@ const access: CommercialAccessSnapshot = {
 let container: HTMLDivElement | null = null
 let unmount: (() => void) | null = null
 
+function setField(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  setter?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 afterEach(() => {
   if (unmount) act(unmount)
   container?.remove()
@@ -300,12 +306,70 @@ describe('CommercialAccess email confirmation', () => {
     })
 
     expect(container.querySelector('input[autocomplete="name"]')).toBeNull()
-    const createAccountTab = [...container.querySelectorAll('button')]
+    const mounted = container!
+    const createAccountTab = [...mounted.querySelectorAll('button')]
       .find((button) => button.textContent === 'Criar conta')
     act(() => createAccountTab?.click())
 
     expect(container.querySelector('input[autocomplete="name"]')).not.toBeNull()
     expect(container.textContent).toContain('não solicita nem armazena CPF')
+  })
+
+  it('does not create an account when the password confirmation differs', async () => {
+    const onSignUp = vi.fn().mockResolvedValue(undefined)
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <CommercialAccess
+          access={{ ...access, errorCode: 'authentication_required' }}
+          busy={false}
+          hasPendingCheckout={false}
+          confirmationEmail={null}
+          message={null}
+          onCancelConfirmation={vi.fn()}
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onRefresh={vi.fn()}
+          onPurchase={vi.fn()}
+          onCheckPayment={vi.fn()}
+          onResendConfirmation={vi.fn()}
+          onSignIn={vi.fn()}
+          onSignOut={vi.fn()}
+          onSignUp={onSignUp}
+          onVerifyEmail={vi.fn()}
+          open
+        />,
+      )
+    })
+
+    const mounted = container!
+    const createAccountTab = [...mounted.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Criar conta')
+    act(() => createAccountTab?.click())
+    const fields = [...mounted.querySelectorAll<HTMLInputElement>('input[type="password"]')]
+    expect(fields).toHaveLength(2)
+    act(() => {
+      setField(fields[0], 'senha-segura')
+      setField(fields[1], 'senha-diferente')
+    })
+    await act(async () => {
+      mounted.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+
+    expect(onSignUp).not.toHaveBeenCalled()
+    expect(mounted.textContent).toContain('As senhas não coincidem')
+
+    act(() => setField(fields[1], 'senha-segura'))
+    await act(async () => {
+      mounted.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(onSignUp).toHaveBeenCalledOnce()
   })
 
   it('offers Google sign-in alongside the password form', () => {
@@ -340,7 +404,9 @@ describe('CommercialAccess email confirmation', () => {
     })
 
     expect(container.textContent).toContain('Continuar com Google')
-    expect(container.querySelector('button[data-auth-provider="google"]')).not.toBeNull()
+    const googleButton = container.querySelector('button[data-auth-provider="google"]')
+    expect(googleButton).not.toBeNull()
+    expect(googleButton?.querySelectorAll('.google-wordmark-letter')).toHaveLength(6)
   })
 
   it('shows local mode without exposing unavailable account forms', () => {
