@@ -234,12 +234,12 @@ SELECT ok(
   'anonymous role cannot start trials'
 );
 SELECT ok(
-  has_function_privilege(
+  NOT has_function_privilege(
     'authenticated',
     'commercial.start_trial()',
     'EXECUTE'
   ),
-  'authenticated role may start its own trial'
+  'authenticated role cannot start trials directly'
 );
 
 SELECT ok(
