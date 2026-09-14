@@ -112,7 +112,7 @@ jobs:
       - name: Lint and test frontend
         run: |
           npm run lint
-          npm test
+          npm test -- --pool=forks --maxWorkers=1
           npm run build
 
       - name: Validate Edge Functions
