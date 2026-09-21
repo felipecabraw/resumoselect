@@ -27,6 +27,7 @@ import {
   loadDocumentHistory,
   listDeletedDocuments,
   permanentlyDeleteDocument,
+  runAutomaticBackup,
   runRecoverySnapshotBackup,
   exportDiagnosticReport,
   isLicenseAccessDenied,
@@ -77,6 +78,7 @@ import {
   type UpdateStatus,
 } from './lib/updater'
 import { prepareForUpdate } from './lib/updateSafety'
+import { automaticBackupDelayMs, formatAutomaticBackupTimestamp, runAutomaticBackupCycle } from './lib/automaticBackup'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutAction, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
 
@@ -687,19 +689,16 @@ function App() {
   }, [isHydrated, preferences])
 
   useEffect(() => {
-    if (!preferences.autoBackupEnabled || !isTauri()) return
-    const hours = Math.max(1, preferences.autoBackupIntervalHours ?? 24)
-    const parsedLast = preferences.lastAutoBackupAt ? new Date(preferences.lastAutoBackupAt).getTime() : 0
-    const last = Number.isFinite(parsedLast) ? parsedLast : 0
-    const delay = Math.max(5_000, hours * 3_600_000 - (Date.now() - last))
+    if (!isHydrated || !preferences.autoBackupEnabled || !isTauri()) return
+    const delay = automaticBackupDelayMs(preferences.lastAutoBackupAt, preferences.autoBackupIntervalHours)
     const timer = window.setTimeout(() => {
-      void runRecoverySnapshotBackup(documentsRef.current).then((result) => {
+      void runAutomaticBackupCycle(flushPendingDocuments, runAutomaticBackup).then((result) => {
         setPreferences((current) => ({ ...current, lastAutoBackupAt: result.createdAt }))
         setStatus(`Backup automático concluído: ${result.fileName}`)
       }).catch(() => setStatus('Falha no backup automático'))
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
+  }, [flushPendingDocuments, isHydrated, preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -2407,7 +2406,7 @@ function PreferencesDialog({
           <label><input type="checkbox" checked={draft.autoBackupEnabled ?? false} onChange={(event) => setDraft((current) => ({ ...current, autoBackupEnabled: event.target.checked }))} /><span>Ativar backups automáticos</span></label>
           <p className="preference-hint">As cópias são mantidas em Documentos\ResumoSelect Backups e sobrevivem a atualizações ou desinstalações.</p>
           <label><span>Intervalo</span><select disabled={!draft.autoBackupEnabled} value={draft.autoBackupIntervalHours ?? 24} onChange={(event) => setDraft((current) => ({ ...current, autoBackupIntervalHours: Number(event.target.value) }))}><option value={6}>A cada 6 horas</option><option value={12}>A cada 12 horas</option><option value={24}>Diariamente</option><option value={168}>Semanalmente</option></select></label>
-          {draft.lastAutoBackupAt && <small>Último backup: {new Date(draft.lastAutoBackupAt).toLocaleString('pt-BR')}</small>}
+            {draft.lastAutoBackupAt && <small>Último backup: {formatAutomaticBackupTimestamp(draft.lastAutoBackupAt)}</small>}
         </div>
 
         <div className="shortcut-settings-intro" role="note">

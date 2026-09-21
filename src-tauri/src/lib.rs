@@ -89,8 +89,9 @@ trait CaptureSoundQueue {
 #[cfg(any(windows, test))]
 #[derive(Debug, Eq, PartialEq)]
 enum CaptureSoundRoute {
+    Native,
     Queued,
-    Fallback(CaptureSoundKind),
+    Unavailable,
 }
 
 impl AudioControl for audio_runtime::AudioRuntime {
@@ -1452,14 +1453,15 @@ fn spawn_selected_capture(
         let result = capture_selected_text_value(target_window);
         finish_text_capture(&app);
         match result {
-            Ok(text) => match license_runtime::require_valid_license() {
-                Ok(()) => {
-                    let _ = app.emit(success_event, text);
-                }
-                Err(error) => emit_license_access_denied(&app, error),
-            },
+            Ok(text) => {
+                let _ = app.emit(success_event, text);
+            }
             Err(error) => {
-                let _ = app.emit("text-capture-failed", error);
+                if error.starts_with("license_access_denied:") {
+                    emit_license_access_denied(&app, error);
+                } else {
+                    let _ = app.emit("text-capture-failed", error);
+                }
             }
         }
     });
@@ -1640,9 +1642,11 @@ fn start_mouse_shortcut_capture(app: AppHandle) {
             let Some(action) = action else {
                 continue;
             };
-            if let Err(error) = license_runtime::require_valid_license() {
-                emit_license_access_denied(&capture_app, error);
-                continue;
+            if action != 0 && action != 2 {
+                if let Err(error) = license_runtime::require_valid_license() {
+                    emit_license_access_denied(&capture_app, error);
+                    continue;
+                }
             }
             match action {
                 0 => spawn_selected_text_capture(capture_app.clone(), event.target_window),
@@ -1865,12 +1869,22 @@ fn capture_selected_text(window: WebviewWindow) -> Result<CapturedText, String> 
 }
 
 fn capture_selected_text_value(target_window: Option<isize>) -> Result<CapturedText, String> {
+    const CLIPBOARD_POLL_ATTEMPTS: usize = 38;
+    const CLIPBOARD_POLL_INTERVAL: Duration = Duration::from_millis(15);
+
     license_runtime::require_valid_license()?;
     let mut clipboard =
         Clipboard::new().map_err(|error| format!("Área de transferência indisponível: {error}"))?;
     let previous_text = clipboard.get_text().ok();
     let previous_html = clipboard.get().html().ok();
-    let previous_image = clipboard.get_image().ok();
+    // Reading a large image from the clipboard can take hundreds of
+    // milliseconds. Text and HTML are restored first, so only image-only
+    // clipboard contents need the expensive read.
+    let previous_image = if previous_text.is_none() && previous_html.is_none() {
+        clipboard.get_image().ok()
+    } else {
+        None
+    };
     let marker = format!(
         "__RESUMOSELECT_COPY_MARKER_{}__",
         std::time::SystemTime::now()
@@ -1890,8 +1904,8 @@ fn capture_selected_text_value(target_window: Option<isize>) -> Result<CapturedT
     let mut copied = false;
     let mut captured_text = String::new();
     let mut captured_html = None;
-    for _ in 0..16 {
-        thread::sleep(Duration::from_millis(35));
+    for _ in 0..CLIPBOARD_POLL_ATTEMPTS {
+        thread::sleep(CLIPBOARD_POLL_INTERVAL);
         let mut current_clipboard = match Clipboard::new() {
             Ok(clipboard) => clipboard,
             Err(_) => continue,
@@ -1952,11 +1966,21 @@ fn append_wave_header(wav: &mut Vec<u8>, sample_count: usize, sample_rate: u32) 
 
 #[cfg(windows)]
 fn build_capture_sound(kind: &str) -> Vec<u8> {
+    build_capture_sound_with_preroll(kind, 320)
+}
+
+#[cfg(windows)]
+fn build_capture_sound_without_preroll(kind: &str) -> Vec<u8> {
+    build_capture_sound_with_preroll(kind, 0)
+}
+
+#[cfg(windows)]
+fn build_capture_sound_with_preroll(kind: &str, preroll_milliseconds: usize) -> Vec<u8> {
     let sample_rate = 44_100u32;
     // Some Windows audio drivers take up to 300 ms to resume from their idle
     // D3 state. Keep the stream inaudible during that transition so the
     // existing confirmation starts only after the endpoint is ready.
-    let wake_preroll_samples = (sample_rate as usize * 320) / 1_000;
+    let wake_preroll_samples = (sample_rate as usize * preroll_milliseconds) / 1_000;
     let kind = CaptureSoundKind::try_from(kind).unwrap_or(CaptureSoundKind::Text);
     let tones = sound_profile(kind);
     let gap_samples = (sample_rate as f32 * 0.015) as usize;
@@ -1993,12 +2017,11 @@ fn build_capture_sound(kind: &str) -> Vec<u8> {
 }
 
 #[cfg(windows)]
-fn play_capture_sound_blocking(kind: &str) -> Result<(), String> {
+fn play_capture_sound_blocking(kind: &str, endpoint_ready: bool) -> Result<(), String> {
     let _playback_guard = CAPTURE_SOUND_PLAYBACK_LOCK
         .lock()
         .map_err(|_| "Fila de sons de captura indisponivel".to_string())?;
-    let wav = build_capture_sound(kind);
-    let played = unsafe {
+    let play_wav = |wav: &[u8]| unsafe {
         PlaySoundW(
             PCWSTR(wav.as_ptr() as *const u16),
             None,
@@ -2006,7 +2029,20 @@ fn play_capture_sound_blocking(kind: &str) -> Result<(), String> {
         )
     };
 
-    if played.as_bool() {
+    // The persistent endpoint is already active while shortcuts are enabled,
+    // so the normal path starts immediately. If it is unavailable, start with
+    // the longer wake-up version for devices that were put into an idle state.
+    let primary = if endpoint_ready {
+        build_capture_sound_without_preroll(kind)
+    } else {
+        build_capture_sound(kind)
+    };
+    let retry = if endpoint_ready {
+        build_capture_sound(kind)
+    } else {
+        build_capture_sound_without_preroll(kind)
+    };
+    if play_wav(&primary).as_bool() || play_wav(&retry).as_bool() {
         Ok(())
     } else {
         Err("Windows nao conseguiu reproduzir o som de captura".to_string())
@@ -2020,20 +2056,29 @@ async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), S
     {
         let sound_kind = CaptureSoundKind::try_from(kind.as_str())
             .map_err(|_| format!("Tipo de som de captura invalido: {kind}"))?;
+        let endpoint_ready = window.try_state::<AppState>().is_some_and(|state| {
+            state.audio_runtime.snapshot().state == audio_runtime::AudioRuntimeState::Ready
+        });
+        let native_result = match tauri::async_runtime::spawn_blocking(move || {
+            play_capture_sound_blocking(sound_kind.as_str(), endpoint_ready)
+        })
+        .await
+        {
+            Ok(result) => result,
+            Err(error) => Err(format!("Falha ao executar o som de captura: {error}")),
+        };
         let route = if let Some(state) = window.try_state::<AppState>() {
-            capture_sound_route(Some(&state.audio_runtime), sound_kind)
+            capture_sound_route(
+                native_result.is_ok(),
+                Some(&state.audio_runtime),
+                sound_kind,
+            )
         } else {
-            capture_sound_route(None, sound_kind)
+            capture_sound_route(native_result.is_ok(), None, sound_kind)
         };
         match route {
-            CaptureSoundRoute::Queued => Ok(()),
-            CaptureSoundRoute::Fallback(sound_kind) => {
-                tauri::async_runtime::spawn_blocking(move || {
-                    play_capture_sound_blocking(sound_kind.as_str())
-                })
-                .await
-                .map_err(|error| format!("Falha ao executar o som de contingencia: {error}"))?
-            }
+            CaptureSoundRoute::Native | CaptureSoundRoute::Queued => Ok(()),
+            CaptureSoundRoute::Unavailable => native_result,
         }
     }
 
@@ -2046,13 +2091,16 @@ async fn play_capture_sound(window: WebviewWindow, kind: String) -> Result<(), S
 
 #[cfg(any(windows, test))]
 fn capture_sound_route(
+    native_playback_succeeded: bool,
     queue: Option<&dyn CaptureSoundQueue>,
     kind: CaptureSoundKind,
 ) -> CaptureSoundRoute {
-    if queue.is_some_and(|queue| queue.enqueue(kind).is_ok()) {
+    if native_playback_succeeded {
+        CaptureSoundRoute::Native
+    } else if queue.is_some_and(|queue| queue.enqueue(kind).is_ok()) {
         CaptureSoundRoute::Queued
     } else {
-        CaptureSoundRoute::Fallback(kind)
+        CaptureSoundRoute::Unavailable
     }
 }
 
@@ -2783,10 +2831,6 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    if let Err(error) = license_runtime::require_valid_license() {
-                        emit_license_access_denied(app, error);
-                        return;
-                    }
                     let shortcuts = app
                         .try_state::<AppState>()
                         .and_then(|state| {
@@ -2832,10 +2876,16 @@ pub fn run() {
                     };
 
                     if action == 0 || action == 2 {
+                        // Text capture validates the license only when it starts;
+                        // checking the press as well slows every gesture down.
                         handle_text_shortcut_event(app, action, event.state);
                         return;
                     }
                     if event.state != ShortcutState::Pressed {
+                        return;
+                    }
+                    if let Err(error) = license_runtime::require_valid_license() {
+                        emit_license_access_denied(app, error);
                         return;
                     }
                     if action == 1 {
@@ -3293,22 +3343,32 @@ mod tests {
     }
 
     #[test]
-    fn capture_sound_route_uses_the_persistent_queue_as_primary() {
+    fn capture_sound_route_uses_native_playback_before_the_persistent_queue() {
         let queue = FakeCaptureSoundQueue::ready();
 
-        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Topic);
+        let route = capture_sound_route(true, Some(&queue), CaptureSoundKind::Topic);
+
+        assert_eq!(route, CaptureSoundRoute::Native);
+        assert_eq!(queue.enqueue_calls.get(), 0);
+    }
+
+    #[test]
+    fn capture_sound_route_uses_the_persistent_queue_only_after_native_failure() {
+        let queue = FakeCaptureSoundQueue::ready();
+
+        let route = capture_sound_route(false, Some(&queue), CaptureSoundKind::Undo);
 
         assert_eq!(route, CaptureSoundRoute::Queued);
         assert_eq!(queue.enqueue_calls.get(), 1);
     }
 
     #[test]
-    fn capture_sound_route_uses_fallback_when_the_queue_fails() {
+    fn capture_sound_route_reports_unavailable_when_both_playback_paths_fail() {
         let queue = FakeCaptureSoundQueue::unavailable("queue unavailable");
 
-        let route = capture_sound_route(Some(&queue), CaptureSoundKind::Undo);
+        let route = capture_sound_route(false, Some(&queue), CaptureSoundKind::Undo);
 
-        assert_eq!(route, CaptureSoundRoute::Fallback(CaptureSoundKind::Undo));
+        assert_eq!(route, CaptureSoundRoute::Unavailable);
         assert_eq!(queue.enqueue_calls.get(), 1);
     }
 
@@ -3473,6 +3533,20 @@ mod tests {
                 "{kind} must preserve its audible confirmation after the pre-roll"
             );
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normal_capture_sound_starts_immediately_when_the_endpoint_is_ready() {
+        const WAVE_HEADER_BYTES: usize = 44;
+        let wav = build_capture_sound_without_preroll("topic");
+
+        assert!(wav.len() > WAVE_HEADER_BYTES);
+        assert!(wav[WAVE_HEADER_BYTES..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|sample| sample != &[0, 0]));
     }
 
     #[test]
