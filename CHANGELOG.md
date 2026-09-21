@@ -2,6 +2,13 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.5.2] - 2026-09-21
+
+### Corrigido
+
+- Atualiza `rustls` para uma versão corrigida, removendo o bloqueio de auditoria de segurança da release.
+- Mantém as correções de áudio dos atalhos, backup automático e latência incluídas na versão anterior.
+
 ## [0.5.1] - 2026-09-21
 
 ### Corrigido
