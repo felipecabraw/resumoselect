@@ -2,6 +2,15 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.5.1] - 2026-09-21
+
+### Corrigido
+
+- Sons dos atalhos passam a usar a reprodução nativa do Windows com fallback para o runtime persistente, cobrindo endpoints de áudio que estavam silenciosos.
+- O backup automático interpreta timestamps antigos corretamente e não reinicia em loop quando encontra valores inválidos.
+- Atalhos de captura respondem mais rápido, com validação de licença no início da captura e polling de clipboard mais curto.
+- O teste nativo do som confirma que a reprodução começa imediatamente quando o endpoint já está pronto.
+
 ## [0.5.0] - 2026-09-13
 
 ### Alterado
