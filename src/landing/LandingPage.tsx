@@ -11,7 +11,6 @@ import {
   Crop,
   Crown,
   Database,
-  DownloadSimple,
   FileDoc,
   FilePdf,
   ImageSquare,
@@ -33,6 +32,10 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useEmblaCarousel from "embla-carousel-react";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useGSAP } from "@gsap/react";
+import "@fontsource-variable/geist";
 
 import {
   playImageCapturedSound,
@@ -41,15 +44,16 @@ import {
   playUndoSound,
 } from "../lib/sounds";
 import "./landing.css";
+import "./sales-design.css";
+
+gsap.registerPlugin(useGSAP);
 
 const RELEASES_URL = `${window.location.origin}/obrigado`;
 
 const navigation = [
-  { label: "Método", href: "#metodo" },
   { label: "Como funciona", href: "#como-funciona" },
   { label: "Recursos", href: "#recursos" },
   { label: "Planos", href: "#preco" },
-  { label: "Exemplos de uso", href: "#depoimentos" },
   { label: "Perguntas", href: "#perguntas" },
 ];
 
@@ -304,14 +308,15 @@ function LandingHeroCarousel() {
             </article>
           ))}
         </div>
-        <div className="landing-carousel-live" aria-live="polite">
-          <span>{activeSlide.kicker}</span>
-          <strong>{activeSlide.title}</strong>
-          <small>{activeSlide.detail}</small>
-        </div>
         <span className="landing-carousel-status">
           <Scan aria-hidden="true" /> Captura local
         </span>
+      </div>
+
+      <div className="landing-carousel-live" aria-live="polite">
+        <span>{activeSlide.kicker}</span>
+        <strong>{activeSlide.title}</strong>
+        <small>{activeSlide.detail}</small>
       </div>
 
       <div className="landing-carousel-toolbar">
@@ -554,6 +559,25 @@ function CommercialLink({
 
 export function LandingPage() {
   const rootRef = useRef<HTMLElement | null>(null);
+  useGSAP(() => {
+    if (typeof window.matchMedia !== "function" || typeof IntersectionObserver === "undefined") return;
+    gsap.registerPlugin(ScrollTrigger);
+    const media = gsap.matchMedia();
+    media.add("(min-width: 1024px) and (prefers-reduced-motion: no-preference)", () => {
+      gsap.from(".landing-product-shot", {
+        scale: 0.96,
+        ease: "none",
+        scrollTrigger: { trigger: ".landing-product-shot", start: "top 95%", end: "top 35%", scrub: 0.6 },
+      });
+      gsap.from(".landing-system-card", {
+        y: 36,
+        stagger: 0.15,
+        ease: "none",
+        scrollTrigger: { trigger: ".landing-system-showcase", start: "top 90%", end: "top 50%", scrub: 0.6 },
+      });
+    });
+    return () => media.revert();
+  }, { scope: rootRef });
   const [menuOpen, setMenuOpen] = useState(false);
   const purchaseEnabled = useMemo(() => Boolean(landingPurchaseUrl()), []);
   const monthlyPurchaseEnabled = useMemo(
@@ -625,10 +649,10 @@ export function LandingPage() {
 
           <CommercialLink
             className="landing-button landing-button-small landing-nav-cta"
-            portalPath="entrar"
+            portalPath="criar-conta"
           >
             <WindowsLogo aria-hidden="true" weight="fill" />
-            {purchaseEnabled ? "Testar no Windows" : "Baixar para Windows"}
+            Começar grátis
           </CommercialLink>
 
           <button
@@ -645,39 +669,31 @@ export function LandingPage() {
 
       <section id="inicio" className="landing-hero">
         <div className="landing-hero-copy" data-reveal>
-          <span className="landing-eyebrow">Estudo ativo no Windows</span>
-          <h1>O melhor resumo é aquele que você constrói.</h1>
+          <span className="landing-eyebrow">Seu próximo jeito de estudar</span>
+          <h1>Menos copiar e colar.<br /><span>Mais tempo para aprender.</span></h1>
           <p>
-            Transforme leitura em material de revisão. Capture o que importa,
-            organize com seu raciocínio e avance vendo — e ouvindo — o resumo
-            ganhar forma.
+            Transforme trechos de PDFs, sites e aulas em um resumo seu.
+            Capture com um atalho, organize as ideias e exporte para Word ou PDF.
           </p>
-          <div className="landing-trial-ribbon">
-            <Sparkle aria-hidden="true" weight="fill" />
-            <strong>7 dias grátis</strong>
-            <span>Todos os recursos. Sem cartão para começar.</span>
-          </div>
           <div className="landing-actions">
-            <CommercialLink className="landing-button landing-button-primary">
-              {purchaseEnabled
-                ? "Começar teste grátis"
-                : "Baixar grátis para Windows"}
-              <DownloadSimple aria-hidden="true" weight="bold" />
+            <CommercialLink className="landing-button landing-button-primary" portalPath="criar-conta">
+              Começar teste grátis
+              <ArrowRight aria-hidden="true" weight="bold" />
             </CommercialLink>
             <a
               className="landing-button landing-button-secondary"
-              href="#produto-real"
+              href="#como-funciona"
             >
-              Ver resumos reais
+              Ver como funciona <ArrowRight aria-hidden="true" />
             </a>
           </div>
           <small className="landing-hero-note">
-            Windows 10 e 11 · Instalação rápida · Seus resumos ficam no
-            computador
+            7 dias grátis · Sem cartão · Para Windows 10 e 11
           </small>
         </div>
 
         <figure className="landing-product-shot" data-reveal>
+          <figcaption className="sales-product-caption"><span><span className="sales-live-dot" />ResumoSelect em ação</span><span>Seu material. Organizado por você.</span></figcaption>
           <LandingHeroCarousel />
         </figure>
       </section>
@@ -709,7 +725,7 @@ export function LandingPage() {
           <span className="landing-eyebrow">
             O método por trás da ferramenta
           </span>
-          <h2>Não é copiar por copiar. É escolher, organizar e recuperar.</h2>
+          <h2>Selecione o essencial.<br />Construa o seu conhecimento.</h2>
           <p>
             Quando você produz o próprio resumo, precisa decidir o que é
             central, relacionar ideias e criar uma estrutura que faça sentido
@@ -1158,7 +1174,7 @@ export function LandingPage() {
       >
         <div className="landing-section-heading" data-reveal>
           <span className="landing-eyebrow">Por dentro do fluxo</span>
-          <h2>Recursos profundos, apresentados com clareza.</h2>
+          <h2>Os detalhes que fazem seu estudo fluir.</h2>
           <p>
             Cada etapa foi pensada para reduzir esforço operacional e deixar
             mais energia para compreender, organizar e revisar.
@@ -1256,7 +1272,7 @@ export function LandingPage() {
             <img src="/app-icon.png" alt="" width="18" height="18" />
             Assinatura ResumoSelect Pro
           </span>
-          <h2>Seu material de revisão custa menos do que você imagina.</h2>
+          <h2>Comece grátis.<br />Escolha seu ritmo.</h2>
           <p>
             Use tudo por 7 dias. Depois, escolha a flexibilidade da cobrança
             mensal ou economize R$ 78,90 no pagamento único de 12 meses.
@@ -1465,15 +1481,12 @@ export function LandingPage() {
           </span>
           <strong>Pronto para criar seu próprio material?</strong>
           <small>Instalação rápida · 7 dias grátis · Sem cartão</small>
-          <CommercialLink className="landing-button landing-button-primary">
-            <span>
-              {purchaseEnabled ? "Começar teste grátis" : "Baixar para Windows"}
-              <small>Windows 10/11 · x64</small>
-            </span>
-            <DownloadSimple aria-hidden="true" weight="bold" />
+          <CommercialLink className="landing-button landing-button-primary" portalPath="criar-conta">
+            <span>Começar teste grátis<small>Windows 10/11 · x64</small></span>
+            <ArrowRight aria-hidden="true" weight="bold" />
           </CommercialLink>
           <small className="landing-download-note">
-            Download pelo repositório oficial do ResumoSelect.
+            Crie sua conta e baixe a versão oficial do ResumoSelect.
           </small>
         </div>
       </section>
@@ -1514,7 +1527,7 @@ export function LandingPage() {
         className="landing-mobile-cta"
         aria-label="Comece com o ResumoSelect"
       >
-        <CommercialLink className="landing-button landing-button-primary">
+        <CommercialLink className="landing-button landing-button-primary" portalPath="criar-conta">
           Começar 7 dias grátis <ArrowRight aria-hidden="true" />
         </CommercialLink>
       </aside>

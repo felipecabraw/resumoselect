@@ -17,6 +17,7 @@ import { WebCheckout } from './WebCheckout'
 import { AnnualPaymentStatus } from './AnnualPaymentStatus'
 import { isLifetimeAccessState } from './access'
 import './web.css'
+import '@fontsource-variable/geist'
 
 type Session = {
   user: { id: string; email?: string; user_metadata?: Record<string, unknown> }

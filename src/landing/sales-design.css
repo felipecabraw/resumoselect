@@ -1,0 +1,187 @@
+/* Public marketing identity. Loaded after the existing component styles. */
+:root {
+  font-family: "Geist Variable", system-ui, sans-serif;
+  color-scheme: light;
+  color: #182e29;
+  background: #f8faf7;
+  --landing-bg: #f8faf7;
+  --landing-surface: #fff;
+  --landing-surface-strong: #eef3ed;
+  --landing-ink: #182e29;
+  --landing-muted: #53675f;
+  --landing-line: #d8e2da;
+  --landing-accent: #146c50;
+  --landing-accent-dark: #155b45;
+  --landing-accent-soft: #e2eee4;
+  --landing-on-accent: #fff;
+  --landing-navy: #122d26;
+  --landing-navy-soft: #1c3c31;
+  --landing-shadow: rgba(23, 56, 40, .13);
+  --landing-display: "Geist Variable", system-ui, sans-serif;
+  --landing-container: min(1240px, calc(100% - 80px));
+}
+
+.landing-root { background: radial-gradient(ellipse at 50% 2%, #e5eedc 0, transparent 800px), var(--landing-bg); }
+.landing-nav-shell { background: rgba(248,250,247,.95); backdrop-filter: blur(12px); }
+.landing-nav { min-height: 82px; gap: 24px; }
+.landing-brand strong { font-size: 18px; letter-spacing: -.045em; }
+.landing-brand small { font-size: 11px; color: var(--landing-muted); }
+.landing-nav-links { gap: 28px; }
+.landing-nav-links a { font-size: 13px; font-weight: 500; }
+.landing-button { border-radius: 8px; min-height: 52px; padding-inline: 24px; font-weight: 600; box-shadow: none; }
+.landing-button-small { min-height: 42px; padding-inline: 18px; }
+.landing-button-primary:hover, .landing-button-small:hover { background: #0e4937; box-shadow: 0 8px 20px #155b4524; }
+.landing-button-secondary { background: transparent; }
+.landing-eyebrow { font-size: 11px; font-weight: 650; letter-spacing: .14em; }
+.landing-hero { display: flex; flex-direction: column; min-height: auto; gap: 56px; padding: 84px 0 64px; perspective: none; }
+.landing-hero-copy { max-width: 1000px; width: 100%; text-align: center; }
+.landing-hero h1 { max-width: 1000px; margin: 20px auto 0; font-size: clamp(38px, 5.4vw, 76px); line-height: 1.09; font-weight: 600; letter-spacing: -.065em; }
+.landing-hero h1 span { color: #216c50; }
+.landing-hero-copy > p { max-width: 620px; margin: 26px auto 0; font-size: 18px; line-height: 1.65; }
+.landing-actions { justify-content: center; margin-top: 30px; }
+.landing-hero-note { display: block; margin-top: 20px; font-size: 12px; color: var(--landing-muted); }
+.landing-product-shot { width: min(100%, 1080px); margin: 0; border: 1px solid #c5d6c9; border-radius: 16px; background: #e9f0e6; box-shadow: 0 32px 70px -32px #183f393d; overflow: hidden; transition: none; }
+.landing-product-shot::before, .landing-product-shot::after { display: none; }
+.sales-product-caption { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 15px 22px; font-size: 11px; color: #476354; }
+.sales-product-caption > span:first-child { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.sales-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #247251; }
+.landing-carousel-viewport { aspect-ratio: 16 / 9; border: 0; border-radius: 0; background: #e9f0e6; box-shadow: none; }
+.landing-carousel-viewport::before, .landing-carousel-viewport::after { display: none; }
+.landing-carousel-slide, .landing-carousel-slide.is-active { padding: 0 16px; }
+.landing-carousel-image-shell { border-radius: 8px; border-color: #c5d6c9; box-shadow: none; }
+.landing-carousel-image-shell img, .landing-carousel-slide.is-active .landing-carousel-image-shell img { width: 100%; height: 100%; object-fit: contain; transform: none; }
+.landing-carousel-status { display: none; }
+.landing-carousel-live { position: static; max-width: none; margin: 0; padding: 20px 24px 8px; background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.landing-carousel-live span { color: #216c50; font-size: 10px; }
+.landing-carousel-live strong { color: #182e29; font-size: 19px; font-weight: 600; }
+.landing-carousel-live small { color: #53675f; font-size: 12px; }
+.landing-carousel-toolbar { padding: 12px 20px; margin: 0; }
+.landing-carousel-controls button { width: 40px; height: 40px; border-radius: 50%; background: #f8faf7; }
+.landing-fact-strip { border-block: 1px solid var(--landing-line); border-radius: 0; padding: 24px 0; background: transparent; }
+.landing-fact-strip span { font-size: 13px; font-weight: 500; }
+.landing-section { padding-block: 100px; }
+.landing-section h2, .landing-sound-copy h2, .landing-final-cta h2 { font-weight: 550; letter-spacing: -.055em; line-height: 1.12; font-size: clamp(30px, 3.8vw, 50px); }
+.landing-section-heading { max-width: 760px; }
+.landing-section-heading h2 { max-width: 25ch; }
+.landing-section-heading p, .landing-method-intro p { font-size: 16px; line-height: 1.75; }
+.landing-app-tour-heading { max-width: 850px; }
+.landing-app-tour-heading h2 { max-width: 26ch; }
+.landing-app-tour-panel { border-radius: 16px; box-shadow: none; }
+.landing-app-tour-product { background: #eaf1e7; }
+.landing-app-tour-product img { transition: transform .7s ease; }
+.landing-app-tour-product:hover img { transform: scale(1.015); }
+.landing-method { column-gap: 72px; }
+.landing-method-intro h2 { max-width: 20ch; }
+.landing-method-grid article h3 { font-size: 23px; font-weight: 600; }
+.landing-testimonials { border-top: 1px solid var(--landing-line); }
+.landing-testimonials-intro h2 { max-width: 26ch; }
+.landing-testimonial-card { background: #fff; border-radius: 12px; padding: 28px; min-height: 375px; box-shadow: none; }
+.landing-testimonial-card h3 { font-size: 25px; line-height: 1.16; font-weight: 550; }
+.landing-testimonial-card p { font-size: 14px; }
+.landing-testimonial-card footer small { font-size: 11px; }
+.landing-testimonials-controls button { width: 44px; height: 44px; }
+.landing-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "shortcuts workspace" "local export"; grid-auto-flow: dense; gap: 16px; }
+.landing-feature { border-radius: 14px; background: #eef3eb; min-height: 280px; }
+.landing-feature-shortcuts { grid-area: shortcuts; }
+.landing-feature-workspace { grid-area: workspace; grid-column: auto; grid-template-columns: 1fr; background: #173e30; }
+.landing-feature-local { grid-area: local; background: #e1ecde; }
+.landing-feature-export { grid-area: export; grid-template-columns: 1fr; background: #fff; }
+.landing-feature h3 { font-size: 30px; max-width: 22ch; font-weight: 550; line-height: 1.15; }
+.landing-feature p { font-size: 15px; }
+.landing-feature-workspace p { color: #c0d4c9; }
+.landing-workspace-map { max-width: 100%; }
+.landing-resource-grid { border-radius: 12px; }
+.landing-resource-grid article { padding: 24px; }
+.landing-resource-grid span { font-size: 12px; }
+.landing-system-showcase { grid-auto-flow: dense; }
+.landing-system-card { background: #fff; border-radius: 14px; box-shadow: none; }
+.landing-system-card > p { font-size: 14px; }
+.landing-privacy { border-radius: 16px; background: #edf2e9; }
+.landing-privacy h2 { max-width: 21ch; }
+.landing-sound-section { background: #132f27; border-radius: 18px; box-shadow: none; padding: 56px; margin-bottom: 40px; }
+.landing-sound-copy h2, .landing-sound-copy .landing-eyebrow { color: #eef6e9; }
+.landing-sound-console { background: #1a3c30; box-shadow: none; }
+.landing-sound-wave { opacity: .55; }
+.landing-pricing { width: var(--landing-container); display: grid; grid-template-columns: 1fr; gap: 42px; padding: 80px 56px; background: #e7eee2; border: 1px solid #d0ddcc; border-radius: 20px; box-shadow: none; }
+.landing-pricing::before { display: none; }
+.landing-pricing-copy { max-width: 720px; margin: auto; text-align: center; }
+.landing-pricing-copy h2 { max-width: 100%; font-size: clamp(34px, 4vw, 54px); }
+.landing-pricing-copy > p { max-width: 57ch; margin-inline: auto; font-size: 16px; }
+.landing-launch-note { display: none; }
+.landing-payment-assurance { max-width: 380px; margin: 24px auto 0; text-align: left; }
+.landing-plan-grid { width: min(100%, 840px); margin: 0 auto; gap: 20px; }
+.landing-price-panel { background: #fff; border-radius: 14px; padding: 32px; box-shadow: none; }
+.landing-price-panel-featured { background: #fff; border: 2px solid #246b49; transform: none; box-shadow: 0 16px 32px -24px #1c512f60; }
+.landing-price-panel-featured:hover { transform: translateY(-5px); }
+.landing-price > strong, .landing-price-panel-featured .landing-price > strong { font-size: clamp(42px, 4vw, 58px); text-shadow: none; }
+.landing-price > small, .landing-price > em, .landing-price-footnote { font-size: 12px; }
+.landing-plan-label { font-size: 11px; }
+.landing-plan-badge { width: fit-content; margin-top: 0; background: #e6efe0; color: #215938; }
+.landing-plan-badge strong { font-size: 11px; }
+.landing-plan-badge small { font-size: 9px; }
+.landing-saving-flag { position: static; width: fit-content; padding: 6px 10px; border-radius: 4px; margin-bottom: 12px; transform: none; background: #f3edcb; color: #65561f; font-size: 10px; }
+.landing-price-benefits { font-size: 13px; }
+.landing-faq-list details { border-radius: 0; border-width: 0 0 1px; background: transparent; }
+.landing-faq-list summary { padding-block: 24px; font-size: 16px; }
+.landing-faq-list p { font-size: 14px; line-height: 1.75; }
+.landing-faq-student { border-radius: 14px; }
+.landing-final-cta { width: var(--landing-container); padding: 56px; background: #153c2d; border-radius: 18px; box-shadow: none; }
+.landing-final-cta h2 { max-width: 20ch; color: #f2f7eb; }
+.landing-final-cta .landing-button-primary { background: #d7edb7; color: #173a28; }
+.landing-final-download { background: #1c4634; border-color: #53735d; }
+.landing-footer { padding-block: 48px; }
+.landing-footer-links a { font-size: 13px; }
+.landing-button:focus-visible, .landing-menu-button:focus-visible { outline: 3px solid #56842d; outline-offset: 4px; }
+
+@media (max-width: 1000px) {
+  :root { --landing-container: min(100% - 40px, 1240px); }
+  .landing-nav-links { gap: 16px; }
+  .landing-nav { gap: 16px; }
+  .landing-hero { padding-top: 60px; }
+  .landing-hero h1 { font-size: clamp(36px, 6vw, 62px); }
+  .landing-section { padding-block: 72px; }
+  .landing-pricing { padding: 56px 28px; }
+  .landing-method { grid-template-columns: 1fr; }
+  .landing-system-showcase { grid-template-columns: 1fr; }
+  .landing-system-card { min-height: 260px; }
+}
+
+@media (max-width: 700px) {
+  :root { --landing-container: calc(100% - 32px); }
+  .landing-nav { min-height: 70px; grid-template-columns: 1fr auto; }
+  .landing-nav-cta { display: none; }
+  .landing-menu-button { display: flex; }
+  .landing-nav-links { display: none; }
+  .landing-nav-links.is-open { display: flex; position: absolute; top: 70px; left: 0; right: 0; padding: 24px; background: #f8faf7; flex-direction: column; gap: 22px; border-bottom: 1px solid var(--landing-line); }
+  .landing-hero { gap: 36px; padding: 50px 0 36px; }
+  .landing-hero h1 { font-size: clamp(29px, 6.8vw, 46px); letter-spacing: -.055em; }
+  .landing-hero-copy > p { font-size: 16px; margin-top: 22px; }
+  .landing-actions { flex-direction: column; align-items: stretch; gap: 10px; max-width: 360px; margin-inline: auto; }
+  .landing-hero-note { font-size: 11px; }
+  .sales-product-caption { padding: 12px; font-size: 10px; }
+  .sales-product-caption > span:last-child { display: none; }
+  .landing-carousel-slide, .landing-carousel-slide.is-active { padding: 0 8px; }
+  .landing-carousel-viewport { aspect-ratio: 16 / 9; }
+  .landing-carousel-toolbar { padding: 10px 12px; }
+  .landing-carousel-live { max-width: none; padding: 18px 14px 2px; }
+  .landing-carousel-live strong { font-size: 17px; }
+  .landing-fact-strip { grid-template-columns: repeat(2, 1fr); gap: 18px; padding: 24px 0; }
+  .landing-fact-strip span { font-size: 11px; }
+  .landing-section { padding-block: 64px; }
+  .landing-bento { grid-template-columns: 1fr; grid-template-areas: "shortcuts" "workspace" "local" "export"; }
+  .landing-feature { padding: 28px; min-height: 240px; }
+  .landing-feature h3 { font-size: 28px; }
+  .landing-method-intro { position: static; }
+  .landing-sound-section { width: var(--landing-container); padding: 28px 20px; margin-block: 20px 48px; }
+  .landing-pricing { width: var(--landing-container); padding: 44px 16px; }
+  .landing-plan-grid { grid-template-columns: 1fr; }
+  .landing-price-panel { padding: 28px 22px; }
+  .landing-final-cta { width: var(--landing-container); padding: 32px 24px; }
+  .landing-section h2 { font-size: clamp(28px, 7vw, 38px); }
+  .landing-resource-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-app-tour-product img { transition: none; }
+  .landing-app-tour-product:hover img { transform: none; }
+}
