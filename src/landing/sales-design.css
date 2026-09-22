@@ -97,6 +97,7 @@
 .landing-system-card { background: #fff; border-radius: 14px; box-shadow: none; }
 .landing-system-card > p { font-size: 14px; }
 .landing-privacy { border-radius: 16px; background: #edf2e9; }
+.landing-privacy-intro { padding-inline-start: clamp(22px, 3vw, 52px); }
 .landing-privacy h2 { max-width: 21ch; }
 .landing-sound-section { background: #132f27; border-radius: 18px; box-shadow: none; padding: 56px; margin-bottom: 40px; }
 .landing-sound-copy h2, .landing-sound-copy .landing-eyebrow { color: #eef6e9; }
@@ -128,7 +129,35 @@
 .landing-final-cta { width: var(--landing-container); padding: 56px; background: #153c2d; border-radius: 18px; box-shadow: none; }
 .landing-final-cta h2 { max-width: 20ch; color: #f2f7eb; }
 .landing-final-cta .landing-button-primary { background: #d7edb7; color: #173a28; }
-.landing-final-download { background: #1c4634; border-color: #53735d; }
+.landing-final-download {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #bad0c1;
+  border-radius: 20px;
+  padding: 30px;
+  color: #163b2b;
+  background: linear-gradient(145deg, #ffffff 0%, #edf6ef 100%);
+  box-shadow: 0 22px 42px -34px #071e15;
+}
+.landing-final-download::before {
+  position: absolute;
+  z-index: -1;
+  top: -92px;
+  right: -78px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #bde9d2 0%, transparent 68%);
+  content: "";
+}
+.landing-windows-mark { width: 42px; height: 42px; margin-bottom: 20px; }
+.landing-download-kicker { color: #29654d; font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.landing-final-download > strong { max-width: 18ch; margin-top: 10px; color: #123728; font-size: 26px; line-height: 1.06; }
+.landing-final-download > small { color: #50695c; font-size: 10px; font-weight: 550; }
+.landing-final-download .landing-button { margin-top: 24px; background: #146c50; color: #fff; box-shadow: 0 10px 20px -14px #146c50; }
+.landing-final-download .landing-button:hover { background: #0e503b; }
+.landing-final-download > .landing-download-note { color: #607469; }
 .landing-footer { padding-block: 48px; }
 .landing-footer-links a { font-size: 13px; }
 .landing-button:focus-visible, .landing-menu-button:focus-visible { outline: 3px solid #56842d; outline-offset: 4px; }
@@ -177,6 +206,8 @@
   .landing-plan-grid { grid-template-columns: 1fr; }
   .landing-price-panel { padding: 28px 22px; }
   .landing-final-cta { width: var(--landing-container); padding: 32px 24px; }
+  .landing-privacy-intro { padding-inline-start: 0; }
+  .landing-final-download { padding: 26px 22px; }
   .landing-section h2 { font-size: clamp(28px, 7vw, 38px); }
   .landing-resource-grid { grid-template-columns: 1fr; }
 }

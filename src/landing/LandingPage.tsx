@@ -1471,11 +1471,16 @@ export function LandingPage() {
           </div>
         </div>
         <div className="landing-final-download">
-          <WindowsLogo
+          <svg
             aria-hidden="true"
-            weight="fill"
             className="landing-windows-mark"
-          />
+            viewBox="0 0 88 88"
+          >
+            <path fill="#f25022" d="M0 12.2 38 7.1v34.3H0V12.2Z" />
+            <path fill="#7fba00" d="M42 6.6 88 0v41.4H42V6.6Z" />
+            <path fill="#00a4ef" d="M0 46.6h38V81L0 75.9V46.6Z" />
+            <path fill="#ffb900" d="M42 46.6h46V88L42 81.4V46.6Z" />
+          </svg>
           <span className="landing-download-kicker">
             Aplicativo para Windows
           </span>
