@@ -1,7 +1,7 @@
 # Política de Privacidade — ResumoSelect Pro
 
-Versão do documento: 0.5.0-beta.10
-Última atualização: 11 de setembro de 2026.
+Versão do documento: 0.5.3
+Última atualização: 26 de setembro de 2026.
 
 Esta Política explica quais dados são tratados pelo ResumoSelect Pro, para
 quais finalidades e quais escolhas estão disponíveis para o usuário. Ela se
@@ -166,5 +166,5 @@ prestadores ou nas exigências legais. A versão vigente ficará identificada pe
 data de atualização. Mudanças relevantes serão comunicadas por meio adequado,
 quando necessário.
 
-Esta Política acompanha a versão beta 0.5.0-beta.10 e poderá ser aperfeiçoada
-antes da oferta comercial definitiva.
+Esta Política acompanha a versão 0.5.3 e poderá ser atualizada para refletir
+mudanças no aplicativo, nos prestadores ou no tratamento de dados.

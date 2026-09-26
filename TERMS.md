@@ -1,7 +1,7 @@
 # Termos de Uso — ResumoSelect Pro
 
-Versão do documento: 0.5.0-beta.10
-Última atualização: 11 de setembro de 2026.
+Versão do documento: 0.5.3
+Última atualização: 26 de setembro de 2026.
 
 Estes Termos estabelecem as condições de uso do ResumoSelect Pro, aplicativo
 para Windows destinado à captura, organização, edição e exportação de resumos.
@@ -134,9 +134,9 @@ responsável por possuir autorização para utilizar conteúdos de terceiros.
 
 Atualizações podem corrigir falhas, melhorar segurança, alterar recursos ou
 ajustar estes Termos. O mecanismo integrado baixa somente artefatos assinados,
-salva as alterações pendentes, cria um snapshot de recuperação e instala a
-atualização automaticamente. Após a instalação, o aplicativo reinicia para
-concluir o processo. O serviço pode
+exibe a versão disponível e aguarda a confirmação do usuário antes de baixar e
+instalar. Antes da instalação, salva as alterações pendentes e cria um snapshot
+de recuperação. O aplicativo reinicia somente quando o usuário solicita. O serviço pode
 passar por manutenção ou sofrer indisponibilidades fora do controle do
 ResumoSelect.
 
@@ -156,5 +156,5 @@ atualização e passará a valer para novos usos após sua publicação.
 Dúvidas sobre estes Termos, pagamentos ou acesso, bem como solicitações ao
 responsável pelo serviço: **felipecabraw@gmail.com**.
 
-Estes Termos acompanham a versão beta 0.5.0-beta.10 e poderão ser aperfeiçoados
-antes da oferta comercial definitiva.
+Estes Termos acompanham a versão 0.5.3 e poderão ser atualizados para refletir
+mudanças no aplicativo, nos planos ou nas condições do serviço.

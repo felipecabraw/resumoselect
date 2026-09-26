@@ -17,7 +17,8 @@ checkout seguro do Supabase/Mercado Pago como fallback.
 O ResumoSelect Pro exige conta. Novas contas elegíveis recebem um único período
 gratuito de sete dias e depois podem comprar 30 dias por R$ 19,90 ou 12 meses
 por R$ 159,90. O plano anual permite até 12 parcelas no cartão, conforme as
-opções do meio de pagamento. Nesta versão beta as compras não têm renovação
+opções do meio de pagamento. O plano mensal tem cobrança recorrente até o
+cancelamento da renovação; o plano anual é uma compra única, sem renovação
 automática. A conta do criador mantém uma licença `owner` vitalícia e licenças
 vitalícias concedidas na fase inicial continuam válidas.
 
@@ -95,12 +96,12 @@ npm run tauri:build:release
 1. Atualize a versão de forma idêntica em `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json`.
 2. Mova as notas de **Não publicado** no `CHANGELOG.md` para a nova versão.
 3. Execute `npm run version:check` e toda a validação local.
-4. Para a beta atual, use a tag correspondente à versão aprovada, atualmente
-   `v0.5.0-beta.10`. O workflow exige uma tag correspondente e cria somente um
-   rascunho. Para que `/releases/latest`
-   encontre esse beta após os testes, publique-o sem marcar como prerelease.
-5. Crie e envie a tag correspondente à versão aprovada. Para a beta atual:
-   `git tag v0.5.0-beta.10` e `git push origin v0.5.0-beta.10`.
+4. Use a tag correspondente à versão aprovada (por exemplo, `v0.5.3`). O
+   workflow exige que a tag corresponda à versão do projeto e cria somente um
+   rascunho. Para que `/releases/latest` encontre a versão após os testes,
+   publique-a sem marcar como prerelease.
+5. Crie e envie a tag correspondente à versão aprovada, por exemplo:
+   `git tag v0.5.3` e `git push origin v0.5.3`.
 6. O workflow cria uma release em **rascunho** com o setup NSIS, a assinatura `.sig` e o `latest.json`.
 7. Baixe e teste o setup do rascunho em uma instalação limpa. Depois, publique manualmente a release sem marcá-la como prerelease.
 

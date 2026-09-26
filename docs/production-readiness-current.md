@@ -1,53 +1,75 @@
-# Estado atual de prontidão para produção
+# Estado de prontidão para release e venda
 
-Data da verificação: 08 de setembro de 2026
+Data da revisão local: 26 de setembro de 2026. Esta revisão inspecionou o
+checkout e os registros do projeto; não conseguiu reconfirmar os serviços
+remotos.
 
-## Situação executiva
+## Leitura executiva
 
-O ResumeSelect está configurado para operação comercial no projeto Supabase
-`oembaepwgmpvonoxstdl`. A confirmação definitiva do Mercado Pago ainda depende
-da primeira notificação assinada de um pagamento produtivo aprovado. Não é
-necessário que o titular faça uma compra: a primeira venda de um cliente pode
-servir como essa evidência, desde que seja acompanhada no painel e no banco.
+O produto tem uma base funcional ampla: captura e organização de conteúdo,
+OCR local, edição, backup e exportação para DOCX/PDF, junto de conta, licença e
+fluxos comerciais implementados. A candidata local está em `0.5.3`.
 
-## Configuração remota confirmada
+O projeto ainda não está pronto para divulgação paga ampla. A evidência de
+pagamento real continua incompleta, a release assinada da candidata não foi
+criada e o estado atual do site, do GitHub e do Supabase não foi reconfirmado.
+Primeiro feche a validação local e a release em rascunho; mantenha a promoção
+pública bloqueada até os portões comerciais, operacionais e legais abaixo.
 
-- `commercial.launch_settings`: `billing_enabled=true`,
-  `free_access_enabled=false` e `founder_limit=0`.
-- Mercado Pago configurado para produção, com URL de notificação apontando para
-  `mercado-pago-webhook` e eventos de pagamentos, Order e assinaturas ativos.
-- A Edge Function `mercado-pago-webhook` está ativa, pública para Webhooks
-  (`verify_jwt=false`) e continua protegida por assinatura HMAC.
-- A landing e as mensagens de erro não apresentam mais o checkout como
-  homologação.
+## Evidência local confirmada
 
-## Segurança e acesso
+- `main` acompanha `origin/main` no commit base `585e891`.
+- A tag local `v0.5.2` existe. Quatro commits posteriores compõem a candidata
+  `0.5.3`; os arquivos de versão e o changelog foram alinhados.
+- As alterações preexistentes em `README.md`, `PRIVACY.md` e `TERMS.md` foram
+  preservadas e atualizadas para a candidata.
+- O repositório contém workflows para validar frontend, Rust, Edge Functions e
+  pgTAP em CI, e para criar uma release Windows assinada em rascunho.
+- Em 26/09/2026, `npm run validate` passou: lint, 207 testes web, build, `cargo
+  fmt`, 78 testes Rust e Clippy. `npm audit --audit-level=low` encontrou zero
+  vulnerabilidades; `verify:public` aprovou cinco páginas HTML e metadados, e
+  `version:check --stable --tag v0.5.3` passou. O Vite emitiu um aviso não
+  impeditivo sobre um bundle JavaScript acima de 500 kB.
+- Deno não está instalado neste computador; as tarefas Deno e pgTAP ainda
+  precisam passar no CI remoto antes da criação do rascunho assinado.
+- Os resultados históricos de testes e de homologação continuam registrados
+  nos documentos datados, mas não substituem a validação desta candidata.
 
-- A migration `secure_service_only_commercial_rpcs` removeu a execução direta
-  por usuários autenticados das operações privilegiadas de trial e dispositivo.
-  As Edge Functions autenticam o usuário e executam RPCs exclusivas de serviço.
-- A proteção contra senhas vazadas está habilitada para o login por e-mail.
-- O alerta Supabase sobre RPCs `SECURITY DEFINER` executáveis por usuários
-  autenticados foi eliminado.
-- A política de MFA continua pendente: TOTP pode ser habilitado; SMS exige plano
-  compatível. A decisão altera o fluxo de login e precisa ser definida pelo
-  responsável pelo produto.
+## Evidência remota reconfirmada e pendente
 
-## Verificações locais de 08/09/2026
+- A release pública `Latest` é `v0.5.2`, publicada em 21/09/2026. O instalador
+  NSIS x64, a assinatura `.sig` e `latest.json` estão presentes; o endpoint
+  `latest.json` respondeu `200`.
+- As consultas de tags não encontraram `v0.5.3` no repositório-fonte nem no
+  repositório público. A candidata não colide com uma tag remota conhecida.
+- O acesso de leitura ao GitHub funciona fora do sandbox. A lista de secrets e
+  o resultado do workflow atual ainda não foram consultados; o rascunho público
+  da candidata ainda não foi criado.
+- O registro de produção de 08/09/2026 descreve os controles comerciais como
+  ativos, mas o relatório de pagamentos da mesma data registra que notificações
+  reais falhavam na validação HMAC (`HTTP 401`) e não havia prova de uma venda
+  real que emitisse licença. Esse estado precisa de uma consulta atualizada.
+- O checklist web de 10/09/2026 registra uma prévia da Vercel recusada como
+  não autorizada. A implantação publicada hoje também precisa ser conferida.
+- Não foi feita consulta ao projeto Supabase durante esta revisão; nenhum estado
+  de billing, Auth, segredo ou webhook foi alterado.
 
-- Versões consistentes: `0.5.0-beta.10`.
-- ESLint, build web e 195 testes da interface aprovados.
-- 42 testes Deno do Mercado Pago aprovados.
-- `cargo fmt`, 76 testes Rust e Clippy aprovados.
+## Portões para concluir a candidata
 
-## Pendências antes da divulgação pública
+1. Confirmar CI verde, inclusive Deno e pgTAP, e deixar o workflow verificar os
+   secrets; então criar e revisar o rascunho assinado.
+2. Instalar o setup em uma conta Windows limpa e validar o atualizador a partir
+   da versão pública efetivamente disponível, incluindo adiamento e recuperação.
+3. Confirmar com uma entrega real assinada do Mercado Pago: resposta `200`,
+   pedido aprovado e licença aplicada à conta compradora. Não contornar HMAC.
+4. Revalidar cadastro e confirmação de e-mail, Google OAuth, recuperação de
+   senha, pagamentos pendentes/recusados, cancelamento, estorno e chargeback.
+5. Definir a política de MFA e revisar termos, privacidade, reembolso,
+   cancelamento, suporte e obrigações fiscais com profissionais habilitados.
 
-1. Registrar a primeira entrega real e assinada do Mercado Pago com HTTP 200,
-   pedido `approved` e licença emitida automaticamente.
-2. Testar em produção cadastro, confirmação por e-mail, Google OAuth e
-   recuperação de senha com uma conta comum.
-3. Definir e, se aprovada, habilitar a política de MFA.
-4. Publicar a release atual, testar instalação limpa e o atualizador a partir da
-   beta pública anterior.
-5. Revisar termos, privacidade, reembolso, suporte e obrigações fiscais antes
-   de iniciar divulgação comercial.
+## Regra de promoção
+
+O rascunho serve para revisar o artefato e o atualizador. Não publique a release
+como `Latest`, não inicie tráfego pago e não altere configurações de cobrança
+até que os portões pendentes sejam aprovados e o estado remoto tenha sido
+verificado novamente.

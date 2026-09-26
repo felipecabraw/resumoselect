@@ -2,6 +2,17 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.5.3] - 2026-09-26
+
+### Alterado
+
+- Atualiza a apresentação das páginas comerciais e o cartão de download para Windows.
+- Atualiza a apresentação dos planos, esclarecendo a renovação mensal e a compra anual sem renovação.
+
+### Corrigido
+
+- Remove artefatos pretos opacos dos ícones do aplicativo.
+
 ## [0.5.2] - 2026-09-21
 
 ### Corrigido

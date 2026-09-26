@@ -2,32 +2,64 @@
 
 Use este documento como portão de qualidade. Nenhuma release pública deve ser promovida enquanto houver item obrigatório pendente.
 
-## Estado verificado em 29/08/2026
+## Estado verificado localmente em 26/09/2026
 
-- O código local contém as correções atuais e ainda não houve push ou merge;
-  confirme o commit e a contagem de avanço antes de enviar a branch.
-- O PR #1 continua como rascunho e `UNSTABLE`; o CI remoto disponível é de um
-  commit anterior e falhou no Clippy do Rust estável mais novo.
-- O site Vercel está online, mas a landing ainda informa checkout em
-  homologação.
-- O repositório público de releases existe e sua versão `Latest` é a
-  `v0.5.0-beta.7`; a beta.10 local ainda não foi publicada.
-- O projeto Supabase remoto está alinhado e com as Functions comerciais ativas;
-  isso não equivale à homologação de pagamento real.
-- O portal web conclui confirmação de e-mail por código, mantém pagamento anual
-  pendente visível e não exibe mensagens desconhecidas do provedor.
-- O atualizador aguarda confirmação manual no início e falha fechado diante de
-  erro inesperado na persistência dos documentos.
-- A atualização de acesso usa leitura da entitlement quando já existe acesso;
-  o `orderId` do checkout é persistido antes de abrir o portal.
-- O preview local beta.10 foi recriado em português-BR; é um setup de teste sem
-  assinatura Authenticode e sem publicação no canal do atualizador.
-- Os portões de credenciais de produção, teste autenticado do Mercado Pago,
-  aprovação legal/fiscal, publicação do instalador assinado e matriz física de
-  áudio continuam pendentes.
+### Candidata local
 
-Os itens abaixo mantêm o histórico da checklist e não devem ser marcados como
-concluídos apenas por esta consulta.
+- A branch `main` local acompanha `origin/main` no commit base `585e891`.
+- A tag local `v0.5.2` já existe; quatro commits posteriores estão incluídos na
+  candidata `0.5.3`. Não reutilize nem mova a tag anterior.
+- Os cinco arquivos de versão e o changelog foram alinhados para `0.5.3`.
+- As edições locais preexistentes em `README.md`, `PRIVACY.md` e `TERMS.md`
+  foram preservadas e incluídas nesta candidata.
+- O fluxo de release já cria uma release assinada em rascunho e exige o token
+  restrito ao repositório de releases e as duas chaves de assinatura Tauri.
+
+### Estado remoto reconfirmado
+
+- A release pública `Latest` é `v0.5.2`, publicada em 21/09/2026. O instalador
+  NSIS x64, a assinatura `.sig` e `latest.json` estão presentes; o endpoint
+  `latest.json` respondeu `200`.
+- As consultas de tags não encontraram `v0.5.3` no repositório-fonte nem no
+  repositório público, então a candidata não colide com uma tag existente.
+- O acesso de leitura ao GitHub funciona com permissão ampliada, mas o estado
+  dos secrets e do workflow atual ainda precisa ser conferido pelo próprio CI.
+- O rascunho público `v0.5.3` ainda não foi criado.
+- O registro interno de 08/09/2026 informa cobrança configurada para produção,
+  mas notificações reais ainda rejeitadas pela validação HMAC (`HTTP 401`) e
+  sem comprovação de licença emitida após uma venda real. O estado remoto atual
+  não foi consultado nesta revisão.
+- O checklist web de 10/09/2026 registra que a última prévia da Vercel foi
+  recusada como não autorizada. A implantação atual não foi reconfirmada.
+
+### Portões ainda abertos
+
+- [x] `npm run validate` passou em 26/09/2026: lint, 207 testes web, build,
+  `cargo fmt`, 78 testes Rust e Clippy.
+- [x] `npm audit --audit-level=low` não encontrou vulnerabilidades; `verify:public`
+  validou as páginas e os assets gerados.
+- [ ] Rodar `deno task check/test` e pgTAP no CI autorizado; Deno não está
+  instalado neste computador e os testes de banco permanecem restritos ao runner.
+- [ ] Enviar a candidata revisada com a tag `v0.5.3`, aguardar CI verde e o
+  workflow criar o rascunho assinado; o workflow valida os secrets de publicação.
+- [ ] Instalar o setup assinado em ambiente limpo e validar a atualização a
+  partir da versão pública realmente instalada.
+- [ ] Registrar uma notificação real e assinada do Mercado Pago com resposta
+  `200`, pedido aprovado e licença emitida; não enfraquecer a validação HMAC.
+- [ ] Homologar cadastro, confirmação de e-mail, login social, recuperação de
+  conta e os estados de pagamento, cancelamento e estorno.
+- [ ] Definir a política de MFA e obter revisão jurídica/fiscal dos termos,
+  privacidade, reembolso, cancelamento e obrigações de venda.
+- [ ] Não promover a release para `Latest` nem iniciar divulgação paga enquanto
+  os portões acima permanecerem pendentes.
+
+As caixas marcadas nas seções seguintes são evidências históricas de versões e
+execuções anteriores. Elas não aprovam automaticamente a candidata `0.5.3`.
+
+## Histórico de validações anteriores
+
+As caixas e registros abaixo descrevem execuções anteriores. Para a candidata
+`0.5.3`, use somente os portões atuais listados no início deste documento.
 
 ## Código e dados
 
