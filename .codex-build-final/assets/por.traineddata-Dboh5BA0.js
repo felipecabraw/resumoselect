@@ -1,0 +1,1 @@
+var e=`/assets/por.traineddata-DF1_vYt7.gz`;export{e as default};
