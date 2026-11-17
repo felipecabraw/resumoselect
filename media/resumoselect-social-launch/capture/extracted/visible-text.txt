@@ -1,0 +1,201 @@
+[a] Ir para o conteúdo
+[strong] ResumoSelect
+[small] Captura inteligente
+[a] Como funciona
+[a] Recursos
+[a] Perguntas
+[a] Baixar para Windows
+[span] Estudo ativo no Windows
+[h1] O melhor resumo é aquele que você constrói.
+[p] Transforme leitura em material de revisão. Capture o que importa, organize com seu raciocínio e avance vendo — e ouvindo — o resumo ganhar forma.
+[strong] 7 dias grátis
+[span] Todos os recursos. Sem cartão para começar.
+[a] Baixar grátis para Windows
+[a] Ver resumos reais
+[small] Windows 10 e 11 · Instalação rápida · Seus resumos ficam no computador
+[span] Captura confirmada
+[strong] ResumoSelect
+[span] Produto real
+[figcaption] Resumo de Direito Constitucional criado no aplicativo
+[span] 7 dias grátis
+[span] Windows 10 e 11
+[span] OCR local
+[span] Conteúdo privado
+[span] O método por trás da ferramenta
+[h2] Não é copiar por copiar. É escolher, organizar e recuperar.
+[p] Quando você produz o próprio resumo, precisa decidir o que é central, relacionar ideias e criar uma estrutura que faça sentido para você. Isso transforma leitura passiva em elaboração ativa.
+[h3] Geração ativa
+[p] Escrever uma síntese pode favorecer o processamento generativo — especialmente quando você seleciona e reorganiza, em vez de apenas transcrever.
+[h3] Atenção ao essencial
+[p] Resumos de melhor qualidade estão associados a uma leitura mais seletiva das partes relevantes do texto.
+[h3] Recuperação e revisão
+[p] Use o resumo que você criou para tentar recordar, testar-se e revisar ao longo do tempo — estratégias com evidência mais robusta para retenção.
+[strong] Base científica, sem promessa fácil.
+[p] O ResumoSelect apoia um processo de estudo ativo. Resultados dependem da qualidade do resumo, da prática de recuperação, da revisão distribuída e do esforço do estudante.
+[a] Lawson & Mayer, 2024
+[a] Slotte & Lonka, 1999
+[a] Larsen et al., 2013
+[a] Dunlosky et al., 2013
+[span] Feedback que acompanha o ritmo
+[h2] Você ouve o resumo progredir.
+[p] Ao capturar texto ou imagem, um som curto confirma a ação. Assim, você mantém os olhos no material e sabe que o conteúdo entrou no documento.
+[p] Os sinais foram desenhados para serem distintos, breves e informativos. Estudos de interação humano–computador mostram que feedback auditivo pode confirmar ações e comunicar estados de processos; no ResumoSelect, ele funciona como confirmação de progresso, não como alegação de aumentar a memória sozinho.
+[a] Conheça a base sobre ícones auditivos
+[strong] Experimente as confirmações
+[span] Volume discreto. Resposta imediata.
+[button] Texto capturado
+[button] Imagem capturada
+[button] Desfazer
+[span] O aplicativo em uso
+[h2] Capture, organize e finalize na mesma área de trabalho.
+[p] O fluxo acontece na interface real do ResumoSelect. Você acompanha os blocos crescerem, reorganiza o conteúdo e exporta quando estiver pronto.
+[span] Interface real
+[figcaption] Resumo de Direito Penal em construção
+[strong] Capture sem trocar de janela
+[p] Use Alt + A para texto e Alt + S para qualquer área visível da tela.
+[strong] Organize blocos e tópicos
+[p] Mova, edite e use “Mesclar acima” para reunir ideias relacionadas.
+[strong] Finalize em DOCX ou PDF
+[p] Revise o material no próprio editor e exporte no formato que preferir.
+[strong] Revise sempre o seu próprio resumo
+[p] Crie seu material de forma fácil e intuitiva e tenha uma base realmente sua para revisar quando precisar.
+[span] Texto
+[span] Imagem
+[span] Tópicos
+[span] PDF
+[h2] Menos troca de janela. Mais conteúdo organizado.
+[p] As ferramentas centrais trabalham juntas para manter o estudo em movimento.
+[h3] Capture pelo teclado
+[p] Texto, imagem, novo tópico e desfazer ficam a um atalho de distância.
+[kbd] Alt + A
+[span] Texto
+[kbd] Alt + S
+[span] Imagem
+[kbd] Alt + Q
+[span] Tópico
+[span] Texto
+[span] Imagem
+[span] Tópico
+[strong] Resumo em andamento
+[h3] Texto e imagem no mesmo fluxo
+[p] Recorte, gire, redimensione, adicione legenda e reconheça texto com OCR.
+[h3] OCR realmente local
+[p] As imagens não são enviadas a servidores para reconhecimento.
+[h3] Finalize no formato certo
+[p] Salve em DOCX editável ou PDF diagramado, com tópicos, listas e imagens.
+[strong] Captura de texto
+[span] Leve o trecho selecionado direto para o resumo.
+[strong] Captura de imagem
+[span] Recorte qualquer área visível da tela.
+[strong] OCR local
+[span] Converta imagens em texto sem enviar o conteúdo.
+[strong] Tópicos e blocos
+[span] Estruture matérias extensas sem perder a ordem.
+[strong] Mesclar conteúdo
+[span] Una blocos relacionados em uma ação clara.
+[strong] Busca instantânea
+[span] Encontre termos em resumos longos rapidamente.
+[strong] Edição de imagens
+[span] Recorte, gire, redimensione e adicione legendas.
+[strong] Formatação completa
+[span] Use títulos, listas, cores e destaques.
+[strong] Histórico de versões
+[span] Compare alterações e restaure versões anteriores.
+[strong] Backups de recuperação
+[span] Crie cópias automáticas na pasta Documentos.
+[strong] Tema claro e escuro
+[span] Ajuste a leitura ao seu ambiente de estudo.
+[strong] Word e PDF
+[span] Exporte um material pronto para revisar ou imprimir.
+[span] Por dentro do fluxo
+[h2] Recursos profundos, apresentados com clareza.
+[p] Cada etapa foi pensada para reduzir esforço operacional e deixar mais energia para compreender, organizar e revisar.
+[span] OCR local
+[i] Imagem
+[i] Texto editável
+[p] Reconhecimento no computador, sem enviar o conteúdo para servidores.
+[span] Histórico de versões
+[b] Restaurar
+[p] Volte a versões anteriores enquanto experimenta novas estruturas.
+[span] Conforto visual
+[i] Claro
+[i] Escuro
+[p] Escolha o tema que combina com seu ambiente e sua rotina.
+[span] Privacidade por arquitetura
+[h2] Seu resumo fica no seu computador.
+[p] O aplicativo foi construído para trabalhar localmente com documentos que podem ser confidenciais.
+[strong] Conteúdo local
+[span] Textos, imagens, histórico e preferências ficam no Windows.
+[strong] Conta mínima
+[span] O serviço remoto recebe somente dados de acesso, licença e dispositivos.
+[strong] Backups de recuperação
+[span] Cópias automáticas ficam na pasta Documentos para sobreviver a atualizações.
+[span] Assinatura ResumoSelect Pro
+[h2] Seu material de revisão custa menos do que você imagina.
+[p] Use tudo por 7 dias. Depois, escolha a flexibilidade da cobrança mensal ou economize R$ 78,90 no pagamento único de 12 meses.
+[strong] dias completos sem pagar
+[span] Sem cartão para começar. Você decide o plano somente depois do teste.
+[strong] Checkout em homologação
+[span] Os links de compra serão liberados após os testes de pagamento.
+[span] Flexibilidade
+[span] Plano mensal
+[strong] 19,90
+[small] R$ 19,90/mês · cobrança recorrente no cartão
+[span] 7 dias gratuitos para começar
+[span] Ativação em até 2 dispositivos
+[span] Licença offline por até 7 dias
+[span] Atualizações incluídas
+[a] Começar 7 dias grátis
+[small] Crie sua conta agora e escolha o plano depois.
+[strong] Melhor escolha
+[small] Maior economia
+[span] Economize 33%
+[span] Plano anual
+[strong] 159,90
+[small] por 12 meses de acesso
+[b] equivale a R$ 13,33 por mês
+[em] ou em até 12x no cartão
+[span] Economize R$ 78,90 no ano
+[span] Ativação em até 2 dispositivos
+[span] Licença offline por até 7 dias
+[span] Atualizações incluídas
+[a] Começar 7 dias grátis
+[small] Crie sua conta agora e escolha o plano depois.
+[h2] Perguntas antes de instalar.
+[p] O essencial sobre acesso, privacidade e compatibilidade.
+[strong] Seu material. Seu ritmo.
+[span] Mais segurança para revisar o que você construiu.
+[span] Criar o próprio resumo realmente ajuda a aprender?
+[p] Pode ajudar quando o aluno seleciona, reorganiza e explica as ideias com as próprias palavras. A evidência é mais forte para aprendizagem ativa, prática de recuperação e revisão distribuída; por isso o ResumoSelect facilita a construção do material, mas não promete aprovação automática.
+[span] Para que servem os sons de captura?
+[p] Cada ação importante tem uma confirmação sonora curta. Ela informa que texto ou imagem entrou no resumo e ajuda a acompanhar o progresso sem desviar os olhos do material. Os sons são feedback de interface; podem ser pausados junto com os atalhos.
+[span] A cobrança já está ativa?
+[p] A cobrança será liberada depois da homologação do checkout. O teste grátis começa no aplicativo, sem cartão, e os links de compra aparecem quando a assinatura estiver disponível.
+[span] A renovação é automática?
+[p] No plano mensal, sim: R$ 19,90 são cobrados recorrente e mensalmente no cartão até o cancelamento. O plano anual custa R$ 159,90 em um único pagamento por 12 meses, sem renovação automática.
+[span] Meus textos e imagens vão para a nuvem?
+[p] Não. Documentos, imagens, histórico e preferências ficam no seu computador. O serviço remoto recebe somente dados de conta, acesso, dispositivos e licenças.
+[span] O ResumoSelect funciona sem internet?
+[p] O OCR e o trabalho com documentos são locais. Depois da verificação da licença, o aplicativo mantém uma licença offline assinada por até sete dias.
+[span] Em quais sistemas posso instalar?
+[p] A versão atual foi desenvolvida para Windows 10 e Windows 11.
+[span] Sua próxima revisão começa agora
+[h2] O conteúdo é seu. O resumo também deve ser.
+[p] Instale no Windows, use todos os recursos por 7 dias e transforme o material aberto na tela em conhecimento organizado.
+[strong] Windows 10 ou 11
+[small] Computador com arquitetura x64
+[strong] Conexão para ativação
+[small] Conta, licença, pagamentos e atualizações
+[strong] Documentos locais
+[small] Seus resumos permanecem no computador
+[span] Aplicativo para Windows
+[strong] Pronto para criar seu próprio material?
+[small] Instalação rápida · 7 dias grátis · Sem cartão
+[span] Baixar para Windows
+[small] Windows 10/11 · x64
+[small] Download pelo repositório oficial do ResumoSelect.
+[strong] ResumoSelect
+[small] Desenvolvido por @felipecabraw
+[a] Privacidade
+[a] Perguntas
+[small] Aplicativo para Windows. Todos os direitos reservados.

@@ -1,0 +1,384 @@
+{
+  "summary": {
+    "webAnimations": 9,
+    "cssDeclarations": 31,
+    "scrollTargets": 0,
+    "cdpAnimations": 9,
+    "canvases": 0
+  },
+  "namedAnimations": [
+    "landing-wave"
+  ],
+  "scrollTriggeredElements": 0,
+  "representativeAnimations": [
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1101.75,
+        "y": 2169.130126953125,
+        "width": 5,
+        "height": 9.64599609375,
+        "top": 2169.130126953125,
+        "right": 1106.75,
+        "bottom": 2178.776123046875,
+        "left": 1101.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": 0,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1111.75,
+        "y": 2165.37890625,
+        "width": 5,
+        "height": 17.1484375,
+        "top": 2165.37890625,
+        "right": 1116.75,
+        "bottom": 2182.52734375,
+        "left": 1111.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -600,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1121.75,
+        "y": 2166.079833984375,
+        "width": 5,
+        "height": 15.74658203125,
+        "top": 2166.079833984375,
+        "right": 1126.75,
+        "bottom": 2181.826416015625,
+        "left": 1121.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -900,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1131.75,
+        "y": 2165.37890625,
+        "width": 5,
+        "height": 17.1484375,
+        "top": 2165.37890625,
+        "right": 1136.75,
+        "bottom": 2182.52734375,
+        "left": 1131.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -600,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1141.75,
+        "y": 2169.130126953125,
+        "width": 5,
+        "height": 9.64599609375,
+        "top": 2169.130126953125,
+        "right": 1146.75,
+        "bottom": 2178.776123046875,
+        "left": 1141.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": 0,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1151.75,
+        "y": 2166.079833984375,
+        "width": 5,
+        "height": 15.74658203125,
+        "top": 2166.079833984375,
+        "right": 1156.75,
+        "bottom": 2181.826416015625,
+        "left": 1151.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -900,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1161.75,
+        "y": 2169.130126953125,
+        "width": 5,
+        "height": 9.64599609375,
+        "top": 2169.130126953125,
+        "right": 1166.75,
+        "bottom": 2178.776123046875,
+        "left": 1161.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": 0,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1171.75,
+        "y": 2165.37890625,
+        "width": 5,
+        "height": 17.1484375,
+        "top": 2165.37890625,
+        "right": 1176.75,
+        "bottom": 2182.52734375,
+        "left": 1171.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -600,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    },
+    {
+      "type": "CSSAnimation",
+      "playState": "running",
+      "animationName": "landing-wave",
+      "targetSelector": "i",
+      "targetRect": {
+        "x": 1181.75,
+        "y": 2166.079833984375,
+        "width": 5,
+        "height": 15.74658203125,
+        "top": 2166.079833984375,
+        "right": 1186.75,
+        "bottom": 2181.826416015625,
+        "left": 1181.75
+      },
+      "keyframes": [
+        {
+          "offset": 0,
+          "easing": "ease-in-out",
+          "composite": "replace",
+          "transform": "none",
+          "opacity": "1",
+          "computedOffset": 0
+        },
+        {
+          "offset": 1,
+          "easing": "ease-in-out",
+          "composite": "auto",
+          "transform": "scaleY(0.45)",
+          "opacity": "0.55",
+          "computedOffset": 1
+        }
+      ],
+      "timing": {
+        "duration": 1400,
+        "delay": -900,
+        "iterations": null,
+        "easing": "linear",
+        "direction": "alternate"
+      }
+    }
+  ]
+}

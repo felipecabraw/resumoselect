@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-labelledby="title desc">
+  <title id="title">Pagamento em analise - ResumoSelect</title>
+  <desc id="desc">Estamos aguardando a confirmacao do Mercado Pago.</desc>
+  <rect width="1200" height="800" fill="#f7f4ed"/>
+  <rect x="160" y="110" width="880" height="580" rx="32" fill="#ffffff" stroke="#e6d8bb" stroke-width="2"/>
+  <image href="../app-icon.png" x="230" y="180" width="64" height="64" preserveAspectRatio="xMidYMid slice"/>
+  <text x="230" y="340" fill="#b45309" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4">PAGAMENTO EM ANALISE</text>
+  <text x="230" y="405" fill="#132122" font-family="Arial, sans-serif" font-size="56" font-weight="700">Aguardando confirma&#231;&#227;o.</text>
+  <text x="230" y="480" fill="#6e665a" font-family="Arial, sans-serif" font-size="22">O Mercado Pago ainda est&#225; processando o pagamento.</text>
+  <text x="230" y="515" fill="#6e665a" font-family="Arial, sans-serif" font-size="22">Volte ao ResumoSelect e consulte o status novamente.</text>
+  <text x="230" y="610" fill="#9a8d7c" font-family="Arial, sans-serif" font-size="16">A confirma&#231;&#227;o definitiva &#233; feita pelo webhook assinado do Mercado Pago.</text>
+</svg>

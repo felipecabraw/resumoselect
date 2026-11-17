@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1080, height=1920">
+    <title>ResumoSelect — Seu material. Seu ritmo.</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Noto Sans Landing";
+        src: url("capture/assets/fonts/NotoSans-Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      @font-face {
+        font-family: "Noto Sans Landing";
+        src: url("capture/assets/fonts/NotoSans-Bold.ttf") format("truetype");
+        font-weight: 700 900;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      @font-face {
+        font-family: "Cascadia Mono";
+        src: local("Cascadia Mono");
+        font-weight: 400 900;
+        font-style: normal;
+      }
+
+      @font-face {
+        font-family: "SFMono-Regular";
+        src: local("SFMono-Regular");
+        font-weight: 400 900;
+        font-style: normal;
+      }
+
+      :root {
+        --bg: #0d171d;
+        --surface: #111f26;
+        --surface-strong: #17272e;
+        --ink: #edf5f3;
+        --muted: #a7b8b5;
+        --line: #2b4147;
+        --accent: #4fc2b2;
+        --accent-light: #71d8cb;
+        --accent-soft: #173d3a;
+        --on-accent: #0d171d;
+        --navy: #091116;
+        --navy-soft: #142830;
+        --shadow: rgba(0, 0, 0, 0.34);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        margin: 0;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans Landing", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        position: relative;
+      }
+
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        opacity: 0;
+        visibility: hidden;
+        isolation: isolate;
+      }
+
+      .scene::before {
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        background:
+          radial-gradient(circle at 86% 16%, rgba(79, 194, 178, 0.1), transparent 30%),
+          radial-gradient(circle at 15% 82%, rgba(113, 216, 203, 0.05), transparent 28%),
+          var(--bg);
+        content: "";
+      }
+
+      .grain {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        pointer-events: none;
+        opacity: 0.1;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+        mix-blend-mode: soft-light;
+      }
+
+      .eyebrow,
+      .mono-label {
+        margin: 0;
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        line-height: 1.25;
+        text-transform: uppercase;
+      }
+
+      .eyebrow {
+        color: var(--accent-light);
+      }
+
+      .mono-label {
+        color: var(--muted);
+        letter-spacing: 0.08em;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
+      .hero-title {
+        max-width: 900px;
+        color: var(--ink);
+        font-size: 86px;
+        font-weight: 700;
+        letter-spacing: -0.055em;
+        line-height: 0.99;
+      }
+
+      .hero-title .accent-word {
+        color: var(--accent-light);
+      }
+
+      .body-copy {
+        max-width: 820px;
+        color: var(--muted);
+        font-size: 26px;
+        font-weight: 400;
+        letter-spacing: -0.02em;
+        line-height: 1.35;
+      }
+
+      .app-frame {
+        position: absolute;
+        overflow: hidden;
+        border: 1px solid rgba(113, 216, 203, 0.54);
+        border-radius: 22px;
+        background: var(--surface);
+        box-shadow: 0 34px 90px var(--shadow), 0 0 0 10px rgba(23, 61, 58, 0.42);
+        transform-origin: center center;
+      }
+
+      .app-frame::after {
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(237, 245, 243, 0.1);
+        border-radius: inherit;
+        content: "";
+        pointer-events: none;
+      }
+
+      .app-frame img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+      }
+
+      .app-frame--hero {
+        top: 870px;
+        left: 74px;
+        width: 932px;
+        height: 510px;
+        transform: rotate(-3.5deg);
+      }
+
+      .app-frame--flow {
+        top: 504px;
+        left: 68px;
+        width: 944px;
+        height: 520px;
+        transform: rotate(2.3deg);
+      }
+
+      .app-frame--flow img {
+        object-position: 50% 42%;
+      }
+
+      .chrome-bar {
+        position: absolute;
+        top: 14px;
+        left: 18px;
+        z-index: 2;
+        display: flex;
+        gap: 8px;
+      }
+
+      .chrome-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        opacity: 0.72;
+      }
+
+      .chrome-dot:nth-child(2) {
+        background: #d9b773;
+        opacity: 0.78;
+      }
+
+      .chrome-dot:nth-child(3) {
+        background: #e07f7a;
+        opacity: 0.78;
+      }
+
+      .logo-chip {
+        display: grid;
+        width: 72px;
+        height: 72px;
+        place-items: center;
+        border: 1px solid rgba(113, 216, 203, 0.4);
+        border-radius: 20px;
+        background: var(--surface-strong);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26);
+      }
+
+      .logo-chip img {
+        width: 50px;
+        height: 50px;
+        border-radius: 12px;
+      }
+
+      .logo-chip--large {
+        width: 124px;
+        height: 124px;
+        border-radius: 32px;
+      }
+
+      .logo-chip--large img {
+        width: 88px;
+        height: 88px;
+        border-radius: 22px;
+      }
+
+      .rule {
+        width: 100%;
+        height: 1px;
+        transform-origin: left center;
+        background: var(--line);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 1px solid rgba(113, 216, 203, 0.42);
+        border-radius: 999px;
+        color: var(--accent-light);
+        background: rgba(23, 61, 58, 0.62);
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .caption {
+        position: absolute;
+        right: 66px;
+        bottom: 104px;
+        left: 66px;
+        z-index: 8;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .caption span {
+        max-width: 920px;
+        padding: 16px 26px;
+        border: 1px solid rgba(113, 216, 203, 0.32);
+        border-radius: 14px;
+        color: var(--ink);
+        background: rgba(9, 17, 22, 0.9);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.08;
+        text-align: center;
+      }
+
+      /* Scene 1 — hook */
+      .hook-header {
+        position: absolute;
+        top: 78px;
+        right: 74px;
+        left: 74px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .hook-header__brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .hook-header__name {
+        color: var(--ink);
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      .hook-header__sub {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 14px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .hook-copy {
+        position: absolute;
+        top: 250px;
+        right: 74px;
+        left: 74px;
+      }
+
+      .hook-copy .eyebrow {
+        margin-bottom: 32px;
+      }
+
+      .hook-copy .body-copy {
+        margin-top: 32px;
+      }
+
+      .hook-signal {
+        position: absolute;
+        top: 760px;
+        right: 74px;
+        left: 74px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .hook-signal .rule {
+        flex: 1;
+      }
+
+      .hook-signal__mark {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 7px rgba(79, 194, 178, 0.16);
+      }
+
+      /* Scene 2 — product flow */
+      .flow-topline {
+        position: absolute;
+        top: 92px;
+        right: 72px;
+        left: 72px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+
+      .flow-topline h2 {
+        max-width: 760px;
+        margin-top: 22px;
+        color: var(--ink);
+        font-size: 64px;
+        font-weight: 700;
+        letter-spacing: -0.055em;
+        line-height: 1;
+      }
+
+      .flow-topline h2 em {
+        color: var(--accent-light);
+        font-style: normal;
+      }
+
+      .flow-list {
+        position: absolute;
+        top: 1112px;
+        right: 70px;
+        left: 70px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+
+      .flow-step {
+        position: relative;
+        min-height: 160px;
+        padding: 22px 22px 20px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgba(17, 31, 38, 0.9);
+      }
+
+      .flow-step::before {
+        position: absolute;
+        top: 18px;
+        left: 22px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        content: "";
+      }
+
+      .flow-step:nth-child(2)::before {
+        background: #d9b773;
+      }
+
+      .flow-step:nth-child(3)::before {
+        background: #9bc8ef;
+      }
+
+      .flow-step__num {
+        display: block;
+        margin-left: 20px;
+        color: var(--muted);
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 14px;
+        letter-spacing: 0.08em;
+      }
+
+      .flow-step h3 {
+        margin-top: 27px;
+        color: var(--ink);
+        font-size: 24px;
+        letter-spacing: -0.04em;
+      }
+
+      .flow-step p {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.3;
+      }
+
+      /* Scene 3 — proof grid */
+      .proof-header {
+        position: absolute;
+        top: 108px;
+        right: 72px;
+        left: 72px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+
+      .proof-header h2 {
+        max-width: 690px;
+        margin-top: 22px;
+        color: var(--ink);
+        font-size: 62px;
+        font-weight: 700;
+        letter-spacing: -0.055em;
+        line-height: 1;
+      }
+
+      .proof-header h2 span {
+        color: var(--accent-light);
+      }
+
+      .proof-grid {
+        position: absolute;
+        top: 570px;
+        right: 70px;
+        left: 70px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 250px 320px;
+        gap: 16px;
+      }
+
+      .proof-card {
+        position: relative;
+        overflow: hidden;
+        padding: 28px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--surface);
+      }
+
+      .proof-card--wide {
+        grid-column: 1 / span 2;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        padding-right: 40px;
+        background: var(--surface-strong);
+      }
+
+      .proof-card--offer {
+        border-color: rgba(79, 194, 178, 0.64);
+        background: var(--accent-soft);
+      }
+
+      .proof-card__icon {
+        display: grid;
+        width: 52px;
+        height: 52px;
+        place-items: center;
+        border: 1px solid rgba(113, 216, 203, 0.38);
+        border-radius: 14px;
+        color: var(--accent-light);
+        background: rgba(79, 194, 178, 0.1);
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .proof-card--offer .proof-card__icon {
+        color: var(--on-accent);
+        background: var(--accent);
+      }
+
+      .proof-card h3 {
+        margin-top: 28px;
+        color: var(--ink);
+        font-size: 28px;
+        letter-spacing: -0.045em;
+      }
+
+      .proof-card p {
+        max-width: 360px;
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 17px;
+        line-height: 1.33;
+      }
+
+      .proof-card__mark {
+        position: absolute;
+        right: 22px;
+        bottom: 22px;
+        width: 76px;
+        height: 76px;
+        border: 1px solid rgba(113, 216, 203, 0.28);
+        border-radius: 50%;
+      }
+
+      .proof-card__mark::before,
+      .proof-card__mark::after {
+        position: absolute;
+        background: var(--accent);
+        content: "";
+      }
+
+      .proof-card__mark::before {
+        top: 37px;
+        left: 16px;
+        width: 42px;
+        height: 2px;
+      }
+
+      .proof-card__mark::after {
+        top: 16px;
+        left: 37px;
+        width: 2px;
+        height: 42px;
+      }
+
+      .proof-card__offer-number {
+        position: absolute;
+        right: 28px;
+        bottom: 20px;
+        margin-left: auto;
+        color: var(--accent-light);
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 74px;
+        font-weight: 700;
+        letter-spacing: -0.11em;
+        line-height: 0.8;
+      }
+
+      .proof-footer {
+        position: absolute;
+        right: 70px;
+        bottom: 256px;
+        left: 70px;
+      }
+
+      .proof-footer p {
+        max-width: 850px;
+        margin-top: 20px;
+        color: var(--muted);
+        font-size: 24px;
+        letter-spacing: -0.025em;
+        line-height: 1.3;
+      }
+
+      /* Scene 4 — CTA */
+      .cta-scene {
+        display: flex;
+        align-items: center;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 70px;
+        text-align: center;
+      }
+
+      .cta-scene::before {
+        background:
+          radial-gradient(circle at 50% 38%, rgba(79, 194, 178, 0.2), transparent 26%),
+          linear-gradient(155deg, var(--navy), var(--bg) 58%, var(--accent-soft));
+      }
+
+      .cta-scene .logo-chip {
+        margin-bottom: 38px;
+      }
+
+      .cta-scene h2 {
+        max-width: 880px;
+        color: var(--ink);
+        font-size: 78px;
+        font-weight: 700;
+        letter-spacing: -0.065em;
+        line-height: 0.97;
+      }
+
+      .cta-scene h2 span {
+        color: var(--accent-light);
+      }
+
+      .cta-scene p {
+        max-width: 700px;
+        margin-top: 30px;
+        color: var(--muted);
+        font-size: 26px;
+        letter-spacing: -0.025em;
+        line-height: 1.3;
+      }
+
+      .cta-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 510px;
+        min-height: 78px;
+        margin-top: 46px;
+        padding: 0 34px;
+        border-radius: 15px;
+        color: var(--on-accent);
+        background: var(--accent);
+        box-shadow: 0 22px 52px rgba(79, 194, 178, 0.22);
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      .cta-button::after {
+        width: 22px;
+        height: 22px;
+        margin-left: 16px;
+        border-top: 3px solid currentColor;
+        border-right: 3px solid currentColor;
+        content: "";
+        transform: rotate(45deg);
+      }
+
+      .cta-url {
+        position: absolute;
+        right: 70px;
+        bottom: 94px;
+        left: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--muted);
+        font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .cta-url strong {
+        color: var(--accent-light);
+        font-weight: 700;
+      }
+
+      .cta-url .rule {
+        flex: 1;
+        margin: 0 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-hf-id="hf-15yq" id="root" data-composition-id="main" data-start="0" data-duration="20" data-width="1080" data-height="1920">
+      <section data-hf-id="hf-jksd" id="scene-hook" class="scene clip" data-layout-allow-overlap="" data-start="0" data-duration="4.4" data-track-index="1">
+        <div data-hf-id="hf-ub7q" class="grain" aria-hidden="true"></div>
+        <header data-hf-id="hf-cpnx" class="hook-header">
+          <div data-hf-id="hf-o8ne" class="hook-header__brand">
+            <div data-hf-id="hf-gg6c" class="logo-chip">
+              <img data-hf-id="hf-wx9i" src="capture/assets/favicon.png" alt="">
+            </div>
+            <div data-hf-id="hf-yeow">
+              <div data-hf-id="hf-2c6v" class="hook-header__name">ResumoSelect</div>
+              <div data-hf-id="hf-ski7" class="hook-header__sub">captura inteligente</div>
+            </div>
+          </div>
+          <span data-hf-id="hf-r705" class="pill">Estudo ativo no Windows</span>
+        </header>
+
+        <div data-hf-id="hf-xc1l" class="hook-copy">
+          <p data-hf-id="hf-ht9r" class="eyebrow">Um resumo feito por você</p>
+          <h1 data-hf-id="hf-mpgb" class="hero-title">
+            O melhor resumo<br data-hf-id="hf-x5px">é o que você <span data-hf-id="hf-2d27" class="accent-word">constrói.</span>
+          </h1>
+          <p data-hf-id="hf-pl9z" class="body-copy">
+            Capture o que importa, organize com seu raciocínio e avance vendo o material ganhar forma.
+          </p>
+        </div>
+
+        <div data-hf-id="hf-0unu" class="hook-signal">
+          <span data-hf-id="hf-pzw0" class="hook-signal__mark"></span>
+          <div data-hf-id="hf-a46i" class="rule"></div>
+          <span data-hf-id="hf-wv19" class="mono-label">01 / 04</span>
+        </div>
+
+        <figure data-hf-id="hf-7r0d" class="app-frame app-frame--hero">
+          <div data-hf-id="hf-jobj" class="chrome-bar" aria-hidden="true">
+            <span data-hf-id="hf-hepl" class="chrome-dot"></span><span data-hf-id="hf-bd71" class="chrome-dot"></span><span data-hf-id="hf-ck44" class="chrome-dot"></span>
+          </div>
+          <img data-hf-id="hf-xuvc" src="capture/assets/o-melhor-resumo-aquele-que-voc-constri.png" alt="Tela do ResumoSelect com um resumo em construção">
+        </figure>
+
+        <div data-hf-id="hf-gsc6" class="caption"><span data-hf-id="hf-gd6l">Você ainda estuda trocando de janela?</span></div>
+      </section>
+
+      <section data-hf-id="hf-y1cw" id="scene-flow" class="scene clip" data-layout-allow-overlap="" data-start="4.1" data-duration="5.2" data-track-index="1">
+        <div data-hf-id="hf-a9fu" class="grain" aria-hidden="true"></div>
+        <div data-hf-id="hf-y4ck" class="flow-topline">
+          <div data-hf-id="hf-y7yw">
+            <p data-hf-id="hf-kxp0" class="eyebrow">O fluxo inteiro no mesmo lugar</p>
+            <h2 data-hf-id="hf-nblh">Capture.<br data-hf-id="hf-rsrt"><em data-hf-id="hf-eww4">Organize.</em><br data-hf-id="hf-szow">Finalize.</h2>
+          </div>
+          <span data-hf-id="hf-q8bi" class="mono-label">02 / 04</span>
+        </div>
+
+        <figure data-hf-id="hf-nw31" class="app-frame app-frame--flow">
+          <div data-hf-id="hf-1ffj" class="chrome-bar" aria-hidden="true">
+            <span data-hf-id="hf-c5t3" class="chrome-dot"></span><span data-hf-id="hf-dcq6" class="chrome-dot"></span><span data-hf-id="hf-cyf5" class="chrome-dot"></span>
+          </div>
+          <img data-hf-id="hf-18u7" src="capture/assets/capture-organize-e-finalize-na-mesma-rea.png" alt="Área de trabalho real do ResumoSelect">
+        </figure>
+
+        <div data-hf-id="hf-zym5" class="flow-list">
+          <article data-hf-id="hf-q7dk" class="flow-step">
+            <span data-hf-id="hf-taqu" class="flow-step__num">01 / CAPTURA</span>
+            <h3 data-hf-id="hf-41iw">Sem trocar de janela</h3>
+            <p data-hf-id="hf-fron">Texto, imagem e OCR local no mesmo fluxo.</p>
+          </article>
+          <article data-hf-id="hf-94c0" class="flow-step">
+            <span data-hf-id="hf-i9vt" class="flow-step__num">02 / ORGANIZAÇÃO</span>
+            <h3 data-hf-id="hf-ggsp">Seu raciocínio</h3>
+            <p data-hf-id="hf-fs1c">Blocos e tópicos para revisar com clareza.</p>
+          </article>
+          <article data-hf-id="hf-7xex" class="flow-step">
+            <span data-hf-id="hf-hnoz" class="flow-step__num">03 / FINALIZAÇÃO</span>
+            <h3 data-hf-id="hf-qoes">Pronto para levar</h3>
+            <p data-hf-id="hf-xreb">Exporte em DOCX ou PDF quando quiser.</p>
+          </article>
+        </div>
+
+        <div data-hf-id="hf-0o2i" class="caption"><span data-hf-id="hf-7800">Capture, organize e finalize na mesma área de trabalho.</span></div>
+      </section>
+
+      <section data-hf-id="hf-lpt6" id="scene-proof" class="scene clip" data-layout-allow-overlap="" data-start="9" data-duration="5.8" data-track-index="1">
+        <div data-hf-id="hf-anqv" class="grain" aria-hidden="true"></div>
+        <header data-hf-id="hf-wwuk" class="proof-header">
+          <div data-hf-id="hf-x11t">
+            <p data-hf-id="hf-wjgd" class="eyebrow">Feito para quem estuda de verdade</p>
+            <h2 data-hf-id="hf-3xdo">Menos troca de janela.<br data-hf-id="hf-sldv"><span data-hf-id="hf-0s4d">Mais conteúdo organizado.</span></h2>
+          </div>
+          <span data-hf-id="hf-lwi7" class="mono-label">03 / 04</span>
+        </header>
+
+        <div data-hf-id="hf-766f" class="proof-grid">
+          <article data-hf-id="hf-fqnw" class="proof-card">
+            <div data-hf-id="hf-1b3r" class="proof-card__icon">⌁</div>
+            <h3 data-hf-id="hf-4mun">OCR local</h3>
+            <p data-hf-id="hf-q3pn">Reconheça o que está na tela sem enviar seu material para a nuvem.</p>
+            <span data-hf-id="hf-qxmu" class="proof-card__mark" aria-hidden="true"></span>
+          </article>
+          <article data-hf-id="hf-tthf" class="proof-card proof-card--offer">
+            <div data-hf-id="hf-300d" class="proof-card__icon">✓</div>
+            <h3 data-hf-id="hf-nqe5">Comece sem cartão</h3>
+            <p data-hf-id="hf-ct1f">Todos os recursos liberados por sete dias para você testar o seu fluxo.</p>
+            <span data-hf-id="hf-g7nv" class="proof-card__offer-number">7</span>
+          </article>
+          <article data-hf-id="hf-0w0i" class="proof-card proof-card--wide">
+            <div data-hf-id="hf-xfcu">
+              <div data-hf-id="hf-h8u9" class="proof-card__icon">↗</div>
+              <h3 data-hf-id="hf-k6u3">Seu resumo fica no seu computador.</h3>
+              <p data-hf-id="hf-o5g9">Finalize em Word ou PDF e leve o material para onde o estudo acontecer.</p>
+            </div>
+            <span data-hf-id="hf-eu2d" class="pill">DOCX / PDF</span>
+          </article>
+        </div>
+
+        <footer data-hf-id="hf-xsuo" class="proof-footer">
+          <div data-hf-id="hf-ya9a" class="rule"></div>
+          <p data-hf-id="hf-2acf">Você constrói o conteúdo. O ResumoSelect cuida do caminho.</p>
+        </footer>
+
+        <div data-hf-id="hf-12dj" class="caption"><span data-hf-id="hf-3f2l">Sete dias grátis para criar um resumo que é realmente seu.</span></div>
+      </section>
+
+      <section data-hf-id="hf-si0t" id="scene-cta" class="scene clip cta-scene" data-layout-allow-overlap="" data-start="14.5" data-duration="5.5" data-track-index="1">
+        <div data-hf-id="hf-b21w" class="grain" aria-hidden="true"></div>
+        <div data-hf-id="hf-krir" class="logo-chip logo-chip--large">
+          <img data-hf-id="hf-gzuk" src="assets/resumoselect-mark.png" alt="">
+        </div>
+        <p data-hf-id="hf-ay5i" class="eyebrow">ResumoSelect Pro</p>
+        <h2 data-hf-id="hf-0qwn">Crie um resumo<br data-hf-id="hf-qluq">que é <span data-hf-id="hf-tfyr">realmente seu.</span></h2>
+        <p data-hf-id="hf-p291">Seu material. Seu ritmo. Sete dias grátis para começar.</p>
+        <div data-hf-id="hf-dwhr" class="cta-button">Baixar grátis para Windows</div>
+        <div data-hf-id="hf-5ms2" class="cta-url">
+          <span data-hf-id="hf-8tkc">resumoselect.vercel.app</span>
+          <div data-hf-id="hf-yokb" class="rule"></div>
+          <strong data-hf-id="hf-00yx">04 / 04</strong>
+        </div>
+      </section>
+
+      <audio data-hf-id="hf-a3zi" id="narration" src="narration.wav" data-start="0" data-duration="20" data-track-index="0" data-volume="1"></audio>
+
+      <script>
+        (function () {
+          const tl = gsap.timeline({ paused: true, defaults: { overwrite: "auto" } });
+
+          const hook = "#scene-hook";
+          const flow = "#scene-flow";
+          const proof = "#scene-proof";
+          const cta = "#scene-cta";
+
+          // All scene entrances use fromTo so every frame is deterministic when seeked.
+          tl.fromTo(hook, { autoAlpha: 0, y: 22 }, { autoAlpha: 1, y: 0, duration: 0.46, ease: "power3.out" }, 0);
+          tl.fromTo(`${hook} .hook-header`, { y: -20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, 0.1);
+          tl.fromTo(`${hook} .hook-copy`, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.64, ease: "power3.out" }, 0.22);
+          tl.fromTo(`${hook} .hero-title`, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.68, ease: "power3.out" }, 0.5);
+          tl.fromTo(`${hook} .body-copy`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.52, ease: "power2.out" }, 0.88);
+          tl.fromTo(`${hook} .app-frame--hero`, { y: 52, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.9, ease: "back.out(1.1)" }, 1.05);
+          tl.fromTo(`${hook} .hook-signal .rule`, { scaleX: 0 }, { scaleX: 1, duration: 0.62, ease: "power2.out" }, 1.32);
+          tl.fromTo(`${hook} .hook-signal__mark`, { scale: 0 }, { scale: 1, duration: 0.36, ease: "back.out(1.7)" }, 1.68);
+          tl.fromTo(`${hook} .caption span`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.44, ease: "power3.out" }, 2.08);
+          tl.to(`${hook} .app-frame--hero`, { scale: 1.03, duration: 1.2, ease: "sine.inOut" }, 2.24);
+
+          // Crossfade into the product flow; the previous frame gives way after the next copy arrives.
+          tl.fromTo(flow, { autoAlpha: 0, x: 24, filter: "blur(6px)" }, { autoAlpha: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, 4.1);
+          tl.fromTo(`${flow} .flow-topline`, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.56, ease: "power3.out" }, 4.28);
+          tl.fromTo(`${flow} .app-frame--flow`, { y: 46, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.82, ease: "back.out(1.05)" }, 4.55);
+          tl.fromTo(`${flow} .flow-step`, { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.46, stagger: 0.12, ease: "power3.out" }, 5.16);
+          tl.fromTo(`${flow} .caption span`, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 6.24);
+          tl.to(`${flow} .app-frame--flow`, { scale: 1.025, duration: 1.22, ease: "sine.inOut" }, 6.68);
+
+          // Scene 3 is a proof grid, with one clean transition and one offer pulse.
+          tl.fromTo(proof, { autoAlpha: 0, x: 24, filter: "blur(6px)" }, { autoAlpha: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, 8.98);
+          tl.fromTo(`${proof} .proof-header`, { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.58, ease: "power3.out" }, 9.15);
+          tl.fromTo(`${proof} .proof-card`, { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.52, stagger: 0.12, ease: "power3.out" }, 9.62);
+          tl.fromTo(`${proof} .proof-footer .rule`, { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power2.out" }, 10.2);
+          tl.fromTo(`${proof} .proof-footer p`, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power2.out" }, 10.58);
+          tl.fromTo(`${proof} .caption span`, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 12.1);
+          tl.fromTo(`${proof} .proof-card--offer .proof-card__offer-number`, { scale: 0.78, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.56, ease: "back.out(1.8)" }, 11.18);
+
+          // Final CTA stays still after the entrance so the viewer has time to act.
+          tl.fromTo(cta, { autoAlpha: 0, y: 20, filter: "blur(6px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.58, ease: "power3.out" }, 14.5);
+          tl.fromTo(`${cta} .logo-chip--large`, { scale: 0.72, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.64, ease: "back.out(1.5)" }, 14.78);
+          tl.fromTo(`${cta} .eyebrow`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power3.out" }, 15.18);
+          tl.fromTo(`${cta} h2`, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.64, ease: "power3.out" }, 15.38);
+          tl.fromTo(`${cta} p`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power2.out" }, 16.06);
+          tl.fromTo(`${cta} .cta-button`, { y: 22, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.62, ease: "back.out(1.15)" }, 16.44);
+          tl.fromTo(`${cta} .cta-url`, { opacity: 0 }, { opacity: 1, duration: 0.42, ease: "power2.out" }, 17.28);
+
+          window.__timelines = window.__timelines || {};
+          window.__timelines["main"] = tl;
+        })();
+      </script>
+    </main>
+  </body>
+</html>

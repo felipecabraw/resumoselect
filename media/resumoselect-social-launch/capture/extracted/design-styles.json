@@ -1,0 +1,379 @@
+{
+  "typography": [
+    {
+      "role": "display",
+      "fontFamily": "Iowan Old Style",
+      "fontSize": "68px",
+      "fontWeight": "600",
+      "lineHeight": "66.64px",
+      "letterSpacing": "-3.74px",
+      "color": "#EDF5F3",
+      "sampleText": "O melhor resumo é aquele que você constrói."
+    },
+    {
+      "role": "heading",
+      "fontFamily": "Iowan Old Style",
+      "fontSize": "64px",
+      "fontWeight": "600",
+      "lineHeight": "65.28px",
+      "letterSpacing": "-3.52px",
+      "color": "#EDF5F3",
+      "sampleText": "Menos troca de janela. Mais conteúdo organizado."
+    },
+    {
+      "role": "heading-2",
+      "fontFamily": "Iowan Old Style",
+      "fontSize": "60px",
+      "fontWeight": "600",
+      "lineHeight": "58.8px",
+      "letterSpacing": "-3.3px",
+      "color": "#EEF8F6",
+      "sampleText": "Você ouve o resumo progredir."
+    },
+    {
+      "role": "heading-2",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "60px",
+      "fontWeight": "900",
+      "lineHeight": "61.2px",
+      "letterSpacing": "-3.3px",
+      "color": "#EDF5F3",
+      "sampleText": "Capture, organize e finalize na mesma área de trabalho."
+    },
+    {
+      "role": "heading-2",
+      "fontFamily": "Iowan Old Style",
+      "fontSize": "56px",
+      "fontWeight": "600",
+      "lineHeight": "56px",
+      "letterSpacing": "-3.08px",
+      "color": "#EDF5F3",
+      "sampleText": "Não é copiar por copiar. É escolher, organizar e recuperar."
+    },
+    {
+      "role": "heading-3",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "34px",
+      "fontWeight": "700",
+      "lineHeight": "35.36px",
+      "letterSpacing": "-1.53px",
+      "color": "#EDF5F3",
+      "sampleText": "Capture pelo teclado"
+    },
+    {
+      "role": "heading-3",
+      "fontFamily": "Iowan Old Style",
+      "fontSize": "23px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "letterSpacing": "-0.805px",
+      "color": "#EDF5F3",
+      "sampleText": "Geração ativa"
+    },
+    {
+      "role": "body-small",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "20px",
+      "fontWeight": "700",
+      "lineHeight": "20px",
+      "letterSpacing": "normal",
+      "color": "#EDF5F3",
+      "sampleText": "R$"
+    },
+    {
+      "role": "body",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "19px",
+      "fontWeight": "400",
+      "lineHeight": "30.78px",
+      "letterSpacing": "normal",
+      "color": "#A7B8B5",
+      "sampleText": "Transforme leitura em material de revisão. Capture o que imp"
+    },
+    {
+      "role": "link",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "13px",
+      "fontWeight": "700",
+      "lineHeight": "normal",
+      "letterSpacing": "normal",
+      "color": "#A7B8B5",
+      "sampleText": "Método"
+    },
+    {
+      "role": "label",
+      "fontFamily": "Noto Sans Landing",
+      "fontSize": "10px",
+      "fontWeight": "800",
+      "lineHeight": "normal",
+      "letterSpacing": "0.9px",
+      "color": "#0D171D",
+      "sampleText": "Melhor escolhaMaior economia"
+    }
+  ],
+  "spacing": {
+    "observed": [
+      1,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      18,
+      19
+    ],
+    "baseUnit": 4
+  },
+  "radius": [
+    "5px",
+    "11px",
+    "12px",
+    "14px",
+    "22px",
+    "999px"
+  ],
+  "shadows": [
+    {
+      "value": "rgba(0, 0, 0, 0.32) 0px 28px 70px -46px",
+      "count": 1
+    },
+    {
+      "value": "rgba(0, 0, 0, 0.32) 0px 34px 72px -40px",
+      "count": 1
+    },
+    {
+      "value": "color(srgb 0.223059 0.547765 0.502588) 0px 38px 80px -40px",
+      "count": 1
+    }
+  ],
+  "buttons": [
+    {
+      "label": "Baixar para Windows",
+      "background": "#71D8CB",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#0D171D",
+      "padding": "0px 15px",
+      "borderRadius": "12px",
+      "border": "1px solid rgba(0, 0, 0, 0)",
+      "boxShadow": "rgb(79, 194, 178) 0px 14px 34px -18px",
+      "fontSize": "12px",
+      "fontWeight": "800",
+      "height": "40px"
+    },
+    {
+      "label": "Baixar grátis para Windows",
+      "background": "#71D8CB",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#0D171D",
+      "padding": "0px 20px",
+      "borderRadius": "14px",
+      "border": "1px solid rgba(0, 0, 0, 0)",
+      "boxShadow": "color(srgb 0.443137 0.847059 0.796078 / 0.24) 0px 14px 34px 0px",
+      "fontSize": "14px",
+      "fontWeight": "800",
+      "height": "50px"
+    },
+    {
+      "label": "Ver resumos reais",
+      "background": "color(srgb 0.0901961 0.152941 0.180392 / 0.82)",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "0px 20px",
+      "borderRadius": "14px",
+      "border": "1px solid rgb(43, 65, 71)",
+      "boxShadow": "none",
+      "fontSize": "14px",
+      "fontWeight": "800",
+      "height": "50px"
+    },
+    {
+      "label": "Texto capturado",
+      "background": "#FFFFFF",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EEF8F6",
+      "padding": "13px 15px",
+      "borderRadius": "14px",
+      "border": "1px solid rgba(255, 255, 255, 0.12)",
+      "boxShadow": "none",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "50px"
+    },
+    {
+      "label": "Sua próxima revisão começa agoraO conteú",
+      "background": "#17272E",
+      "backgroundImage": "radial-gradient(circle at 88% 16%, color(srgb 0.309804 0.760784 0.698039 / 0.17), rgba(0, 0, 0, 0) 352px), none",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "52px",
+      "borderRadius": "18px",
+      "border": "1px solid color(srgb 0.232157 0.482549 0.467255)",
+      "boxShadow": "none",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "489.516px"
+    }
+  ],
+  "cards": [
+    {
+      "label": "card",
+      "background": "transparent",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "26px 28px 26px 0px",
+      "borderRadius": "0px",
+      "border": "",
+      "boxShadow": "none",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "209.391px"
+    },
+    {
+      "label": "card",
+      "background": "transparent",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "26px 0px 26px 28px",
+      "borderRadius": "0px",
+      "border": "0px none rgb(237, 245, 243)",
+      "boxShadow": "none",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "209.391px"
+    },
+    {
+      "label": "card",
+      "background": "#17272E",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "0px",
+      "borderRadius": "22px",
+      "border": "1px solid rgb(43, 65, 71)",
+      "boxShadow": "rgba(0, 0, 0, 0.32) 0px 28px 70px -46px",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "593.578px"
+    },
+    {
+      "label": "card",
+      "background": "#17272E",
+      "backgroundImage": "",
+      "backdropFilter": "",
+      "color": "#EDF5F3",
+      "padding": "28px",
+      "borderRadius": "18px",
+      "border": "1px solid rgb(43, 65, 71)",
+      "boxShadow": "none",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "height": "440.5px"
+    }
+  ],
+  "nav": {
+    "label": "navigation",
+    "background": "color(srgb 0.0509804 0.0901961 0.113725 / 0.88)",
+    "backgroundImage": "",
+    "backdropFilter": "",
+    "color": "#EDF5F3",
+    "padding": "0px",
+    "borderRadius": "0px",
+    "border": "",
+    "boxShadow": "none",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "height": "73px"
+  },
+  "chips": [
+    {
+      "label": "Captura confirmada",
+      "background": "color(srgb 0.0901961 0.152941 0.180392 / 0.92)",
+      "color": "#71D8CB",
+      "padding": "9px 13px",
+      "borderRadius": "999px",
+      "border": "1px solid color(srgb 0.208157 0.396549 0.395922)",
+      "boxShadow": "rgba(0, 0, 0, 0.32) 0px 14px 38px 0px",
+      "fontSize": "10px",
+      "fontWeight": "900",
+      "height": "36px"
+    },
+    {
+      "label": "Melhor escolhaMaior econ",
+      "background": "#71D8CB",
+      "color": "#0D171D",
+      "padding": "9px 12px",
+      "borderRadius": "12px",
+      "border": "0px none rgb(13, 23, 29)",
+      "boxShadow": "none",
+      "fontSize": "10px",
+      "fontWeight": "800",
+      "height": "40.1875px"
+    },
+    {
+      "label": "Ir para o conteúdo",
+      "background": "#71D8CB",
+      "color": "#0D171D",
+      "padding": "10px 16px",
+      "borderRadius": "999px",
+      "border": "0px none rgb(13, 23, 29)",
+      "boxShadow": "none",
+      "fontSize": "12px",
+      "fontWeight": "800",
+      "height": "37px"
+    },
+    {
+      "label": "Produto real",
+      "background": "#4FC2B2",
+      "color": "#0D171D",
+      "padding": "4px 8px",
+      "borderRadius": "999px",
+      "border": "0px none rgb(13, 23, 29)",
+      "boxShadow": "none",
+      "fontSize": "9px",
+      "fontWeight": "900",
+      "height": "21px"
+    }
+  ],
+  "statCells": [],
+  "tabs": [],
+  "backgrounds": [
+    {
+      "value": "radial-gradient(circle at 7% 4%, color(srgb 0.309804 0.760784 0.698039 / 0.11), rgba(0, 0, 0, 0) 480px), none",
+      "area": 16657440
+    },
+    {
+      "value": "radial-gradient(circle at 88% 34%, color(srgb 0.309804 0.760784 0.698039 / 0.14), rgba(0, 0, 0, 0) 448px), radial-gradient(circle at 10% 85%, color(srgb 0.309804 0.760784 0.698039 / 0.07), rgba(0, 0, 0, 0) 352px), none",
+      "area": 1492031
+    },
+    {
+      "value": "linear-gradient(rgba(255, 255, 255, 0.08) 1px, rgba(0, 0, 0, 0) 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, rgba(0, 0, 0, 0) 1px)",
+      "area": 1492031
+    },
+    {
+      "value": "radial-gradient(circle at 80% 15%, rgba(79, 194, 178, 0.22), rgba(0, 0, 0, 0) 35%), none",
+      "area": 682850
+    },
+    {
+      "value": "radial-gradient(circle at 88% 16%, color(srgb 0.309804 0.760784 0.698039 / 0.17), rgba(0, 0, 0, 0) 352px), none",
+      "area": 685322
+    },
+    {
+      "value": "linear-gradient(90deg, rgb(244, 248, 247) 0px, rgb(244, 248, 247) 47%, rgb(20, 36, 43) 53%)",
+      "area": 33292
+    }
+  ],
+  "glass": []
+}

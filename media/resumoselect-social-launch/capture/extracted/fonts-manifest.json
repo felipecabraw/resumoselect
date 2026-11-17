@@ -1,0 +1,48 @@
+{
+  "files": [
+    {
+      "file": "NotoSans-Bold.ttf",
+      "family": "Noto Sans",
+      "rawFamily": "Noto Sans",
+      "subfamily": "Regular",
+      "postscript": "NotoSans-Regular",
+      "weight": 700,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "NotoSans-Regular.ttf",
+      "family": "Noto Sans",
+      "rawFamily": "Noto Sans",
+      "subfamily": "Regular",
+      "postscript": "NotoSans-Regular",
+      "weight": 400,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    }
+  ],
+  "families": [
+    {
+      "family": "Noto Sans",
+      "weights": [
+        400,
+        700
+      ],
+      "variable": false,
+      "fileCount": 2,
+      "files": [
+        "NotoSans-Bold.ttf",
+        "NotoSans-Regular.ttf"
+      ]
+    }
+  ],
+  "unidentified": [],
+  "meta": {
+    "generatedAt": "2026-08-26T16:18:50.028Z",
+    "tool": "fontkit"
+  }
+}
