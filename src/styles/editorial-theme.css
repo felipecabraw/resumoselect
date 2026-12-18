@@ -276,7 +276,25 @@
 /* ============================================================================
    3. Responsive 3-Column Desktop Shell (980px -> 2560px+)
    ============================================================================ */
+.app-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.app-frame > .app-menu {
+  flex: 0 0 auto;
+}
+
 .app-shell {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
   grid-template-columns: 252px minmax(0, 1fr) 264px;
   background: var(--bg);
 }
@@ -816,6 +834,14 @@
    5. Responsive 3-Zone Pro Toolbar — ZERO Clipping, ZERO Rainbow, ZERO Double Dots
    ============================================================================ */
 .main-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   container-type: inline-size;
   container-name: main-shell;
 }
@@ -826,6 +852,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   min-height: 52px;
   padding: 8px 18px;
   border-bottom: 1px solid var(--line);
@@ -838,8 +868,9 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  flex: 1 1 160px;
-  min-width: 110px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -854,6 +885,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .topbar .document-stats strong {
@@ -861,6 +893,8 @@
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--ink);
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1138,23 +1172,46 @@
    6. Editorial Paper & Refined Empty State (1 primary CTA, optimal reading measure)
    ============================================================================ */
 .workspace {
-  padding: 22px 26px 40px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 20px 24px 32px;
   background: var(--bg);
 }
 
 .paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
   max-width: 860px;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 0 auto;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: var(--panel);
   box-shadow: var(--shadow);
-  padding: 32px 40px;
+  padding: 28px 34px;
 }
 
 .paper-header {
-  padding-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 18px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 0 18px;
   border-bottom: 1px solid var(--line);
+}
+
+.paper-header > div {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .paper-header p {
@@ -1167,18 +1224,55 @@
 }
 
 .paper-header h1 {
-  font-size: 24px;
+  font-size: clamp(19px, 2vw, 24px);
   font-weight: 700;
+  line-height: 1.2;
   letter-spacing: -0.025em;
   color: var(--ink);
   margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .paper-header .document-search {
+  flex: 0 0 auto;
+  width: min(230px, 100%);
   height: 32px;
   border-radius: var(--radius-md);
   border: 1px solid var(--control-border);
   background: var(--panel-soft);
+}
+
+.paper-scroll {
+  min-width: 0;
+  max-width: 100%;
+  padding: 18px 8px 32px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.paper-scroll .block-list {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+.paper-scroll .block-list,
+.paper-scroll .block-card,
+.paper-scroll .topic-card,
+.paper-scroll .topic-item-list,
+.paper-scroll .text-editor-block,
+.paper-scroll .rich-editor,
+.paper-scroll .topic-heading {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.paper-scroll img {
+  max-width: 100%;
+  height: auto;
 }
 
 /* Refined editorial empty state (eliminates dashed mint box & double green CTAs) */
