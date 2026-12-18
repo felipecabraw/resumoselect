@@ -89,7 +89,7 @@ describe('CommercialAccess (optional free cloud-sync account)', () => {
 
     expect(container.textContent).toContain('Entrar para sincronizar na nuvem')
     expect(container.textContent).toContain('licença MIT')
-    expect(container.textContent).toContain('servidor_ia_br')
+    expect(container.textContent).toContain('@servidor_ia_br')
     expect(container.textContent).not.toContain('R$ 19,90')
     expect(container.textContent).not.toContain('R$ 159,90')
     expect(container.textContent).not.toContain('Mercado Pago')

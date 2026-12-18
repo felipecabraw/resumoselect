@@ -6,7 +6,7 @@ Todas as alterações relevantes do ResumoSelect serão registradas neste arquiv
 
 ### Adicionado
 
-- Aplicação agora 100% gratuita e de código aberto sob **Licença MIT**, mantida por `servidor_ia_br`, sem planos pagos nem vinculação a pagamentos.
+- Aplicação agora 100% gratuita e de código aberto sob **Licença MIT**, mantida por `@servidor_ia_br`, sem planos pagos nem vinculação a pagamentos.
 - Apoio voluntário via **Pix** com QR Code oficial e botões de cópia rápida integrados no aplicativo e na landing page.
 - Redesign da interface desktop (paleta Grafite & Esmeralda, responsividade multi-monitor) e nova landing page editorial sem clichês visuais.
 - Sincronização em nuvem vinculada à conta via Supabase (pastas, resumos, lixeira sincronizada, histórico de revisões e imagens em Storage privado), com fila offline, isolamento local por conta, cópias automáticas de conflito e migração explícita de resumos locais.

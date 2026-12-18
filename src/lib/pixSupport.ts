@@ -1,4 +1,4 @@
-export const AUTHOR_HANDLE = 'servidor_ia_br'
+export const AUTHOR_HANDLE = '@servidor_ia_br'
 
 export const PIX_KEY = '27b63cef-f146-4ce0-aacf-0590e7f4a13d'
 

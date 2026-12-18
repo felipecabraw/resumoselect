@@ -1,7 +1,7 @@
 # Termos de Uso e Licença — ResumoSelect
 
 **Última atualização:** 18 de dezembro de 2026  
-**Mantenedor:** `servidor_ia_br`
+**Mantenedor:** `@servidor_ia_br`
 
 ## 1. Software gratuito e código aberto (Licença MIT)
 O ResumoSelect é distribuído gratuitamente sob a **Licença MIT** ([LICENSE](LICENSE)). Você pode usar, copiar, modificar e redistribuir o software livremente, mantendo o aviso de direitos autorais e o texto da licença.

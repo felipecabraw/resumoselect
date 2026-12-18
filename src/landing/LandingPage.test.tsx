@@ -57,7 +57,7 @@ describe('LandingPage', () => {
     act(() => { root.render(<LandingPage />) })
 
     expect(container.textContent).toContain('Licença MIT')
-    expect(container.textContent).toContain('servidor_ia_br')
+    expect(container.textContent).toContain('@servidor_ia_br')
     expect(container.textContent).toContain(PIX_SUPPORT_HEADING)
     expect(container.textContent).toContain(PIX_KEY)
     expect(container.querySelector('img[src="/pix-qrcode.png"]')).not.toBeNull()

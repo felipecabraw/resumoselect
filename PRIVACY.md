@@ -1,7 +1,7 @@
 # Política de Privacidade — ResumoSelect
 
 **Última atualização:** 18 de dezembro de 2026  
-**Mantenedor:** `servidor_ia_br`
+**Mantenedor:** `@servidor_ia_br`
 
 ## 1. Uso local sem conta
 O ResumoSelect funciona integralmente no seu computador sem necessidade de cadastro. Textos, imagens capturadas, pastas, lixeira, histórico e preferências ficam gravados localmente em banco SQLite. O OCR em português é executado localmente no dispositivo.

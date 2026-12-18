@@ -2,7 +2,7 @@
 
 Aplicativo gratuito e de código aberto (**Licença MIT**) para Windows que captura textos e imagens por atalho global, organiza o material em pastas e tópicos, sincroniza opcionalmente entre computadores e exporta resumos para DOCX e PDF.
 
-Desenvolvido por **`servidor_ia_br`**.
+Desenvolvido por **`@servidor_ia_br`**.
 
 - **100% gratuito e sem planos:** todos os recursos de captura, OCR local, pastas por matéria, histórico, lixeira, backups, sincronização opcional na nuvem e exportação estão liberados gratuitamente, sem mensalidades, trial ou cobrança.
 - **Apoio voluntário via Pix:** se o ResumoSelect ajudou nos seus estudos, você pode contribuir com qualquer valor pela chave Pix `27b63cef-f146-4ce0-aacf-0590e7f4a13d` ou pelo QR Code disponível no aplicativo e na landing page.

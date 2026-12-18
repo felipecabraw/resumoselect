@@ -353,7 +353,7 @@ export function CommercialAccess({
         )}
 
         <p className="access-footnote">
-          Software gratuito sob licença MIT · Desenvolvido por servidor_ia_br. Nenhum dado financeiro é coletado.
+          Software gratuito sob licença MIT · Desenvolvido por @servidor_ia_br. Nenhum dado financeiro é coletado.
         </p>
       </div>
     </div>

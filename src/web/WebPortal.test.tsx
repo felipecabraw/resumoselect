@@ -214,7 +214,7 @@ describe('WebPortal', () => {
 
     const text = container?.textContent ?? ''
     expect(text).toContain('Licença MIT')
-    expect(text).toContain('servidor_ia_br')
+    expect(text).toContain('@servidor_ia_br')
     expect(text).toContain('27b63cef-f146-4ce0-aacf-0590e7f4a13d')
     expect(text).not.toContain('Mercado Pago')
     expect(text).not.toContain('Assinar mensal')

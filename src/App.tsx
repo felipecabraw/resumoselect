@@ -2151,12 +2151,12 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
         { label: 'Versão', value: __APP_VERSION__ },
         { label: 'Licença', value: 'MIT (100% gratuito)' },
         { label: 'Plataforma', value: 'Windows' },
-        { label: 'Desenvolvido por', value: 'servidor_ia_br' },
+        { label: 'Desenvolvido por', value: '@servidor_ia_br' },
       ],
       sections: [
         { title: 'Um fluxo direto', body: 'Capture textos e imagens por atalho global, organize em pastas e tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
         { title: 'O que esta versão entrega', body: `A versão ${__APP_VERSION__} reúne edição por seleção, marca-texto, captura pela rodinha do mouse, OCR local, pastas por matéria, sincronização opcional na nuvem, histórico, backup e exportação para DOCX e PDF.` },
-        { title: 'Apoio voluntário', body: 'O ResumoSelect é mantido por servidor_ia_br sem planos nem mensalidades. Se o aplicativo ajudou nos seus estudos, você pode contribuir com qualquer valor pelo menu Ajuda > Apoiar o projeto via Pix.' },
+        { title: 'Apoio voluntário', body: 'O ResumoSelect é mantido por @servidor_ia_br sem planos nem mensalidades. Se o aplicativo ajudou nos seus estudos, você pode contribuir com qualquer valor pelo menu Ajuda > Apoiar o projeto via Pix.' },
       ],
     },
     help: {
@@ -2179,9 +2179,9 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
     legal: {
       kicker: `Licença MIT e privacidade · ${__APP_VERSION__}`,
       title: 'Termos, licença e privacidade',
-      intro: 'O ResumoSelect é um software gratuito e de código aberto distribuído sob a Licença MIT, mantido por servidor_ia_br.',
+      intro: 'O ResumoSelect é um software gratuito e de código aberto distribuído sob a Licença MIT, mantido por @servidor_ia_br.',
       facts: [
-        { label: 'Mantenedor', value: 'servidor_ia_br' },
+        { label: 'Mantenedor', value: '@servidor_ia_br' },
         { label: 'Licença', value: 'MIT License' },
         { label: 'Cobrança', value: 'Nenhuma (100% gratuito)' },
         { label: 'Documentos', value: 'Locais + nuvem opcional' },

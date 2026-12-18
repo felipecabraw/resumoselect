@@ -26,7 +26,7 @@ assert.match(readFileSync('dist/robots.txt', 'utf8'), /Sitemap: https:\/\/resumo
 assert.equal((readFileSync('dist/sitemap.xml', 'utf8').match(/<loc>/g) ?? []).length, 4)
 assert.match(readFileSync('dist/404.html', 'utf8'), /noindex, follow/)
 assert.match(readFileSync('dist/termos.html', 'utf8'), /Licença MIT/)
-assert.match(readFileSync('dist/termos.html', 'utf8'), /servidor_ia_br/)
+assert.match(readFileSync('dist/termos.html', 'utf8'), /@servidor_ia_br/)
 assert.doesNotMatch(readFileSync('dist/termos.html', 'utf8'), /Mercado Pago/i)
 assert.match(readFileSync('dist/privacidade.html', 'utf8'), /SQLite/)
 assert.match(readFileSync('dist/privacidade.html', 'utf8'), /Supabase/)
