@@ -18,6 +18,9 @@ tmp/
 .playwright-cli/
 src-tauri/target/
 src-tauri/target-*/
+rust/*/target/
+rust/*/*.node
+rust/*/.rust-anything/
 
 # Local application data and databases
 *.sqlite

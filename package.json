@@ -1,7 +1,8 @@
 {
   "name": "resumoselect",
+  "license": "MIT",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +13,7 @@
     "assets:optimize": "node scripts/optimize-public-images.mjs",
     "verify:public": "node scripts/verify-public-build.mjs",
     "test": "vitest run",
+    "test:library-ui": "node scripts/test-library-ui.mjs",
     "lint": "eslint .",
     "validate": "npm run version:check && npm run lint && npm test && npm run build && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo test --locked --manifest-path src-tauri/Cargo.toml && cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
     "version:check": "node scripts/verify-version.mjs",
@@ -24,18 +26,19 @@
     "@mercadopago/sdk-react": "^1.0.7",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "2.110.8",
-    "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/api": "~2.12.0",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-global-shortcut": "^2.3.2",
     "@tauri-apps/plugin-opener": "^2.5.4",
     "@tauri-apps/plugin-process": "2.3.1",
-    "@tauri-apps/plugin-updater": "2.10.1",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@tesseract.js-data/por": "1.0.0",
     "@types/uuid": "^10.0.0",
     "clsx": "^2.1.1",
     "docx": "^9.7.1",
-    "dompurify": "^3.4.11",
+    "dompurify": "^3.5.1",
     "embla-carousel-react": "^8.6.0",
+    "fflate": "^0.8.4",
     "gsap": "^3.15.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.17.0",
@@ -61,10 +64,10 @@
     "jszip": "^3.10.1",
     "pdfjs-dist": "^6.1.200",
     "playwright": "^1.60.0",
-    "sharp": "0.35.4",
+    "sharp": "0.35.6",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",
-    "vitest": "4.1.11"
+    "vitest": "5.1.2"
   }
 }

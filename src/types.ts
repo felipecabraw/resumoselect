@@ -46,7 +46,12 @@ export type SummaryDocument = {
   createdAt: string
   updatedAt: string
   blocks: CaptureBlock[]
+  folderId?: string | null
 }
+
+export type LibraryFolder = { id: string; name: string }
+export type LibraryState = { documents: SummaryDocument[]; folders: LibraryFolder[]; unreadableIds: string[] }
+export type EditableBackup = { schemaVersion: number; exportedAt: string; documents: SummaryDocument[]; folders?: LibraryFolder[] }
 
 export type ShortcutAction = 'text' | 'image' | 'topic' | 'undo'
 

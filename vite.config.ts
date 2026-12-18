@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { publicPages } from './scripts/publicPages'
+import { publicPages } from './scripts/publicPages.ts'
 
 // https://vite.dev/config/
 export default defineConfig({

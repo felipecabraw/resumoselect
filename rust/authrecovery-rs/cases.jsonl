@@ -1,0 +1,233 @@
+{"fn":"validatePasswordChange","args":["straße","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","ns:key.path"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.tstrailing.","日本語のテキスト"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[".leading./x/**/*.json","ng./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","日本語のテキスト"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":",":"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ns:key.path","ns:key.pathtrailing."],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","trailing."],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["😀","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a.b.c",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["é","key_name-1"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","HELLO"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["trailing.","."],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["😀","a😀b😀c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","  padded  "],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["  padded  ","emoji 👍🏽 mix"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","Σ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bomemoji 👍🏽 mix","emoji 👍🏽 mix"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a","straße"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","key_name-1"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","straße"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","é"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","hello worlda"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","lo World"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a","a"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["hello world","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","ΣΥ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","ns:key.path"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","﻿bom"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","src/a/b.ts"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["hello world","a"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","﻿bomtrailing."],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a:b:c","src/a/b.ts"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","İstanbul😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","key_name-1"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["trailing","emoji 👍🏽 mixtrailing."],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","abc"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["{name} has {count} items","ns:key.path"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["","a..b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a:b:c","key_name-1"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","straße﻿bom"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","😀ΣΊΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","ΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ab","aline1\nline2"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["abc","a.b.c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["  padded  a..b","a:b:c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello",":"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["key_name-1😀","a..b"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["./x/**/*.json","/*.jso"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["","a"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","a:b:c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","straßehello"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["line1\nline2","\nLINE2"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","RC/A/B.T"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello worldstraße","key_name-1"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":","{name} has {count} items"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["L","Hello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["{name} has {count} items","aba"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ns:key.path","."],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["l","trailing."],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix","a:b:cline1\nline2"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","hello world"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a","ünïcödé"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","a"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["line1\nline2","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["L","HELLO"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["éa😀b😀c","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["./x/**/*.json","日本語のテキストhello world"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","trailing."],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","﻿b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["i",".leading"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["key_name-1","a.b.c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["","key_name-1"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","Hello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":[".leading","hello world"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","hello world"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["./x/**/*.json","a😀b😀c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":","ab"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","Hello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語のテキスト","İstanbul"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul",".leading﻿bom"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c",":"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","trailing.İstanbul"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","ns:key.path"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["{name} has {count} items","  padded  "],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mixemoji 👍🏽 mix","ünïcödéHELLO"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","Hello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ab","ab"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["m","﻿bom"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix","line1\nline2"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","hello world"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["abctab\tseparated","ab"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["abc","a:b:c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","  padded  "],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a.b.c","src/a/b.ts"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix","key_name-1"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語のテキスト","a"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":","ΣΊΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","LO"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["👍🏽 mix","emoji 👍🏽 mix"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀cHELLO","éa😀b😀c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["{name} has {count} items","{name} has {count} items"],"ok":null,"post":true}
+{"fn":"validatePasswordChange","args":["é","ΣΊΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["aİstanbul","a😀b😀c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["abckey_name-1","﻿bomünïcödé"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","emoji 👍🏽 mix"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","a"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","﻿bom"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["é","a:b:c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":[".leading","ünïcödé"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparatedabc","src/a/b.ts"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbulhello world","{name} has {count} items"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["{name} has {count} items","ünïcödéHELLO"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["abc","line1\nline2a"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["abc","straßehello world"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","a:b:ca:b:c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","a:b:c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix","x"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":","a:b:c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","a:b:c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","ésrc/a/b.ts"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","src/a/b.ts"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["trailing.","a😀b😀c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["key_name-1Hello World","abc日本語のテキスト"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["arat","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["é","hello world"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["src/a/b.ts","﻿bom日本語のテキスト"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","ello"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul","a😀b😀c"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ns:key.path","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ab","  padded  "],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparatedline1\nline2","NE2"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ab","abc"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","a..b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","a"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a..b","a..b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語のテキストHELLO","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix:","abc"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","﻿bom"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["é","é"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ns:key.path","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a:b:c","emoji 👍🏽 mix./x/**/*.json"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ns:key.path","line1\nline2"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","line1\nline2"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["😀","  padded  "],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["./x/**/*.json","hello world"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["*/*.","./x/**/*.json"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["WORL","Hello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ahello world","  padded  "],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["","  padded  "],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","﻿bom"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","HELL"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","ab"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ab",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b😀c","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","emoji 👍🏽 mix"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["key_name-1",".leading"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語のテキスト","key_name-1"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["  padded  ","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["straßeHELLO","./x/**/*.jsonHELLO"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[".leading","ns:key.path./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["é",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["aab","hello"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello Worldabc",""],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a:b:cline1\nline2",":"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["emoji 👍🏽 mix","é"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["abc",".leading"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["line1\nline2","ns:key.path"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["Hello World","İstanbul"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a..b","b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":[" Worl","İstanbulHello World"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated","ab"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","a.b.c"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße",":İstanbul"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul",":"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["straßeİstanbul","a..b"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ΊΣΥΦΟ","ΣΊΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["trailing.","a:b:c.leading"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["😀","hello"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["tab\tseparated./x/**/*.json","a"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["line1\nline2a😀b😀c","./x/**/*.json"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ab","key_name-1"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["HELLO","trailing."],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["helloa:b:c","日本語のテキスト"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a.b.c","İstanbul"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["line1\nline2","é"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["hello","l"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul","ünïcödé"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ünïcödé","😀"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語のテキスト:","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":[":",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["key.path","ns:key.path"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a:b:c",":B:"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["  src/a/b.t","  padded  src/a/b.ts"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["héllo wörld","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["👍🏽 thumbs","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["日本語","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["é","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["İstanbul","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["ılık ırmak","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["👨‍👩‍👧 family","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["a b","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["ΣΊΣΥΦΟΣ","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a😀b","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["﻿bom","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a²b x½ y①","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["aⅠb Ⅻ","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["a𐐀b 𝐀bc","tab\tseparated"],"ok":{"code":"password_mismatch","message":"As senhas não coincidem."},"post":true}
+{"fn":"validatePasswordChange","args":["कि ٣٤","tab\tseparated"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","héllo wörld"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","👍🏽 thumbs"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","日本語"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße",""],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","é"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","İstanbul"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","straße"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","ılık ırmak"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","👨‍👩‍👧 family"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","a b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","ΣΊΣΥΦΟΣ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","a😀b"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","﻿bom"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","a²b x½ y①"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","aⅠb Ⅻ"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","a𐐀b 𝐀bc"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}
+{"fn":"validatePasswordChange","args":["straße","कि ٣٤"],"ok":{"code":"invalid_password","message":"A senha precisa ter pelo menos 8 caracteres."},"post":true}

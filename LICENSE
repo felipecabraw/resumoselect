@@ -1,16 +1,21 @@
-ResumoSelect Proprietary License
+MIT License
 
-Copyright (c) 2026 Felipe Cabral Fagundes Bezerra.
-Todos os direitos reservados.
+Copyright (c) 2026 servidor_ia_br
 
-O código-fonte, os binários, a identidade visual e os materiais associados ao
-ResumoSelect não podem ser copiados, modificados, redistribuídos, sublicenciados
-ou usados para criar produto derivado sem autorização prévia e expressa do
-titular.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-O uso do aplicativo é permitido somente de acordo com os termos comerciais
-vigentes e com a licença de acesso concedida ao usuário. Esta versão de
-preparação não constitui oferta comercial definitiva.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-O software é fornecido no estado em que se encontra, sem garantias, na extensão
-máxima permitida pela legislação aplicável.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

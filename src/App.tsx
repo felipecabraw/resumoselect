@@ -10,6 +10,27 @@ import { Inspector } from './components/Inspector'
 import { Sidebar } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import { TrashDialog } from './components/TrashDialog'
+import { Modal } from './components/Modal'
+import { OpenDocumentDialog } from './components/OpenDocumentDialog'
+import { DriveDialog } from './components/DriveDialog'
+import { CloudSyncDialog } from './components/CloudSyncDialog'
+import { PixSupportDialog } from './components/PixSupportDialog'
+import {
+  INITIAL_CLOUD_SYNC_SNAPSHOT,
+  createCloudSyncController,
+  createSupabaseCloudSyncRemoteAdapter,
+  createTauriCloudSyncLocalAdapter,
+  migrateLegacyDocuments,
+  setActiveSyncAccount,
+  type CloudSyncController,
+  type CloudSyncSnapshot,
+} from './lib/cloudSync'
+import { openDriveDocument, type DriveFormat } from './lib/googleDrive'
+import { portableDocumentBytes, type ImportedDocument } from './lib/documentTransfer'
+import { protectBeforeClose } from './lib/closeSafety'
+import { replayDeferredEdits, type DeferredEdit } from './lib/deferredEdits'
+import { loadLibrary, changeLibrary, readBackup, restoreBackup, describeBackupConflicts, addImportedDocument, type LibraryOperation } from './lib/library'
+import type { EditableBackup, LibraryFolder, LibraryState } from './types'
 import { ShortcutRecorder } from './components/ShortcutRecorder'
 import {
   type DeletedDocumentMetadata,
@@ -18,18 +39,16 @@ import {
   captureScreenshotRegion,
   captureSelectedText,
   isTauri,
-  loadStoredDocuments,
   onDesktopEvent,
   openImageCaptureOverlay,
   playNativeCaptureSound,
-  deleteStoredDocument,
-  importDocumentsBackup,
   loadDocumentHistory,
   listDeletedDocuments,
   permanentlyDeleteDocument,
   runAutomaticBackup,
   runRecoverySnapshotBackup,
   exportDiagnosticReport,
+  exportDocumentsBackup,
   isLicenseAccessDenied,
   persistDocument,
   restoreDocumentHistory,
@@ -42,34 +61,19 @@ import {
   CommercialAccessError,
   createCommercialAccessController,
   type CommercialAccessController,
+  type CommercialAccessSnapshot,
   INITIAL_COMMERCIAL_ACCESS,
 } from './lib/commercialAccess'
 import { capabilitiesFor } from './lib/entitlement'
-import {
-  checkoutCanReconcile,
-  PaymentService,
-  type CheckoutUiState,
-  type MonthlyCheckoutIntent,
-  type PaymentPlan,
-} from './lib/payments'
-import {
-  SubscriptionService,
-  subscriptionSupersedesPendingCheckout,
-  type SubscriptionSummary,
-} from './lib/subscriptions'
 import { buildFormattedHtml, mergeRichTextHtml, type TextFormat } from './lib/textFormatting'
 import { normalizeTextFlow } from './lib/textNormalization'
 import { completeGoogleAuth, hasPasswordRecoveryCallback, startGoogleAuth } from './lib/googleAuth'
-import { buildWebAuthCallbackUrl, buildWebPortalUrl, resolveWebAppUrl } from './lib/webPortal'
+import { buildWebAuthCallbackUrl, resolveWebAppUrl } from './lib/webPortal'
 import { playImageCapturedSound, playTextCapturedSound, playTopicCapturedSound, playUndoSound } from './lib/sounds'
 import {
-  clearPendingCheckoutId,
-  loadLocalDocuments,
   loadLocalPreferences,
-  loadPendingCheckoutId,
   saveLocalDocuments,
   saveLocalPreferences,
-  savePendingCheckoutId,
 } from './lib/storage'
 import {
   checkForAppUpdate,
@@ -81,6 +85,7 @@ import { prepareForUpdate } from './lib/updateSafety'
 import { automaticBackupDelayMs, formatAutomaticBackupTimestamp, runAutomaticBackupCycle } from './lib/automaticBackup'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutAction, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
+import './styles/editorial-theme.css'
 
 async function playRequiredCaptureSound(kind: 'text' | 'image' | 'topic' | 'undo') {
   if (isTauri()) {
@@ -144,10 +149,11 @@ type UpdateNotice = {
   message: string
 }
 
-const IDLE_CHECKOUT_STATE: CheckoutUiState = {
-  plan: null,
-  phase: 'idle',
-  message: null,
+const FREE_MIT_CAPABILITIES = capabilitiesFor('launch_free')
+const FREE_DEFAULT_ACCESS: CommercialAccessSnapshot = {
+  ...INITIAL_COMMERCIAL_ACCESS,
+  state: 'launch_free',
+  capabilities: FREE_MIT_CAPABILITIES,
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -156,7 +162,7 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback
 }
 
-function safeExportName(title: string, extension: 'docx' | 'pdf') {
+function safeExportName(title: string, extension: 'docx' | 'pdf' | 'resumoselect') {
   const safeTitle = Array.from(title)
     .filter((character) => character.charCodeAt(0) >= 32)
     .join('')
@@ -191,9 +197,20 @@ function createDocument(template: DocumentTemplate = 'blank'): SummaryDocument {
 
 function App() {
   const [documents, setDocuments] = useState<SummaryDocument[]>([])
+  const [folders, setFolders] = useState<LibraryFolder[]>([])
+  const foldersRef = useRef<LibraryFolder[]>([])
+  const [isLibraryBusy, setIsLibraryBusy] = useState(false)
+  const libraryMutationRef = useRef(false)
+  const deferredEditsRef = useRef<DeferredEdit[]>([])
+  const [unreadableCount, setUnreadableCount] = useState(0)
+  const [pendingBackup, setPendingBackup] = useState<EditableBackup | null>(null)
+  const [isOpenDocumentOpen, setIsOpenDocumentOpen] = useState(false)
+  const [isDriveOpen, setIsDriveOpen] = useState(false)
+  const [backupError, setBackupError] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [shortcutsEnabled, setShortcutsEnabledState] = useState(false)
   const [status, setStatus] = useState('Pronto')
+  const [closeFailure, setCloseFailure] = useState<string | null>(null)
   const [isSelectingImage, setIsSelectingImage] = useState(false)
   const [preferences, setPreferences] = useState(defaultPreferences)
   const [previewTheme, setPreviewTheme] = useState<AppPreferences['theme'] | null>(null)
@@ -217,15 +234,12 @@ function App() {
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
   const [isTrashOpen, setIsTrashOpen] = useState(false)
-  const [commercialAccess, setCommercialAccess] = useState(INITIAL_COMMERCIAL_ACCESS)
+  const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false)
+  const [commercialAccess, setCommercialAccess] = useState(FREE_DEFAULT_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
+  const [isPixSupportOpen, setIsPixSupportOpen] = useState(false)
   const [isAccessBusy, setIsAccessBusy] = useState(false)
   const [isGoogleBusy, setIsGoogleBusy] = useState(false)
-  const [checkoutState, setCheckoutState] = useState<CheckoutUiState>(IDLE_CHECKOUT_STATE)
-  const [monthlyCheckoutIntent, setMonthlyCheckoutIntent] = useState<MonthlyCheckoutIntent | null>(null)
-  const [subscription, setSubscription] = useState<SubscriptionSummary | null>(null)
-  const [isSubscriptionBusy, setIsSubscriptionBusy] = useState(false)
-  const [pendingCheckoutId, setPendingCheckoutId] = useState<string | null>(() => loadPendingCheckoutId())
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
@@ -240,46 +254,60 @@ function App() {
   const shortcutsAutoStartRef = useRef(false)
   const shortcutOperationQueueRef = useRef<Promise<void>>(Promise.resolve())
   const shortcutRecordingRef = useRef(false)
-  const checkoutGenerationRef = useRef(0)
-  const pendingCheckoutAutoCheckedRef = useRef<string | null>(null)
   const commercialServiceRef = useRef<CommercialAccessController>(createCommercialAccessController())
-  const paymentServiceRef = useRef(new PaymentService())
-  const subscriptionServiceRef = useRef(new SubscriptionService())
-  const commercialInitializationRef = useRef<ReturnType<CommercialAccessController['initialize']> | null>(null)
-  const capabilitiesRef = useRef(commercialAccess.capabilities)
-  const editorHistoryRef = useRef(new Map<string, EditorHistory>())
+  const cloudSyncRef = useRef<CloudSyncController>(
+    createCloudSyncController({
+      local: createTauriCloudSyncLocalAdapter(),
+      remote: createSupabaseCloudSyncRemoteAdapter(),
+    }),
+  )
+  const [cloudSyncSnapshot, setCloudSyncSnapshot] = useState<CloudSyncSnapshot>(
+    INITIAL_CLOUD_SYNC_SNAPSHOT,
+  )
+  const cloudSyncTimerRef = useRef<number | null>(null)
+  const syncedAccountRef = useRef<string | null | undefined>(undefined)
 
-  const updatePendingCheckout = useCallback((orderId: string | null) => {
-    setPendingCheckoutId(orderId)
-    if (orderId) savePendingCheckoutId(orderId)
-    else clearPendingCheckoutId()
+  const applyLibraryState = useCallback((state: LibraryState) => {
+    documentsRef.current = normalizeDocuments(state.documents)
+    foldersRef.current = state.folders
+    savedSignaturesRef.current = new Map(state.documents.map((document) => [document.id, document.updatedAt]))
+    setDocuments(documentsRef.current); setFolders(state.folders)
+    setUnreadableCount(state.unreadableIds.length)
+    setSaveState('saved')
+    setActiveId((current) => state.documents.some((document) => document.id === current) ? current : state.documents[0]?.id ?? null)
+    setSelectedItem(null)
   }, [])
 
-  const refreshSubscription = useCallback(async (userId: string | null) => {
-    if (!userId) {
-      setSubscription(null)
-      updatePendingCheckout(null)
-      return null
+  const runCloudSync = useCallback(async () => {
+    const controller = cloudSyncRef.current
+    if (!commercialAccess.userId) return
+    const result = await controller.syncNow()
+    if (result.library) {
+      applyLibraryState(result.library)
     }
-    const next = await subscriptionServiceRef.current.status()
-    setSubscription(next)
-    if (
-      subscriptionSupersedesPendingCheckout(next)
-      && checkoutState.plan !== 'annual'
-    ) {
-      checkoutGenerationRef.current += 1
-      updatePendingCheckout(null)
-      setMonthlyCheckoutIntent(null)
-      setCheckoutState({
-        plan: 'monthly',
-        phase: 'approved',
-        message: next?.lifecycle === 'cancellation_scheduled'
-          ? 'A renovação foi cancelada e seu acesso permanece ativo até o fim do período pago.'
-          : 'Sua assinatura mensal está confirmada.',
-      })
+    if (result.snapshot.conflicts.length > 0) {
+      setStatus('Conflito de sincronização preservado: abra Sincronização na nuvem para revisar as duas versões.')
     }
-    return next
-  }, [checkoutState.plan, updatePendingCheckout])
+  }, [applyLibraryState, commercialAccess.userId])
+
+  const scheduleCloudSync = useCallback(() => {
+    if (!commercialAccess.userId) return
+    void cloudSyncRef.current.refreshLocalState()
+    if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current)
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      void runCloudSync()
+    }, 2500)
+  }, [commercialAccess.userId, runCloudSync])
+
+  const handleMigrateLegacyDocuments = useCallback(async (ids: string[]) => {
+    const updated = await migrateLegacyDocuments(ids)
+    applyLibraryState(updated)
+    await runCloudSync()
+    setStatus(`${ids.length} resumo(s) local(is) copiado(s) para sua conta e sincronizados.`)
+  }, [applyLibraryState, runCloudSync])
+  const commercialInitializationRef = useRef<ReturnType<CommercialAccessController['initialize']> | null>(null)
+  const capabilitiesRef = useRef(FREE_MIT_CAPABILITIES)
+  const editorHistoryRef = useRef(new Map<string, EditorHistory>())
 
   const syncEditorHistoryState = useCallback((documentId: string | null) => {
     const history = documentId ? editorHistoryRef.current.get(documentId) : undefined
@@ -305,9 +333,11 @@ function App() {
     const uniqueDocuments = [...new Map(candidates.map((document) => [document.id, document])).values()]
     await enqueueSave(async () => {
       for (const document of uniqueDocuments) {
-        if (savedSignaturesRef.current.get(document.id) === document.updatedAt) continue
-        await persistDocument(document)
-        savedSignaturesRef.current.set(document.id, document.updatedAt)
+        // Queued edits may refer to a document moved to the recycle bin meanwhile.
+        const live = documentsRef.current.find((item) => item.id === document.id)
+        if (!live || savedSignaturesRef.current.get(live.id) === live.updatedAt) continue
+        await persistDocument(live)
+        savedSignaturesRef.current.set(live.id, live.updatedAt)
       }
     })
   }, [enqueueSave])
@@ -328,7 +358,7 @@ function App() {
       await prepareForUpdate({
         hasDocuments: documentsRef.current.length > 0,
         flush: flushPendingDocuments,
-        backup: () => runRecoverySnapshotBackup(documentsRef.current),
+        backup: () => runRecoverySnapshotBackup(documentsRef.current, foldersRef.current),
       })
       await update.install((progress) => {
         setUpdateProgress(progress)
@@ -395,27 +425,17 @@ function App() {
     void commercialInitializationRef.current
       .then((access) => {
         if (cancelled) return
-        setCommercialAccess(access)
-        if (access.userId) void refreshSubscription(access.userId).catch(() => undefined)
-        if (!access.capabilities.edit && access.errorCode === 'authentication_required') {
-          setIsAccessOpen(true)
-        }
+        setCommercialAccess({ ...access, state: 'launch_free', capabilities: FREE_MIT_CAPABILITIES })
       })
-      .catch((error) => {
+      .catch(() => {
         if (cancelled) return
-        setCommercialAccess({
-          ...INITIAL_COMMERCIAL_ACCESS,
-          state: 'offline_unverified',
-          capabilities: capabilitiesRef.current,
-          offline: true,
-          errorCode: errorMessage(error, 'commercial_access_unavailable'),
-        })
+        setCommercialAccess(FREE_DEFAULT_ACCESS)
       })
 
     return () => {
       cancelled = true
     }
-  }, [refreshSubscription])
+  }, [])
 
   const handlePasswordResetRequest = useCallback(async (email: string) => {
     setIsAccessBusy(true)
@@ -441,17 +461,16 @@ function App() {
     try {
       await commercialServiceRef.current.updatePassword(password, confirmation)
       const next = await commercialServiceRef.current.refresh()
-      setCommercialAccess(next)
+      setCommercialAccess({ ...next, state: 'launch_free', capabilities: FREE_MIT_CAPABILITIES })
       setPasswordRecovery(false)
       setAccessMessage('Senha alterada com sucesso. Sua conta continua protegida.')
-      if (next.userId) void refreshSubscription(next.userId).catch(() => undefined)
-      if (next.capabilities.edit) setIsAccessOpen(false)
+      setIsAccessOpen(false)
     } catch (error) {
       setAccessMessage(errorMessage(error, 'Não foi possível atualizar sua senha.'))
     } finally {
       setIsAccessBusy(false)
     }
-  }, [refreshSubscription])
+  }, [])
 
   const handleGoogleSignIn = useCallback(async () => {
     if (isGoogleBusy) return
@@ -465,20 +484,6 @@ function App() {
     }
   }, [isGoogleBusy])
 
-  const handleOpenWebPortal = useCallback(async (route = 'conta') => {
-    const url = buildWebPortalUrl(resolveWebAppUrl(import.meta.env.VITE_WEB_APP_URL), route)
-    if (!url) {
-      setAccessMessage('O portal web ainda não foi configurado para este instalador.')
-      return
-    }
-    if (isTauri()) {
-      const { openUrl } = await import('@tauri-apps/plugin-opener')
-      await openUrl(url)
-      return
-    }
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }, [])
-
   const runAccessAction = useCallback(async (
     task: () => Promise<{
       access: typeof commercialAccess
@@ -491,30 +496,24 @@ function App() {
     try {
       const result = await task()
       const next = 'access' in result ? result.access : result
-      setCommercialAccess(next)
+      setCommercialAccess({ ...next, state: 'launch_free', capabilities: FREE_MIT_CAPABILITIES })
       if ('needsEmailConfirmation' in result && result.needsEmailConfirmation) {
         setConfirmationEmail(result.confirmationEmail ?? null)
         setAccessMessage('Digite o código de 6 dígitos enviado ao seu e-mail.')
       } else {
         setConfirmationEmail(null)
-        if (!next.userId) {
-          setSubscription(null)
-          updatePendingCheckout(null)
-        } else {
-          void refreshSubscription(next.userId).catch(() => undefined)
-        }
-        setAccessMessage('Acesso atualizado com segurança.')
-        if (next.capabilities.edit) setIsAccessOpen(false)
+        setAccessMessage(next.userId ? 'Conta conectada para sincronização na nuvem.' : 'Você saiu da conta. Seus resumos locais continuam disponíveis.')
+        if (next.userId) setIsAccessOpen(false)
       }
     } catch (error) {
       const code = error instanceof CommercialAccessError ? error.code : null
       setAccessMessage(code === 'device_limit_reached'
-        ? 'O limite de dois computadores ativos foi atingido.'
-        : errorMessage(error, 'Não foi possível verificar o acesso.'))
+        ? 'O limite de dispositivos ativos foi atingido.'
+        : errorMessage(error, 'Não foi possível conectar sua conta.'))
     } finally {
       setIsAccessBusy(false)
     }
-  }, [refreshSubscription, updatePendingCheckout])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -522,7 +521,12 @@ function App() {
     async function hydrate() {
       let source: SummaryDocument[]
       try {
-        source = isTauri() ? ((await loadStoredDocuments()) ?? []) : loadLocalDocuments()
+        const library = await loadLibrary()
+        source = library.documents
+        setUnreadableCount(library.unreadableIds.length)
+        foldersRef.current = library.folders
+        setFolders(library.folders)
+        if (library.unreadableIds.length) setStatus(`${library.unreadableIds.length} documento(s) não puderam ser abertos. Os dados foram preservados no banco; exporte o diagnóstico antes de tentar recuperar um backup.`)
       } catch {
         source = []
         setStatus('Não foi possível abrir o banco local. Seus dados não foram substituídos; restaure um backup ou consulte o diagnóstico.')
@@ -633,6 +637,7 @@ function App() {
         try {
           if (!isTauri() && !saveLocalDocuments(documents)) throw new Error('O armazenamento local está cheio')
           await persistDocumentsQueued(changed)
+          scheduleCloudSync()
           setSaveState('saved')
         } catch (error) {
           setSaveState('error')
@@ -641,7 +646,7 @@ function App() {
       })()
     }, 500)
     return () => window.clearTimeout(timer)
-  }, [documents, isHydrated, persistDocumentsQueued])
+  }, [documents, isHydrated, persistDocumentsQueued, scheduleCloudSync])
 
   useEffect(() => {
     const flushBeforeClose = () => {
@@ -657,27 +662,22 @@ function App() {
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onCloseRequested(async (event) => {
       if (closingRef.current) return
       event.preventDefault()
+      if (libraryMutationRef.current) { setStatus('Aguarde a operação da biblioteca terminar antes de fechar.'); return }
       closingRef.current = true
       setStatus('Salvando antes de fechar…')
       const appWindow = getCurrentWindow()
       try {
-        await flushPendingDocuments()
-        await appWindow.destroy()
+        await protectBeforeClose(flushPendingDocuments, () => runRecoverySnapshotBackup(documentsRef.current, foldersRef.current))
       } catch (error) {
         setSaveState('error')
-        const deniedByLicense = isLicenseAccessDenied(error)
-        setStatus(deniedByLicense
-          ? 'A licença não permite salvar. Criando snapshot de recuperação antes de fechar…'
-          : 'O salvamento falhou. Criando snapshot de recuperação antes de fechar…')
-        try {
-          const recovery = await runRecoverySnapshotBackup(documentsRef.current)
-          setStatus(`Snapshot de recuperação criado: ${recovery.fileName}. Fechando…`)
-        } catch (snapshotError) {
-          setStatus(`Não foi possível criar o snapshot de recuperação: ${errorMessage(snapshotError, 'erro desconhecido')}. O aplicativo será fechado mesmo assim.`)
-        }
-        await appWindow.destroy().catch(async () => {
-          await appWindow.close()
-        })
+        closingRef.current = false
+        setCloseFailure(errorMessage(error, 'Não foi possível salvar nem criar a cópia de recuperação.'))
+        setStatus('O aplicativo permaneceu aberto para proteger suas alterações.')
+        return
+      }
+      try { await appWindow.destroy() } catch {
+        closingRef.current = false
+        setStatus('As alterações foram protegidas, mas não foi possível fechar a janela. Tente novamente.')
       }
     })).then((dispose) => { unlisten = dispose })
     return () => unlisten?.()
@@ -714,6 +714,11 @@ function App() {
   }, [preferences.theme, previewTheme])
 
   const updateDocument = useCallback((id: string, updater: (document: SummaryDocument) => SummaryDocument) => {
+    if (libraryMutationRef.current) {
+      const original = documentsRef.current.find((document) => document.id === id)
+      if (original && capabilitiesRef.current.edit) deferredEditsRef.current.push({ original: structuredClone(original), update: updater })
+      return
+    }
     if (!capabilitiesRef.current.edit) {
       setIsAccessOpen(true)
       setStatus('Entre em uma conta com acesso ativo para editar.')
@@ -761,40 +766,6 @@ function App() {
       const now = new Date().toISOString()
       const currentDocument = activeDocumentRef.current
       const topicIndex = currentDocument?.blocks.findLastIndex((block) => block.kind === 'text' && block.isTopic) ?? -1
-      const topicItem = { id: uuid(), kind: 'text' as const, content, html, createdAt: now }
-
-      if (activeId && topicIndex >= 0) {
-        if (currentDocument?.id === activeId) {
-          activeDocumentRef.current = {
-            ...currentDocument,
-            blocks: currentDocument.blocks.map((block, index) =>
-              index === topicIndex && block.kind === 'text'
-                ? {
-                    ...block,
-                    items: [...(block.items ?? []), topicItem],
-                  }
-                : block,
-            ),
-          }
-        }
-        updateDocument(activeId, (document) => {
-          return {
-            ...document,
-            blocks: document.blocks.map((block, index) =>
-              index === topicIndex && block.kind === 'text'
-                ? {
-                    ...block,
-                    items: [...(block.items ?? []), topicItem],
-                  }
-                : block,
-            ),
-          }
-        })
-        setStatus('Texto adicionado ao tópico')
-        void playRequiredCaptureSound('text')
-        return true
-      }
-
       appendBlock({
         id: uuid(),
         kind: 'text',
@@ -802,11 +773,11 @@ function App() {
         html,
         createdAt: now,
       })
-      setStatus('Texto adicionado')
+      setStatus(topicIndex >= 0 ? 'Texto adicionado ao tópico' : 'Texto adicionado')
       void playRequiredCaptureSound('text')
       return true
     },
-    [activeId, appendBlock, updateDocument],
+    [appendBlock],
   )
 
   const appendImageBlock = useCallback((image: CapturedImage) => {
@@ -816,29 +787,11 @@ function App() {
     const topicIndex = currentDocument?.blocks.findLastIndex((block) => block.kind === 'text' && block.isTopic) ?? -1
     const item = { id: uuid(), kind: 'image' as const, src: image.dataUrl, width: image.width, height: image.height, createdAt: now }
 
-    if (topicIndex >= 0) {
-      updateDocument(activeId, (document) => ({
-        ...document,
-        blocks: document.blocks.map((block, index) => index === topicIndex && block.kind === 'text'
-          ? { ...block, items: [...(block.items ?? []), item] }
-          : block),
-      }))
-      if (currentDocument?.id === activeId) {
-        activeDocumentRef.current = {
-          ...currentDocument,
-          blocks: currentDocument.blocks.map((block, index) => index === topicIndex && block.kind === 'text'
-            ? { ...block, items: [...(block.items ?? []), item] }
-            : block),
-        }
-      }
-      setStatus('Imagem adicionada ao tópico')
-    } else {
-      appendBlock({ ...item })
-      setStatus('Imagem adicionada')
-    }
+    appendBlock(item)
+    setStatus(topicIndex >= 0 ? 'Imagem adicionada ao tópico' : 'Imagem adicionada')
     void playRequiredCaptureSound('image')
     return true
-  }, [activeId, appendBlock, updateDocument])
+  }, [activeId, appendBlock])
 
   const appendTopicBlock = useCallback(
     (capture: string | CapturedText) => {
@@ -1024,6 +977,7 @@ function App() {
   )
 
   const handleUndo = useCallback(() => {
+    if (libraryMutationRef.current) { setStatus('Aguarde a operação da biblioteca antes de desfazer.'); return }
     if (!capabilitiesRef.current.delete) {
       setIsAccessOpen(true)
       return
@@ -1043,6 +997,7 @@ function App() {
   }, [activeId, updateDocument])
 
   const handleEditorHistory = useCallback((direction: 'undo' | 'redo') => {
+    if (libraryMutationRef.current) return
     if (!capabilitiesRef.current.edit) {
       setIsAccessOpen(true)
       return
@@ -1310,6 +1265,7 @@ function App() {
   )
 
   const handleRestoreDeleted = useCallback(() => {
+    if (libraryMutationRef.current) return
     if (!capabilitiesRef.current.restore) {
       setIsAccessOpen(true)
       return
@@ -1353,30 +1309,125 @@ function App() {
     [updateDocument],
   )
 
-  const handleDeleteDocument = useCallback(
-    async (documentId: string) => {
-      if (!capabilitiesRef.current.delete) {
-        setIsAccessOpen(true)
-        return
-      }
+  useEffect(() => {
+    const controller = cloudSyncRef.current
+    return controller.subscribe(setCloudSyncSnapshot)
+  }, [])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    const nextUserId = commercialAccess.userId ?? null
+    if (syncedAccountRef.current === nextUserId) return
+    syncedAccountRef.current = nextUserId
+
+    let cancelled = false
+    void (async () => {
       try {
-        await flushPendingDocuments()
-        await deleteStoredDocument(documentId)
-      } catch {
-        setStatus('Não foi possível apagar o documento. Nenhum dado foi removido.')
-        return
-      }
-      setDocuments((current) => {
-        const next = current.filter((document) => document.id !== documentId)
-        if (activeId === documentId) {
-          setActiveId(next[0]?.id ?? null)
+        await setActiveSyncAccount(nextUserId)
+        const library = await loadLibrary()
+        if (cancelled) return
+        applyLibraryState(library)
+        if (nextUserId) {
+          await runCloudSync()
+        } else {
+          await cloudSyncRef.current?.refreshLocalState()
         }
-        return next
+      } catch (error) {
+        if (!cancelled) {
+          setStatus(errorMessage(error, 'Não foi possível preparar a sincronização da conta.'))
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [applyLibraryState, commercialAccess.userId, isHydrated, runCloudSync])
+
+  useEffect(() => {
+    if (!commercialAccess.userId) return
+    const onOnline = () => { void runCloudSync() }
+    const onOffline = () => { void cloudSyncRef.current?.refreshLocalState() }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    const interval = window.setInterval(() => {
+      if (navigator.onLine) void runCloudSync()
+    }, 120_000)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.clearInterval(interval)
+      if (cloudSyncTimerRef.current) {
+        window.clearTimeout(cloudSyncTimerRef.current)
+        cloudSyncTimerRef.current = null
+      }
+    }
+  }, [commercialAccess.userId, runCloudSync])
+
+  const beginLibraryMutation = () => {
+    if (libraryMutationRef.current) throw Error('Aguarde a operação atual da biblioteca.')
+    libraryMutationRef.current = true
+    setIsLibraryBusy(true)
+  }
+  const finishLibraryMutation = () => {
+    libraryMutationRef.current = false
+    const edits = deferredEditsRef.current.splice(0)
+    if (edits.length) {
+      documentsRef.current = replayDeferredEdits(documentsRef.current, edits, new Set(foldersRef.current.map((folder) => folder.id)))
+      setDocuments(documentsRef.current)
+      setSaveState('saving')
+      setStatus('Capturas recebidas durante a operação foram preservadas e serão salvas.')
+    }
+    setIsLibraryBusy(false)
+  }
+
+  const handleLibraryChange = async (operation: LibraryOperation) => {
+    const allowed = operation.type === 'trash' ? capabilitiesRef.current.delete : operation.type === 'restore' ? capabilitiesRef.current.restore : capabilitiesRef.current.edit
+    if (!allowed) { setIsAccessOpen(true); throw Error('Ative seu acesso para alterar a biblioteca.') }
+    beginLibraryMutation()
+    try {
+      await flushPendingDocuments()
+      await enqueueSave(async () => {
+        const state = await changeLibrary({ documents: documentsRef.current, folders: foldersRef.current, unreadableIds: [] }, operation)
+        applyLibraryState(state)
       })
-      setStatus('Documento removido dos recentes')
-    },
-    [activeId, flushPendingDocuments],
-  )
+      if (operation.type === 'restore') setTrashItems(await listDeletedDocuments())
+      setStatus(operation.type === 'trash' ? 'Documentos enviados à lixeira. As exportações permanecem no destino.' : 'Biblioteca organizada e salva.')
+      scheduleCloudSync()
+    } finally { finishLibraryMutation() }
+  }
+
+  const handleImportDocument = async (imported: ImportedDocument) => {
+    if (!capabilitiesRef.current.import) { setIsAccessOpen(true); throw Error('Ative seu acesso para importar documentos.') }
+    beginLibraryMutation()
+    try {
+      await flushPendingDocuments()
+      await enqueueSave(async () => {
+        applyLibraryState(await addImportedDocument({ documents: documentsRef.current, folders: foldersRef.current, unreadableIds: [] }, imported.document, imported.folder))
+        setActiveId(imported.document.id)
+      })
+      setStatus('Cópia importada e salva na biblioteca. Confira o conteúdo antes de exportar.')
+      scheduleCloudSync()
+    } finally { finishLibraryMutation() }
+  }
+
+  const handleSavePortable = async () => {
+    const document = activeDocumentRef.current
+    if (!document) return
+    try {
+      const bytes = portableDocumentBytes(document, foldersRef.current.find((folder) => folder.id === document.folderId))
+      if (await saveBinaryFile(bytes, safeExportName(document.title, 'resumoselect'), ['resumoselect'])) setStatus('Resumo portátil salvo. Use Abrir no outro computador para continuar editando.')
+    } catch (error) { setStatus(errorMessage(error, 'Não foi possível salvar o resumo portátil.')) }
+  }
+
+  const prepareDriveFile = async (format: DriveFormat) => {
+    const document = activeDocumentRef.current
+    if (!document) throw Error('Abra um documento antes de exportar.')
+    if (format === 'portable') return { name: safeExportName(document.title, 'resumoselect'), mimeType: 'application/json', bytes: portableDocumentBytes(document, foldersRef.current.find((folder) => folder.id === document.folderId)) }
+    const { createDocxBytes, createPdfBytes } = await import('./lib/exporters')
+    return format === 'docx' ? { name: safeExportName(document.title, 'docx'), mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes: await createDocxBytes(document, preferences.topicStyle) }
+      : { name: safeExportName(document.title, 'pdf'), mimeType: 'application/pdf', bytes: await createPdfBytes(document, preferences.topicStyle) }
+  }
 
   const handleOpenTrash = useCallback(async () => {
     setIsTrashOpen(true)
@@ -1601,16 +1652,14 @@ function App() {
       if (!activeId || !capabilitiesRef.current.capture) return
       appendTopicBlock(text)
     })
-    const offUndo = onDesktopEvent('undo-request', handleUndo)
+    const offUndo = onDesktopEvent('undo-request', () => { if (!libraryMutationRef.current) handleUndo() })
     const offLicenseDenied = onDesktopEvent<string>('license-access-denied', () => {
       setCommercialAccess((current) => ({
         ...current,
-        state: 'expired',
-        capabilities: capabilitiesFor('expired'),
-        errorCode: 'license_access_denied',
+        state: 'launch_free',
+        capabilities: FREE_MIT_CAPABILITIES,
+        errorCode: null,
       }))
-      setIsAccessOpen(true)
-      setStatus('O acesso de edição expirou. Leitura, backup e exportação continuam disponíveis.')
     })
 
     return () => {
@@ -1635,12 +1684,19 @@ function App() {
   }
 
   const handleBackup = async () => {
-    setStatus('Criando snapshot de recuperação…')
+    setStatus('Preparando backup dos documentos e pastas…')
     try {
-      const recovery = await runRecoverySnapshotBackup(documentsRef.current)
-      setStatus(`Snapshot de recuperação criado: ${recovery.fileName}`)
+      await flushPendingDocuments()
+      if (!isTauri()) {
+        const bytes = new TextEncoder().encode(JSON.stringify({ schemaVersion: 2, exportedAt: new Date().toISOString(), documents: documentsRef.current, folders: foldersRef.current }))
+        if (!await saveBinaryFile(bytes, 'ResumoSelect-backup.json', ['json'])) return
+      } else if (!await exportDocumentsBackup()) { setStatus('Backup cancelado.'); return }
+      setStatus('Backup salvo com documentos ativos e pastas. Não inclui lixeira nem histórico.')
     } catch (error) {
-      setStatus(error instanceof Error ? `Falha no backup: ${error.message}` : 'Não foi possível criar o backup')
+      try {
+        const recovery = await runRecoverySnapshotBackup(documentsRef.current, foldersRef.current)
+        setStatus(`O backup comum falhou; uma cópia do conteúdo aberto foi protegida em ${recovery.fileName}.`)
+      } catch { setStatus(errorMessage(error, 'Não foi possível criar o backup.')) }
     }
   }
 
@@ -1652,18 +1708,11 @@ function App() {
     }
     setStatus('Lendo backup…')
     try {
-      const restored = await importDocumentsBackup()
+      const restored = await readBackup()
       if (!restored) { setStatus('Restauração cancelada'); return }
-      const normalized = normalizeDocuments(restored)
-      setDocuments(normalized)
-      setActiveId(normalized[0]?.id ?? null)
-      setSelectedItem(null)
-      setDeletedSnapshot(null)
-      setHistory(null)
-      setIsHistoryOpen(false)
-      setHistoryDocumentId(null)
-      savedSignaturesRef.current = new Map(normalized.map((document) => [document.id, document.updatedAt]))
-      setStatus(`${normalized.length} documento(s) restaurado(s)`)
+      setBackupError(null)
+      setPendingBackup(restored)
+      setStatus('Confira os documentos e escolha como resolver conflitos antes de restaurar.')
     } catch (error) {
       setStatus(error instanceof Error ? `Backup inválido: ${error.message}` : 'Não foi possível restaurar o backup')
     }
@@ -1693,249 +1742,37 @@ function App() {
   }
 
   const handleRestoreHistory = async (snapshot: SummaryDocument) => {
+    if (libraryMutationRef.current) return
     if (!capabilitiesRef.current.restore) {
       setIsAccessOpen(true)
       return
     }
     if (!activeDocument || historyDocumentId !== activeDocument.id) return
+    beginLibraryMutation()
     try {
-      await restoreDocumentHistory(activeDocument.id, snapshot)
-      setDocuments((current) => current.map((document) => document.id === activeDocument.id ? snapshot : document))
-      activeDocumentRef.current = snapshot
-      savedSignaturesRef.current.set(snapshot.id, snapshot.updatedAt)
+      await flushPendingDocuments()
+      await enqueueSave(async () => {
+        await restoreDocumentHistory(activeDocument.id, snapshot)
+        documentsRef.current = documentsRef.current.map((document) => document.id === activeDocument.id ? snapshot : document)
+        setDocuments(documentsRef.current)
+        activeDocumentRef.current = snapshot
+        savedSignaturesRef.current.set(snapshot.id, snapshot.updatedAt)
+      })
       setSelectedItem(null)
       setDeletedSnapshot(null)
       setIsHistoryOpen(false)
       setStatus('Versão restaurada')
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Não foi possível restaurar a versão')
-    }
+    } finally { finishLibraryMutation() }
   }
-
-  const handlePurchase = async (plan: PaymentPlan) => {
-    if (
-      !commercialAccess.userId
-      || ['preparing', 'authorizing', 'verifying', 'payment_pending'].includes(checkoutState.phase)
-    ) return
-    checkoutGenerationRef.current += 1
-    setCheckoutState({ plan, phase: 'preparing', message: null })
-    setAccessMessage(null)
-    let preparedOrderId: string | null = null
-    try {
-      const prepared = plan === 'monthly'
-        ? await paymentServiceRef.current.prepareMonthly()
-        : await paymentServiceRef.current.prepareAnnual()
-      preparedOrderId = prepared.orderId
-      const route = `assinar?plan=${plan}&order=${prepared.orderId}`
-      const portalUrl = buildWebPortalUrl(resolveWebAppUrl(import.meta.env.VITE_WEB_APP_URL), route)
-      if (!portalUrl) throw new Error('web_portal_not_configured')
-      updatePendingCheckout(prepared.orderId)
-      if (isTauri()) {
-        const { openUrl } = await import('@tauri-apps/plugin-opener')
-        await openUrl(portalUrl)
-      } else {
-        window.open(portalUrl, '_blank', 'noopener,noreferrer')
-      }
-      setCheckoutState({
-        plan,
-        phase: 'payment_pending',
-        message: `O pagamento ${plan === 'monthly' ? 'mensal' : 'anual'} foi aberto no portal web seguro.`,
-      })
-      setAccessMessage('Portal de pagamento aberto. Ao retornar ao aplicativo, o acesso será atualizado automaticamente.')
-    } catch (error) {
-      if (preparedOrderId) updatePendingCheckout(null)
-      const message = errorMessage(error, 'Não foi possível iniciar o pagamento.')
-      setCheckoutState({ plan, phase: 'error', message })
-      setAccessMessage(message)
-    }
-  }
-
-  const handleAuthorizeMonthly = useCallback(async (cardTokenId: string) => {
-    if (!monthlyCheckoutIntent || checkoutState.phase === 'authorizing') return
-    setCheckoutState({
-      plan: 'monthly',
-      phase: 'authorizing',
-      message: 'Não feche esta tela enquanto o Mercado Pago valida o cartão.',
-    })
-    setAccessMessage(null)
-    try {
-      const authorization = await paymentServiceRef.current.authorizeMonthly(
-        monthlyCheckoutIntent.orderId,
-        cardTokenId,
-      )
-      updatePendingCheckout(authorization.orderId)
-      setMonthlyCheckoutIntent(null)
-      setCheckoutState({
-        plan: 'monthly',
-        phase: 'payment_pending',
-        message: 'Seu cartão foi validado. A primeira cobrança pode levar aproximadamente uma hora; o acesso será liberado automaticamente após a aprovação.',
-      })
-    } catch (error) {
-      const message = errorMessage(error, 'Não foi possível autorizar a assinatura agora.')
-      setCheckoutState({ plan: 'monthly', phase: 'error', message })
-      throw error
-    }
-  }, [checkoutState.phase, monthlyCheckoutIntent, updatePendingCheckout])
-
-  const handleCancelMonthly = useCallback(() => {
-    if (checkoutState.phase === 'authorizing') return
-    checkoutGenerationRef.current += 1
-    setMonthlyCheckoutIntent(null)
-    updatePendingCheckout(null)
-    setCheckoutState(IDLE_CHECKOUT_STATE)
-  }, [checkoutState.phase, updatePendingCheckout])
-
-  const handleCheckPayment = useCallback(async (quiet = false) => {
-    if (
-      !pendingCheckoutId
-      || checkoutState.phase === 'verifying'
-      || !checkoutCanReconcile(checkoutState.phase)
-    ) return
-    const generation = checkoutGenerationRef.current
-    const activePlan = checkoutState.plan
-    setCheckoutState((current) => ({
-      plan: current.plan,
-      phase: 'verifying',
-      message: quiet ? current.message : 'Consultando o pagamento no Mercado Pago…',
-    }))
-    setAccessMessage(null)
-    try {
-      const order = await paymentServiceRef.current.status(pendingCheckoutId)
-      if (generation !== checkoutGenerationRef.current) return
-      const orderPlan: PaymentPlan = order.productCode === 'resumoselect_pro_30d'
-        ? 'monthly'
-        : 'annual'
-      if (order.status === 'approved') {
-        const nextAccess = await commercialServiceRef.current.refresh()
-        setCommercialAccess(nextAccess)
-        await refreshSubscription(nextAccess.userId)
-        updatePendingCheckout(null)
-        setMonthlyCheckoutIntent(null)
-        setCheckoutState({
-          plan: orderPlan,
-          phase: 'approved',
-          message: 'Seu ResumoSelect Pro está ativo. Você já pode continuar criando e editando seus resumos.',
-        })
-      } else if (['rejected', 'cancelled', 'expired', 'failed'].includes(order.status)) {
-        updatePendingCheckout(null)
-        setCheckoutState({
-          plan: orderPlan,
-          phase: order.status === 'rejected' ? 'rejected' : 'error',
-          message: order.status === 'rejected'
-            ? 'O Mercado Pago não aprovou esta cobrança. Nenhum acesso foi alterado.'
-            : 'O pagamento não foi concluído. Você pode iniciar uma nova tentativa.',
-        })
-      } else {
-        setCheckoutState({
-          plan: orderPlan,
-          phase: 'payment_pending',
-          message: orderPlan === 'monthly'
-            ? 'Seu cartão foi validado. O Mercado Pago está processando a primeira cobrança, o que pode levar aproximadamente uma hora.'
-            : 'O Mercado Pago ainda está processando o pagamento anual.',
-        })
-      }
-    } catch (error) {
-      if (generation !== checkoutGenerationRef.current) return
-      const code = error && typeof error === 'object' && 'code' in error
-        ? (error as { code?: unknown }).code
-        : null
-      if (code === 'checkout_order_not_found') updatePendingCheckout(null)
-      const message = errorMessage(error, 'Não foi possível confirmar o pagamento.')
-      setCheckoutState({ plan: activePlan, phase: 'error', message })
-      if (!quiet) setAccessMessage(message)
-    }
-  }, [checkoutState.phase, checkoutState.plan, pendingCheckoutId, refreshSubscription, updatePendingCheckout])
-
-  const handleCancelSubscription = useCallback(async () => {
-    if (!subscription?.canCancel || isSubscriptionBusy) return
-    setIsSubscriptionBusy(true)
-    setAccessMessage(null)
-    try {
-      const next = await subscriptionServiceRef.current.cancel()
-      setSubscription(next)
-      updatePendingCheckout(null)
-      setCheckoutState({
-        plan: 'monthly',
-        phase: 'approved',
-        message: 'A renovação foi cancelada. Seu acesso continua até o fim do período pago.',
-      })
-      setAccessMessage('Renovação pausada. Não haverá uma nova cobrança automática enquanto ela estiver pausada.')
-    } catch (error) {
-      setAccessMessage(errorMessage(error, 'Não foi possível cancelar a renovação agora.'))
-    } finally {
-      setIsSubscriptionBusy(false)
-    }
-  }, [isSubscriptionBusy, subscription?.canCancel, updatePendingCheckout])
-
-  const handleResumeSubscription = useCallback(async () => {
-    if (isSubscriptionBusy || subscription?.lifecycle !== 'cancellation_scheduled') return
-    setIsSubscriptionBusy(true)
-    setAccessMessage(null)
-    try {
-      const next = await subscriptionServiceRef.current.resume()
-      setSubscription(next)
-      setCheckoutState({
-        plan: 'monthly',
-        phase: 'approved',
-        message: 'A assinatura mensal foi reativada e a próxima cobrança está programada.',
-      })
-      setAccessMessage('Assinatura mensal reativada com sucesso.')
-    } catch (error) {
-      setAccessMessage(errorMessage(error, 'Não foi possível reativar a assinatura agora.'))
-    } finally {
-      setIsSubscriptionBusy(false)
-    }
-  }, [isSubscriptionBusy, subscription?.lifecycle])
-
-  useEffect(() => {
-    if (!commercialAccess.userId) return
-    let lastReconciledAt = 0
-
-    const reconcile = () => {
-      if (document.visibilityState === 'hidden') return
-      const now = Date.now()
-      if (now - lastReconciledAt < 4_000) return
-      lastReconciledAt = now
-
-      if (pendingCheckoutId) {
-        void handleCheckPayment(true)
-        return
-      }
-
-      void commercialServiceRef.current.refresh()
-        .then(async (nextAccess) => {
-          setCommercialAccess(nextAccess)
-          await refreshSubscription(nextAccess.userId).catch(() => undefined)
-        })
-        .catch(() => undefined)
-    }
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') reconcile()
-    }
-    window.addEventListener('focus', reconcile)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    const shouldScheduleOneCheck = Boolean(
-      pendingCheckoutId
-      && checkoutState.phase === 'payment_pending'
-      && pendingCheckoutAutoCheckedRef.current !== pendingCheckoutId,
-    )
-    if (shouldScheduleOneCheck) pendingCheckoutAutoCheckedRef.current = pendingCheckoutId
-    if (!pendingCheckoutId) pendingCheckoutAutoCheckedRef.current = null
-    const timeout = shouldScheduleOneCheck
-      ? window.setTimeout(reconcile, 30_000)
-      : null
-
-    return () => {
-      window.removeEventListener('focus', reconcile)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      if (timeout !== null) window.clearTimeout(timeout)
-    }
-  }, [checkoutState.phase, commercialAccess.userId, handleCheckPayment, pendingCheckoutId, refreshSubscription])
 
   const menuGroups = [
     { label: 'Arquivo', actions: [
       { label: 'Novo documento', onSelect: () => setIsNewDocumentOpen(true), disabled: !commercialAccess.capabilities.create },
+      { label: 'Abrir DOCX, Google Docs ou resumo portátil…', onSelect: () => setIsOpenDocumentOpen(true), disabled: !commercialAccess.capabilities.import },
+      { label: 'Salvar resumo portátil…', onSelect: () => { void handleSavePortable() }, disabled: !activeDocument },
+      { label: 'Salvar no Google Drive…', onSelect: () => setIsDriveOpen(true), disabled: !activeDocument },
       { label: 'Renomear', onSelect: () => window.dispatchEvent(new CustomEvent('resumoselect:rename')), disabled: !activeDocument || !commercialAccess.capabilities.edit },
       { label: 'Exportar DOCX', onSelect: () => { void handleExportDocx() }, disabled: !activeDocument || isExporting, divider: true },
       { label: 'Exportar PDF', onSelect: () => { void handleExportPdf() }, disabled: !activeDocument || isExporting },
@@ -1959,6 +1796,7 @@ function App() {
       { label: 'Criar tópico', onSelect: () => { void handleCreateTopic() }, disabled: !activeDocument || !commercialAccess.capabilities.capture },
       { label: shortcutsEnabled ? 'Pausar atalhos' : 'Ativar atalhos', onSelect: () => { void handleToggleShortcuts() }, disabled: !activeDocument || !commercialAccess.capabilities.capture, divider: true },
       { label: 'Preferências', onSelect: () => setIsPreferencesOpen(true) },
+      { label: 'Conta e sincronização na nuvem…', onSelect: () => setIsAccessOpen(true), divider: true },
       { label: 'Exportar diagnóstico', onSelect: () => { void handleExportDiagnostic() } },
     ]},
     { label: 'Exibir', actions: [
@@ -1974,35 +1812,103 @@ function App() {
       { label: 'Como usar', onSelect: () => setInfoDialog('help') },
       { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
       { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal'), divider: true },
+      { label: 'Apoiar o projeto via Pix…', onSelect: () => setIsPixSupportOpen(true), divider: true },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
     ]},
   ]
 
   return (
     <div className="app-frame">
-      <AppMenu groups={menuGroups} />
+      {isOpenDocumentOpen && <OpenDocumentDialog onClose={() => setIsOpenDocumentOpen(false)} onImport={handleImportDocument} onDrive={openDriveDocument} />}
+      {isDriveOpen && <DriveDialog onClose={() => setIsDriveOpen(false)} prepareFile={prepareDriveFile} />}
+      <PixSupportDialog open={isPixSupportOpen} onClose={() => setIsPixSupportOpen(false)} />
+      <CloudSyncDialog
+        open={isCloudSyncOpen}
+        email={commercialAccess.userId ? `ID ${commercialAccess.userId.slice(0, 8)}` : null}
+        snapshot={cloudSyncSnapshot}
+        onClose={() => setIsCloudSyncOpen(false)}
+        onSyncNow={async () => { await runCloudSync() }}
+        onOpenDocument={(id) => {
+          setActiveId(id)
+          setSelectedItem(null)
+        }}
+        onDismissConflict={(conflictId) => cloudSyncRef.current?.dismissConflict(conflictId)}
+        onMigrateLegacy={handleMigrateLegacyDocuments}
+      />
+      {pendingBackup && <Modal title="Revisar restauração do backup" busy={isLibraryBusy} onClose={() => setPendingBackup(null)}>
+        <p>Backup de {new Date(pendingBackup.exportedAt).toLocaleString('pt-BR')}: {pendingBackup.documents.length} documento(s), {pendingBackup.folders?.length ?? 0} pasta(s).</p>
+        <p>{describeBackupConflicts(documents, pendingBackup).length} documento(s) já existem nesta biblioteca. Uma cópia completa do banco será criada antes da restauração.</p>
+        <ul className="import-document-list">{pendingBackup.documents.map((document) => <li key={document.id}>{document.title}</li>)}</ul>
+        {backupError && <p role="alert">{backupError}</p>}
+        <div className="dialog-actions"><button autoFocus className="secondary-button" disabled={isLibraryBusy} onClick={() => setPendingBackup(null)}>Cancelar</button>
+          {([{ mode: 'keep', label: 'Manter documentos atuais' }, { mode: 'copy', label: 'Criar cópias dos conflitos' }, { mode: 'replace', label: 'Substituir pelos do backup' }] as const).map(({ mode, label }) => <button key={mode} className="secondary-button" disabled={isLibraryBusy} onClick={async () => {
+            beginLibraryMutation(); setBackupError(null)
+            try {
+              await flushPendingDocuments()
+              await enqueueSave(async () => { applyLibraryState(await restoreBackup(pendingBackup, mode)) })
+              setPendingBackup(null); setDeletedSnapshot(null); setHistory(null); setIsHistoryOpen(false)
+              editorHistoryRef.current.clear(); setHistoryDocumentId(null)
+              setStatus('Backup restaurado. A cópia anterior do banco está na pasta de backups.')
+            } catch (error) { setBackupError(errorMessage(error, 'Não foi possível restaurar.')) }
+            finally { finishLibraryMutation() }
+          }}>{label}</button>)}
+        </div>
+      </Modal>}
+      {closeFailure && <Modal title="Suas alterações ainda não foram salvas" onClose={() => setCloseFailure(null)}>
+        <p>O salvamento e a cópia de recuperação falharam. Mantenha o aplicativo aberto ou salve uma cópia em outro local.</p>
+        <p role="alert">{closeFailure}</p>
+        <div className="dialog-actions">
+          <button autoFocus className="secondary-button" onClick={() => setCloseFailure(null)}>Continuar editando</button>
+          <button className="secondary-button" onClick={async () => {
+            const backup = { schemaVersion: 2, exportedAt: new Date().toISOString(), documents: documentsRef.current, folders: foldersRef.current }
+            try {
+              if (await saveBinaryFile(new TextEncoder().encode(JSON.stringify(backup)), 'ResumoSelect-recuperacao.json', ['json'])) {
+                setCloseFailure(null); setStatus('Cópia de recuperação salva no local escolhido.')
+              }
+            } catch (error) { setCloseFailure(errorMessage(error, 'Não foi possível salvar a cópia.')) }
+          }}>Salvar uma cópia…</button>
+          <button className="confirm-button" onClick={async () => {
+            setCloseFailure(null)
+            const { getCurrentWindow } = await import('@tauri-apps/api/window')
+            await getCurrentWindow().close()
+          }}>Tentar novamente</button>
+          <button className="delete-button" onClick={async () => {
+            const { getCurrentWindow } = await import('@tauri-apps/api/window')
+            await getCurrentWindow().destroy()
+          }}>Fechar sem salvar</button>
+        </div>
+      </Modal>}
+      <AppMenu
+        groups={menuGroups}
+        quickControls={{
+          showSidebar: preferences.showSidebar,
+          showInspector: preferences.showInspector,
+          isDark:
+            preferences.theme === 'dark'
+            || (preferences.theme === 'system'
+              && typeof window !== 'undefined'
+              && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
+          onToggleSidebar: () =>
+            setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })),
+          onToggleInspector: () =>
+            setPreferences((current) => ({ ...current, showInspector: !current.showInspector })),
+          onToggleTheme: () =>
+            setPreferences((current) => {
+              const currentlyDark =
+                current.theme === 'dark'
+                || (current.theme === 'system'
+                  && typeof window !== 'undefined'
+                  && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+              return { ...current, theme: currentlyDark ? 'light' : 'dark' }
+            }),
+        }}
+      />
       <CommercialAccess
         access={commercialAccess}
         busy={isAccessBusy}
-        checkoutBusy={['preparing', 'authorizing', 'verifying'].includes(checkoutState.phase)}
-        checkoutState={checkoutState}
-        hasPendingCheckout={Boolean(pendingCheckoutId)}
-        monthlyIntent={monthlyCheckoutIntent}
-        subscription={subscription}
-        subscriptionBusy={isSubscriptionBusy}
         message={accessMessage}
         open={isAccessOpen}
         onClose={() => setIsAccessOpen(false)}
-        onOpen={() => setIsAccessOpen(true)}
-        onOpenWebPortal={handleOpenWebPortal}
-        onRefresh={() => runAccessAction(() => commercialServiceRef.current.refresh())}
-        onPurchase={handlePurchase}
-        onAuthorizeMonthly={handleAuthorizeMonthly}
-        onCancelMonthly={handleCancelMonthly}
-        onCancelSubscription={handleCancelSubscription}
-        onResumeSubscription={handleResumeSubscription}
-        onChooseAnnual={() => handlePurchase('annual')}
-        onCheckPayment={handleCheckPayment}
         onSignIn={(email, password) => runAccessAction(() => commercialServiceRef.current.signIn(email, password))}
         onRequestPasswordReset={handlePasswordResetRequest}
         onUpdatePassword={handlePasswordUpdate}
@@ -2034,8 +1940,11 @@ function App() {
       <Sidebar
         activeId={activeId}
         documents={documents}
+        folders={folders}
         onCreate={() => setIsNewDocumentOpen(true)}
-        onDelete={handleDeleteDocument}
+        onChange={handleLibraryChange}
+        onOpen={() => setIsOpenDocumentOpen(true)}
+        onTrash={() => { void handleOpenTrash() }}
         onRename={handleRenameDocument}
         onSelect={handleSelectDocument}
         readOnly={!commercialAccess.capabilities.edit}
@@ -2043,9 +1952,13 @@ function App() {
         onOpenUpdate={() => setIsUpdateDialogOpen(true)}
         updateStatus={updateStatus}
         updateVersion={availableUpdate?.version ?? null}
+        cloudSync={cloudSyncSnapshot}
+        onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+        onOpenPixSupport={() => setIsPixSupportOpen(true)}
       />
 
-      <div className="main-shell">
+      <div className={`main-shell ${unreadableCount > 0 ? 'has-library-warning' : ''}`} inert={isLibraryBusy}>
+        {unreadableCount > 0 && <div className="library-warning" role="alert">{unreadableCount} documento(s) não puderam ser abertos. Os registros originais continuam no banco. <button onClick={() => { void handleExportDiagnostic() }}>Exportar diagnóstico</button></div>}
         <Toolbar
           activeDocument={activeDocument}
           shortcuts={preferences.shortcuts}
@@ -2156,6 +2069,7 @@ function App() {
           error={trashError}
           onClose={() => setIsTrashOpen(false)}
           onRestore={(id) => { void handleRestoreTrashedDocument(id) }}
+          onRestoreMany={async (ids) => { await handleLibraryChange({ type: 'restore', ids }) }}
           onDeletePermanently={(id) => { void handlePermanentlyDeleteDocument(id) }}
         />
       )}
@@ -2230,19 +2144,19 @@ type InfoContent = {
 function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClose: () => void }) {
   const contents: Record<'about' | 'help' | 'legal', InfoContent> = {
     about: {
-      kicker: 'ResumoSelect Pro · beta final',
+      kicker: 'ResumoSelect · Gratuito e Licença MIT',
       title: 'Sobre o ResumoSelect',
-      intro: 'Uma área de trabalho para capturar referências, organizar ideias e transformar material bruto em resumos prontos para revisar, compartilhar ou exportar.',
+      intro: 'Uma área de trabalho gratuita e de código aberto para capturar referências, organizar ideias e transformar material bruto em resumos prontos para revisar ou exportar.',
       facts: [
         { label: 'Versão', value: __APP_VERSION__ },
+        { label: 'Licença', value: 'MIT (100% gratuito)' },
         { label: 'Plataforma', value: 'Windows' },
-        { label: 'Conteúdo', value: 'Armazenamento local' },
-        { label: 'Desenvolvido por', value: '@felipecabraw' },
+        { label: 'Desenvolvido por', value: 'servidor_ia_br' },
       ],
       sections: [
-        { title: 'Um fluxo direto', body: 'Capture textos e imagens, agrupe o conteúdo em tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
-        { title: 'O que esta versão entrega', body: `A versão ${__APP_VERSION__} reúne edição por seleção, marca-texto, captura alternativa pela rodinha do mouse, OCR, histórico, backup e exportação para DOCX e PDF.` },
-        { title: 'Acesso e suporte', body: 'Novas contas elegíveis recebem um período de teste. Para dúvidas sobre acesso, privacidade ou pagamentos, fale pelo e-mail felipecabraw@gmail.com.' },
+        { title: 'Um fluxo direto', body: 'Capture textos e imagens por atalho global, organize em pastas e tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
+        { title: 'O que esta versão entrega', body: `A versão ${__APP_VERSION__} reúne edição por seleção, marca-texto, captura pela rodinha do mouse, OCR local, pastas por matéria, sincronização opcional na nuvem, histórico, backup e exportação para DOCX e PDF.` },
+        { title: 'Apoio voluntário', body: 'O ResumoSelect é mantido por servidor_ia_br sem planos nem mensalidades. Se o aplicativo ajudou nos seus estudos, você pode contribuir com qualquer valor pelo menu Ajuda > Apoiar o projeto via Pix.' },
       ],
     },
     help: {
@@ -2263,23 +2177,19 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
       ],
     },
     legal: {
-      kicker: `Informações legais · ${__APP_VERSION__}`,
-      title: 'Termos e privacidade',
-      intro: 'Este resumo apresenta, em linguagem direta, como o ResumoSelect Pro trata dados, oferece acesso e processa pagamentos nesta versão beta.',
+      kicker: `Licença MIT e privacidade · ${__APP_VERSION__}`,
+      title: 'Termos, licença e privacidade',
+      intro: 'O ResumoSelect é um software gratuito e de código aberto distribuído sob a Licença MIT, mantido por servidor_ia_br.',
       facts: [
-        { label: 'Responsável', value: 'FELIPE CABRAL FAGUNDES BEZERRA' },
-        { label: 'Atualização', value: '11 de setembro de 2026' },
-        { label: 'Documentos', value: 'Mantidos neste computador' },
-        { label: 'Pagamento', value: 'Mercado Pago' },
-        { label: 'Contato', value: 'felipecabraw@gmail.com' },
+        { label: 'Mantenedor', value: 'servidor_ia_br' },
+        { label: 'Licença', value: 'MIT License' },
+        { label: 'Cobrança', value: 'Nenhuma (100% gratuito)' },
+        { label: 'Documentos', value: 'Locais + nuvem opcional' },
       ],
       sections: [
-        { title: 'Responsável pelo serviço', body: 'O ResumoSelect Pro é desenvolvido por FELIPE CABRAL FAGUNDES BEZERRA, com endereço na Av. Romualdo Galvão, 2235, Natal/RN. O canal de contato é felipecabraw@gmail.com.' },
-        { title: 'Conta e acesso', body: 'O cadastro usa e-mail e senha. Novas contas elegíveis recebem sete dias gratuitos, sem cartão. O plano mensal custa R$ 19,90 por mês, com cobrança recorrente no cartão. O anual custa R$ 159,90 em pagamento único por 365 dias, sem renovação automática.' },
-        { title: 'Dados e armazenamento', body: 'Textos, imagens, títulos, histórico e preferências permanecem no computador e não são enviados ao Supabase. O serviço remoto trata dados de conta, acesso, licença, dispositivos e um identificador não reversível da instalação. Backups podem conter material confidencial e não têm criptografia própria.' },
-        { title: 'Pagamentos e atualizações', body: 'O checkout ocorre no ambiente externo do Mercado Pago. O ResumoSelect não recebe nem armazena o número completo do cartão ou o CVV. O aplicativo consulta a internet para autenticação, acesso, licenças, pagamento e atualizações.' },
-        { title: 'Propriedade intelectual', body: 'O aplicativo, código, marca, interface e materiais associados são protegidos pelas Leis 9.609/1998 e 9.610/1998. Sem autorização, não é permitido copiar, compartilhar, vender, modificar, fraudar licenças, fazer engenharia reversa ou burlar autenticação e atualizações, ressalvadas as exceções legais. A violação pode gerar medidas civis e, quando presentes os requisitos legais, responsabilidade penal.' },
-        { title: 'Direitos e contato', body: `Solicitações sobre conta, privacidade, correção, exclusão ou informações sobre o tratamento, nos termos da LGPD, podem ser enviadas para felipecabraw@gmail.com. Este documento acompanha a versão ${__APP_VERSION__} e poderá ser atualizado quando o serviço evoluir.` },
+        { title: 'Software livre (Licença MIT)', body: 'Você pode usar, copiar, modificar e distribuir o ResumoSelect gratuitamente, respeitando o aviso de licença MIT incluído no repositório.' },
+        { title: 'Armazenamento e privacidade', body: 'Seus resumos, imagens, pastas e histórico ficam salvos localmente em SQLite no seu computador. O login é opcional e usado exclusivamente caso você queira sincronizar seus resumos entre computadores via Supabase.' },
+        { title: 'Apoio voluntário via Pix', body: 'Não há planos, mensalidades ou vinculação a gateways de pagamento. Contribuições via Pix são totalmente voluntárias e não condicionam nenhum recurso do aplicativo.' },
       ],
     },
   }
@@ -2405,6 +2315,7 @@ function PreferencesDialog({
         <div className="backup-settings">
           <label><input type="checkbox" checked={draft.autoBackupEnabled ?? false} onChange={(event) => setDraft((current) => ({ ...current, autoBackupEnabled: event.target.checked }))} /><span>Ativar backups automáticos</span></label>
           <p className="preference-hint">As cópias são mantidas em Documentos\ResumoSelect Backups e sobrevivem a atualizações ou desinstalações.</p>
+          <p className="preference-hint">Incluem documentos ativos e pastas. Lixeira e versões anteriores do histórico não fazem parte dessas cópias. Os arquivos não possuem criptografia adicional.</p>
           <label><span>Intervalo</span><select disabled={!draft.autoBackupEnabled} value={draft.autoBackupIntervalHours ?? 24} onChange={(event) => setDraft((current) => ({ ...current, autoBackupIntervalHours: Number(event.target.value) }))}><option value={6}>A cada 6 horas</option><option value={12}>A cada 12 horas</option><option value={24}>Diariamente</option><option value={168}>Semanalmente</option></select></label>
             {draft.lastAutoBackupAt && <small>Último backup: {formatAutomaticBackupTimestamp(draft.lastAutoBackupAt)}</small>}
         </div>

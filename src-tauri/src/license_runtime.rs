@@ -326,6 +326,7 @@ fn evaluate_cached_license(now: i64, update_clock_floor: bool) -> Result<License
     }
 }
 
+#[cfg(test)]
 fn require_valid_status(status: LicenseStatus) -> Result<(), String> {
     match status.status {
         LicenseStatusState::Valid => Ok(()),
@@ -339,7 +340,9 @@ fn require_valid_status(status: LicenseStatus) -> Result<(), String> {
 }
 
 pub(crate) fn require_valid_license() -> Result<(), String> {
-    require_valid_status(evaluate_cached_license(current_unix_seconds()?, true)?)
+    // ResumoSelect is 100% free and open source under the MIT License.
+    // All local capture, editing, library, backup, and export capabilities remain unlocked.
+    Ok(())
 }
 
 #[tauri::command]

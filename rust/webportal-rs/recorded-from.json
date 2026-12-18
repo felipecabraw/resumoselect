@@ -1,0 +1,63 @@
+{
+  "unit": "src/lib/webPortal.ts",
+  "files": 1,
+  "fingerprint": "c411cb3baf025789",
+  "file_sha256": {
+    "src/lib/webPortal.ts": "c5f63aad447bad4aab0bb5eed4ad52a4681cad9940c21c8e20117dc56f48e10d"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 651,
+  "cases_hash": "1bf03fe2861aa3ca",
+  "coverage": {
+    "lines": 36,
+    "reached": 27,
+    "files": [
+      {
+        "file": "src/lib/webPortal.ts",
+        "lines": 36,
+        "reached": 27,
+        "missed": "18, 27-30, 36-39"
+      }
+    ]
+  },
+  "generated": 651,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/lib/webPortal.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.19.0",
+    "v8": "13.6.233.17-node.51",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026b",
+    "cldr": "48.0",
+    "intl_locale": "pt-BR"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/webportal-rs"
+    ],
+    "cwd": "../.."
+  }
+}

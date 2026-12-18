@@ -8,7 +8,7 @@ const state = vi.hoisted(() => {
   const session = {
     access_token: 'access-token',
     refresh_token: 'refresh-token',
-    user: { id: 'user-1', email: 'buyer@example.com', user_metadata: { full_name: 'Buyer' } },
+    user: { id: 'user-1', email: 'estudante@example.com', user_metadata: { full_name: 'Estudante' } },
   }
   const auth = {
     session: null as typeof session | null,
@@ -31,47 +31,16 @@ const state = vi.hoisted(() => {
     getSession: vi.fn(async () => ({ data: { session: recoveryAuth.session }, error: null })),
     resetPasswordForEmail: vi.fn(),
   }
-  const functions = {
-    invoke: vi.fn(async (name: string) => name === 'start-trial'
-      ? { data: { state: 'trialing', expires_at: '2026-09-05T12:00:00.000Z' }, error: null }
-      : { data: { subscription: null, one_time_payment: null }, error: null }),
-  }
-  let currentEntitlement: {
-    state: string
-    valid_until: string | null
-    grace_until: string | null
-  } | null = null
-  const payment = {
-    status: vi.fn(),
-  }
-  const subscription = {
-    billingStatus: vi.fn(async () => ({ subscription: null, oneTimePayment: null })),
-    cancel: vi.fn(),
-    resume: vi.fn(),
-  }
-  const schema = vi.fn(() => ({
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        maybeSingle: vi.fn(async () => ({ data: currentEntitlement, error: null })),
-      })),
-    })),
-  }))
   return {
     auth,
     recoveryAuth,
     recoveryCallback: false,
-    get entitlement() { return currentEntitlement },
-    set entitlement(value) { currentEntitlement = value },
-    functions,
-    payment,
-    schema,
     session,
-    subscription,
   }
 })
 
 vi.mock('../lib/supabase', () => ({
-  getSupabaseClient: () => ({ auth: state.auth, functions: state.functions, schema: state.schema }),
+  getSupabaseClient: () => ({ auth: state.auth }),
   getSupabaseRecoveryClient: () => ({ auth: state.recoveryAuth }),
 }))
 
@@ -82,29 +51,7 @@ vi.mock('../lib/googleAuth', () => ({
   startGoogleAuth: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('../lib/payments', () => ({
-  PaymentService: class {
-    status = state.payment.status
-  },
-}))
-
-vi.mock('../lib/subscriptions', () => ({
-  SubscriptionService: class {
-    billingStatus = state.subscription.billingStatus
-    cancel = state.subscription.cancel
-    resume = state.subscription.resume
-  },
-}))
-
 vi.mock('../landing/LandingPage', () => ({ LandingPage: () => <div data-testid="landing" /> }))
-vi.mock('./WebCheckout', () => ({
-  WebCheckout: (props: { onBack: () => void; onComplete: (orderId: string) => Promise<void> }) => (
-    <div>
-      <button data-testid="complete-checkout" onClick={() => { void props.onComplete('order-1') }} type="button">Concluir checkout</button>
-      <button data-testid="back-to-account" onClick={props.onBack} type="button">Voltar</button>
-    </div>
-  ),
-}))
 
 import { WebPortal } from './WebPortal'
 
@@ -139,11 +86,7 @@ function renderPortal(hash: string) {
 }
 
 function renderRecoveryCallback() {
-  window.history.replaceState(
-    {},
-    '',
-    '/auth/callback?flow=recovery',
-  )
+  window.history.replaceState({}, '', '/auth/callback?flow=recovery')
   container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -155,7 +98,6 @@ beforeEach(() => {
   state.auth.session = null
   state.recoveryAuth.session = null
   state.recoveryCallback = false
-  state.entitlement = null
   state.auth.signUp.mockReset()
   state.auth.signInWithPassword.mockReset()
   state.auth.verifyOtp.mockReset()
@@ -165,11 +107,6 @@ beforeEach(() => {
   state.auth.onAuthStateChange.mockClear()
   state.recoveryAuth.getSession.mockClear()
   state.recoveryAuth.resetPasswordForEmail.mockReset()
-  state.functions.invoke.mockReset().mockImplementation(async (name: string) => name === 'start-trial'
-    ? { data: { state: 'trialing', expires_at: '2026-09-05T12:00:00.000Z' }, error: null }
-    : { data: { subscription: null, one_time_payment: null }, error: null })
-  state.payment.status.mockReset()
-  state.subscription.billingStatus.mockClear()
   window.history.replaceState({}, '', '/')
   window.location.hash = ''
 })
@@ -190,7 +127,7 @@ describe('WebPortal', () => {
     act(() => { container?.querySelector<HTMLButtonElement>('.web-auth-recovery-link')?.click() })
     const email = container?.querySelector<HTMLInputElement>('input[type="email"]')
     expect(email).not.toBeNull()
-    act(() => { if (email) setField(email, 'buyer@example.com') })
+    act(() => { if (email) setField(email, 'estudante@example.com') })
     await act(async () => {
       container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
       await Promise.resolve()
@@ -198,7 +135,7 @@ describe('WebPortal', () => {
     })
 
     expect(state.recoveryAuth.resetPasswordForEmail).toHaveBeenCalledWith(
-      'buyer@example.com',
+      'estudante@example.com',
       { redirectTo: `${window.location.origin}/auth/callback?flow=recovery` },
     )
     expect(state.auth.resetPasswordForEmail).not.toHaveBeenCalled()
@@ -216,21 +153,6 @@ describe('WebPortal', () => {
       access_token: 'access-token',
       refresh_token: 'refresh-token',
     })
-  })
-
-  it('does not block recovery when account hydration is unavailable', async () => {
-    state.recoveryCallback = true
-    state.recoveryAuth.session = state.session
-    state.functions.invoke.mockRejectedValue(new Error('commercial service unavailable'))
-    renderRecoveryCallback()
-    await flush()
-
-    expect(state.auth.setSession).toHaveBeenCalledWith({
-      access_token: 'access-token',
-      refresh_token: 'refresh-token',
-    })
-    expect(state.functions.invoke).not.toHaveBeenCalled()
-    expect(container?.textContent).not.toContain('Não foi possível carregar sua conta')
   })
 
   it('guides a newly created account through email confirmation', async () => {
@@ -253,8 +175,8 @@ describe('WebPortal', () => {
     expect(name).not.toBeNull()
     expect(passwords).toHaveLength(2)
     act(() => {
-      if (email) setField(email, 'buyer@example.com')
-      if (name) setField(name, 'Buyer')
+      if (email) setField(email, 'estudante@example.com')
+      if (name) setField(name, 'Estudante')
       setField(passwords[0], 'safe-password')
       setField(passwords[1], 'safe-password')
     })
@@ -278,56 +200,24 @@ describe('WebPortal', () => {
     })
 
     expect(state.auth.verifyOtp).toHaveBeenCalledWith({
-      email: 'buyer@example.com',
+      email: 'estudante@example.com',
       token: '123456',
       type: 'signup',
     })
     expect(window.location.hash).toBe('#/conta')
   })
 
-  it('keeps an annual pending payment visible and lets the account recheck it', async () => {
+  it('shows MIT free account and voluntary Pix support without paid plans or Mercado Pago', async () => {
     state.auth.session = state.session
-    state.entitlement = {
-      state: 'active',
-      valid_until: '2026-09-29T12:00:00.000Z',
-      grace_until: null,
-    }
-    state.payment.status
-      .mockResolvedValueOnce({
-        orderId: 'order-1',
-        status: 'pending',
-        productCode: 'resumoselect_pro_365d',
-        amountCents: 15990,
-        currency: 'BRL',
-        approvedAt: null,
-        accessUntil: null,
-        updatedAt: '2026-08-29T12:00:00.000Z',
-      })
-      .mockResolvedValueOnce({
-        orderId: 'order-1',
-        status: 'approved',
-        productCode: 'resumoselect_pro_365d',
-        amountCents: 15990,
-        currency: 'BRL',
-        approvedAt: '2026-08-29T12:05:00.000Z',
-        accessUntil: '2027-08-29T12:05:00.000Z',
-        updatedAt: '2026-08-29T12:05:00.000Z',
-      })
-
-    renderPortal('#/assinar?plan=annual')
-    await flush()
-    expect(state.functions.invoke).not.toHaveBeenCalledWith('start-trial', expect.anything())
-    act(() => { container?.querySelector<HTMLButtonElement>('[data-testid="complete-checkout"]')?.click() })
-    await flush()
-    act(() => { container?.querySelector<HTMLButtonElement>('[data-testid="back-to-account"]')?.click() })
+    renderPortal('#/conta')
     await flush()
 
-    expect(container?.textContent).toContain('Pagamento anual em análise')
-    const check = [...(container?.querySelectorAll('button') ?? [])]
-      .find((button) => button.textContent?.includes('Verificar pagamento'))
-    expect(check).not.toBeUndefined()
-    act(() => check?.click())
-    await flush()
-    expect(state.payment.status).toHaveBeenCalledTimes(2)
+    const text = container?.textContent ?? ''
+    expect(text).toContain('Licença MIT')
+    expect(text).toContain('servidor_ia_br')
+    expect(text).toContain('27b63cef-f146-4ce0-aacf-0590e7f4a13d')
+    expect(text).not.toContain('Mercado Pago')
+    expect(text).not.toContain('Assinar mensal')
+    expect(text).not.toContain('Escolher anual')
   })
 })

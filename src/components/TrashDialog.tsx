@@ -1,70 +1,38 @@
 import { RotateCcw, Trash2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-
+import { useState } from 'react'
+import { Modal } from './Modal'
 import type { DeletedDocumentMetadata } from '../lib/desktop'
 
 type Props = {
-  items: DeletedDocumentMetadata[]
-  busyId: string | null
-  error: string | null
-  onClose: () => void
-  onDeletePermanently: (id: string) => void
-  onRestore: (id: string) => void
+  items: DeletedDocumentMetadata[]; busyId: string | null; error: string | null
+  onClose: () => void; onDeletePermanently: (id: string) => void; onRestore: (id: string) => void
+  onRestoreMany: (ids: string[]) => Promise<void>
 }
+function formatBytes(bytes: number) { return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB` }
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-export function TrashDialog({ items, busyId, error, onClose, onDeletePermanently, onRestore }: Props) {
-  const dialogRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null
-    const first = dialogRef.current?.querySelector<HTMLElement>('button:not(:disabled)')
-    first?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busyId) onClose()
-      if (event.key !== 'Tab' || !dialogRef.current) return
-      const controls = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')]
-      const start = controls[0]
-      const end = controls.at(-1)
-      if (!start || !end) return
-      if (event.shiftKey && document.activeElement === start) { end.focus(); event.preventDefault() }
-      if (!event.shiftKey && document.activeElement === end) { start.focus(); event.preventDefault() }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus() }
-  }, [busyId, onClose])
-
-  return (
-    <div className="dialog-layer" onMouseDown={() => { if (!busyId) onClose() }}>
-      <div ref={dialogRef} className="app-dialog trash-dialog" role="dialog" aria-modal="true" aria-labelledby="trash-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="dialog-header">
-          <div><span className="dialog-kicker">Recuperação</span><h2 id="trash-title">Lixeira de documentos</h2></div>
-          <button className="icon-button" disabled={Boolean(busyId)} onClick={onClose} aria-label="Fechar">×</button>
-        </div>
-        <p className="dialog-copy">Restaure um documento excluído ou apague-o definitivamente deste computador.</p>
-        {error && <p className="dialog-error" role="alert">{error}</p>}
-        {items.length === 0 ? <div className="trash-empty">A lixeira está vazia.</div> : (
-          <ol className="trash-list">
-            {items.map((item) => (
-              <li key={item.id}>
-                <div><strong>{item.title}</strong><span>Excluído em {new Date(item.deletedAt).toLocaleString('pt-BR')} · {formatBytes(item.sizeBytes)}</span></div>
-                <div className="trash-actions">
-                  <button disabled={Boolean(busyId)} onClick={() => onRestore(item.id)}><RotateCcw size={14} /> Restaurar</button>
-                  <button className="danger-button" disabled={Boolean(busyId)} onClick={() => {
-                    if (window.confirm(`Apagar “${item.title}” definitivamente? Esta ação não pode ser desfeita.`)) onDeletePermanently(item.id)
-                  }}><Trash2 size={14} /> Excluir</button>
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-        <div className="dialog-actions"><button className="secondary-button" disabled={Boolean(busyId)} onClick={onClose}>{busyId ? 'Processando…' : 'Fechar'}</button></div>
-      </div>
-    </div>
-  )
+export function TrashDialog({ items, busyId, error, onClose, onDeletePermanently, onRestore, onRestoreMany }: Props) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [batchError, setBatchError] = useState<string | null>(null)
+  const busy = Boolean(busyId) || restoring
+  const ids = selected.filter((id) => items.some((item) => item.id === id))
+  return <>
+    <Modal title="Lixeira de documentos" onClose={onClose} busy={busy}>
+      <p>Restaure os documentos selecionados ou apague um documento definitivamente deste computador.</p>
+      {(error || batchError) && <p role="alert">{error || batchError}</p>}
+      {items.length > 0 && <div className="trash-selection"><label><input type="checkbox" disabled={busy} checked={ids.length === items.length} onChange={(event) => setSelected(event.target.checked ? items.map((item) => item.id) : [])} />Selecionar todos ({items.length})</label>
+        <button className="secondary-button" disabled={busy || !ids.length} onClick={async () => { setRestoring(true); setBatchError(null); try { await onRestoreMany(ids); setSelected([]) } catch (cause) { setBatchError(cause instanceof Error ? cause.message : String(cause)) } finally { setRestoring(false) } }}>Restaurar selecionados ({ids.length})</button></div>}
+      {!items.length ? <p>A lixeira está vazia.</p> : <ol className="trash-list">{items.map((item) => <li key={item.id}>
+        <input type="checkbox" aria-label={`Selecionar ${item.title}`} disabled={busy} checked={ids.includes(item.id)} onChange={(event) => setSelected(event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} />
+        <div><strong>{item.title}</strong><span>Excluído em {new Date(item.deletedAt).toLocaleString('pt-BR')} · {formatBytes(item.sizeBytes)}</span></div>
+        <div className="trash-actions"><button disabled={busy} onClick={() => onRestore(item.id)}><RotateCcw size={14} aria-hidden="true" />Restaurar</button><button className="danger-button" disabled={busy} onClick={() => setConfirmId(item.id)}><Trash2 size={14} aria-hidden="true" />Excluir</button></div>
+      </li>)}</ol>}
+      <div className="dialog-actions"><button autoFocus className="secondary-button" disabled={busy} onClick={onClose}>Fechar</button></div>
+    </Modal>
+    {confirmId && <Modal title="Excluir definitivamente?" onClose={() => setConfirmId(null)} busy={busy}>
+      <p>O documento <strong>{items.find((item) => item.id === confirmId)?.title}</strong> e suas versões históricas serão apagados deste computador. Esta ação não pode ser desfeita.</p>
+      <div className="dialog-actions"><button autoFocus className="secondary-button" disabled={busy} onClick={() => setConfirmId(null)}>Cancelar</button><button className="delete-button" disabled={busy} onClick={() => { onDeletePermanently(confirmId); setConfirmId(null) }}>Excluir definitivamente</button></div>
+    </Modal>}
+  </>
 }

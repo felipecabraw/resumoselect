@@ -2,6 +2,27 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.6.0] - 2026-12-09
+
+### Adicionado
+
+- Aplicação agora 100% gratuita e de código aberto sob **Licença MIT**, mantida por `servidor_ia_br`, sem planos pagos nem vinculação a pagamentos.
+- Apoio voluntário via **Pix** com QR Code oficial e botões de cópia rápida integrados no aplicativo e na landing page.
+- Redesign da interface desktop (paleta Grafite & Esmeralda, responsividade multi-monitor) e nova landing page editorial sem clichês visuais.
+- Sincronização em nuvem vinculada à conta via Supabase (pastas, resumos, lixeira sincronizada, histórico de revisões e imagens em Storage privado), com fila offline, isolamento local por conta, cópias automáticas de conflito e migração explícita de resumos locais.
+- Biblioteca por matéria com pastas, busca sem acentos, ordenação, seleção múltipla, movimentação e lixeira em lote.
+- Abertura de DOCX e formato portátil `.resumoselect`, com prévia e importação como cópia editável.
+- Integração opcional de importação/exportação com Google Drive e Google Docs no Windows; requer cliente OAuth desktop e homologação conforme `docs/google-drive-setup.md`.
+- Backups versão 2 preservam pastas; restauração apresenta conflitos e cria snapshot SQLite antes de alterar dados.
+
+### Corrigido
+
+- Fechamento permanece bloqueado se a gravação e a recuperação falharem.
+- Documentos corrompidos são isolados, preservando os dados originais e a abertura dos documentos íntegros.
+- Capturas recebidas durante operações da biblioteca são reaplicadas; alvos enviados à lixeira geram uma cópia de recuperação.
+- Imagens JPEG/WebP de DOCX são convertidas para PNG, com os limites de dimensões do armazenamento nativo.
+- Testes de acesso usam data controlada; dependências atualizadas para corrigir os alertas de vulnerabilidade identificados.
+
 ## [0.5.2] - 2026-09-21
 
 ### Corrigido

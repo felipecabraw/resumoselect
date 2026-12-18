@@ -11,6 +11,16 @@ Esta versão ainda não deve ser publicada. Instale-a em uma conta Windows de te
 
 ## Fluxo principal
 
+- Na Biblioteca, crie e renomeie matérias; selecione dois documentos, mova-os juntos e confira após reiniciar.
+- Busque um título e conteúdo com e sem acentos; alterne ordenação por nome e última alteração.
+- Envie uma seleção à lixeira, restaure-a em lote e confira o conteúdo. Excluir uma pasta deve mover seus documentos para Sem pasta.
+- Faça uma captura enquanto move/importa/restaura documentos: ela deve permanecer. Se o alvo foi enviado à lixeira, confira a cópia identificada como captura recuperada.
+- Exporte um `.resumoselect`, abra-o em outra instalação e compare tópicos, itens, imagens, legenda, rotação, tamanho e matéria. A importação cria uma cópia com novo identificador.
+- Importe DOCX com parágrafos, títulos, lista e imagens PNG/JPEG/WebP. Confira os avisos de simplificação, a prévia e o documento salvo após reiniciar.
+- Confira conflitos de backup nas três opções: manter atuais, substituir e criar cópias. A restauração deve gerar um snapshot `antes-restauracao-*.sqlite` na pasta de backups.
+- Simule falha de gravação em um ambiente descartável: se recuperação também falhar, a janela deve oferecer nova tentativa, cópia em outro destino ou fechamento explícito sem salvar.
+- Execute `npm run test:library-ui` para o fluxo sintético em navegador; ele não autentica uma conta real. Para Drive real, siga a lista de homologação em `docs/google-drive-setup.md`.
+
 - Crie documentos em branco e usando cada modelo disponível.
 - Crie um tópico e capture, nesta ordem: texto, imagem e outro texto.
 - Confirme que a imagem permanece entre os dois textos, dentro do tópico, após fechar e reabrir o aplicativo.

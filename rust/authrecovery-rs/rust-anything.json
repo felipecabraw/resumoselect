@@ -1,0 +1,36 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/lib/authRecovery.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "authrecovery-rs",
+  "exports": [
+    {
+      "name": "validatePasswordChange",
+      "file": "src/lib/authRecovery.ts",
+      "line": 6,
+      "params": [
+        {
+          "name": "password",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "confirmation",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "({\r\n  code: 'invalid_password' | 'password_mismatch'\r\n  message: string\r\n}) | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

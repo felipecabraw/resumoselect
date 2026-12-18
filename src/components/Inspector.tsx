@@ -1,12 +1,10 @@
 import {
-  CheckCircle,
   Command,
   FileText,
   Image,
   ListNumbers,
   MouseMiddleClick,
   SlidersHorizontal,
-  WarningCircle,
 } from '@phosphor-icons/react'
 
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
@@ -20,6 +18,34 @@ type Props = {
   onOpenPreferences: () => void
 }
 
+function analyzeDocument(document: SummaryDocument | null) {
+  if (!document) {
+    return { words: 0, images: 0, pages: 0, readMinutes: 0 }
+  }
+  const text = document.blocks
+    .flatMap((block) =>
+      block.kind === 'text'
+        ? [block.content, ...(block.items ?? []).flatMap((item) => (item.kind === 'text' ? [item.content] : []))]
+        : [],
+    )
+    .join(' ')
+    .trim()
+  const words = text ? text.split(/\s+/u).length : 0
+  const images = document.blocks.reduce(
+    (total, block) =>
+      total +
+      (block.kind === 'image'
+        ? 1
+        : block.kind === 'text'
+          ? (block.items ?? []).filter((item) => item.kind === 'image').length
+          : 0),
+    0,
+  )
+  const pages = Math.max(1, Math.ceil(words / 520) + Math.floor(images / 3))
+  const readMinutes = Math.max(1, Math.ceil(words / 200))
+  return { words, images, pages, readMinutes }
+}
+
 export function Inspector({
   activeDocument,
   shortcutsEnabled,
@@ -28,57 +54,93 @@ export function Inspector({
   status,
   onOpenPreferences,
 }: Props) {
+  const stats = analyzeDocument(activeDocument)
+
   return (
-    <aside className="inspector">
-      <section className="capture-panel">
-        <h2>Captura</h2>
-        <div className={shortcutsEnabled ? 'status-card enabled' : 'status-card'}>
-          {shortcutsEnabled
-            ? <CheckCircle aria-hidden="true" size={18} weight="duotone" />
-            : <WarningCircle aria-hidden="true" size={18} weight="duotone" />}
-          <span>{shortcutsEnabled ? 'Atalhos ativos' : 'Atalhos pausados'}</span>
-        </div>
-      </section>
+    <aside className="inspector" aria-label="Detalhes e atalhos">
       <section className={`shortcut-list ${shortcutsEnabled ? 'is-enabled' : 'is-paused'}`}>
         <div className="inspector-section-heading">
-          <h2>Atalhos</h2>
-          <span>{shortcutsEnabled ? 'Ativos' : 'Pausados'}</span>
+          <h2>Captura</h2>
+          <span className={`inspector-status-pill ${shortcutsEnabled ? 'is-enabled' : 'is-paused'}`}>
+            <span className="inspector-status-dot" aria-hidden="true" />
+            {shortcutsEnabled ? 'Atalhos ativos' : 'Atalhos pausados'}
+          </span>
         </div>
-        <p className="shortcut-hint">Use as combinações em qualquer janela.</p>
-        <ShortcutRow icon={<FileText aria-hidden="true" size={16} weight="duotone" />} label="Texto selecionado" tone="text" value={shortcuts.text} />
-        <ShortcutRow icon={<MouseMiddleClick aria-hidden="true" size={16} weight="duotone" />} label="Alternativa para texto" tone="mouse" value={formatShortcut(shortcuts.alternatives.text) ?? 'Desativado'} />
-        <ShortcutRow icon={<Image aria-hidden="true" size={16} weight="duotone" />} label="Área da tela" tone="image" value={shortcuts.image} alternative={shortcuts.alternatives.image} />
-        <ShortcutRow icon={<ListNumbers aria-hidden="true" size={16} weight="duotone" />} label="Novo tópico" tone="topic" value={shortcuts.topic} alternative={shortcuts.alternatives.topic} />
-        <ShortcutRow icon={<Command aria-hidden="true" size={16} weight="duotone" />} label="Desfazer último" tone="undo" value={shortcuts.undo} alternative={shortcuts.alternatives.undo} />
+        <p className="shortcut-hint">Capture texto ou imagem de qualquer janela aberta.</p>
+        <div className="shortcut-rows">
+          <ShortcutRow
+            icon={<FileText aria-hidden="true" size={14} weight="regular" />}
+            label="Texto selecionado"
+            tone="text"
+            value={shortcuts.text}
+          />
+          <ShortcutRow
+            icon={<MouseMiddleClick aria-hidden="true" size={14} weight="regular" />}
+            label="Mouse"
+            tone="mouse"
+            value={formatShortcut(shortcuts.alternatives.text) ?? 'Desativado'}
+          />
+          <ShortcutRow
+            icon={<Image aria-hidden="true" size={14} weight="regular" />}
+            label="Área da tela"
+            tone="image"
+            value={shortcuts.image}
+            alternative={shortcuts.alternatives.image}
+          />
+          <ShortcutRow
+            icon={<ListNumbers aria-hidden="true" size={14} weight="regular" />}
+            label="Novo tópico"
+            tone="topic"
+            value={shortcuts.topic}
+            alternative={shortcuts.alternatives.topic}
+          />
+          <ShortcutRow
+            icon={<Command aria-hidden="true" size={14} weight="regular" />}
+            label="Desfazer último"
+            tone="undo"
+            value={shortcuts.undo}
+            alternative={shortcuts.alternatives.undo}
+          />
+        </div>
       </section>
 
       <section className="document-panel">
-        <h2>Documento</h2>
-        <dl className="metadata">
-          <div>
-            <dt>Título</dt>
-            <dd>{activeDocument?.title ?? 'Sem documento'}</dd>
+        <div className="inspector-section-heading">
+          <h2>Análise do resumo</h2>
+          <span className="inspector-meta-tag">{topicStyleLabel(preferences.topicStyle)}</span>
+        </div>
+
+        <div className="inspector-kpi-grid" aria-label="Métricas do resumo">
+          <div className="inspector-kpi">
+            <span>Palavras</span>
+            <strong>{activeDocument ? stats.words.toLocaleString('pt-BR') : '—'}</strong>
           </div>
-          <div>
-            <dt>Blocos</dt>
-            <dd>{activeDocument?.blocks.length ?? 0}</dd>
+          <div className="inspector-kpi">
+            <span>Páginas est.</span>
+            <strong>{activeDocument ? `~${stats.pages}` : '—'}</strong>
           </div>
-          <div>
-            <dt>Status</dt>
-            <dd role="status" aria-live="polite" title={status}>{status}</dd>
+          <div className="inspector-kpi">
+            <span>Imagens</span>
+            <strong>{activeDocument ? stats.images : '—'}</strong>
           </div>
-          <div>
-            <dt>Tópicos</dt>
-            <dd>{topicStyleLabel(preferences.topicStyle)}</dd>
+          <div className="inspector-kpi">
+            <span>Leitura</span>
+            <strong>{activeDocument ? `~${stats.readMinutes} min` : '—'}</strong>
           </div>
-        </dl>
+        </div>
+
+        <div className="inspector-activity-card">
+          <span className="inspector-activity-label">Última atividade</span>
+          <p role="status" aria-live="polite" title={status}>
+            {status}
+          </p>
+        </div>
       </section>
 
       <section className="preferences">
-        <h2>Preferências</h2>
-        <button onClick={onOpenPreferences}>
-          <SlidersHorizontal aria-hidden="true" size={16} weight="duotone" />
-          Configurar atalhos
+        <button type="button" onClick={onOpenPreferences}>
+          <SlidersHorizontal aria-hidden="true" size={15} weight="regular" />
+          Preferências e atalhos
         </button>
       </section>
     </aside>
@@ -100,7 +162,7 @@ function ShortcutRow({
 }) {
   return (
     <div className={`shortcut-row shortcut-row--${tone}`}>
-      <span>
+      <span className="shortcut-row-label">
         {icon}
         {label}
       </span>
@@ -120,8 +182,8 @@ function formatShortcut(value: string | null | undefined) {
     .replace('Mouse: Button 5', 'Mouse 5')
 }
 
-function topicStyleLabel(value: AppPreferences['topicStyle']) {
-  if (value === 'bullet') return 'Bullet points'
-  if (value === 'nominal') return 'Nominal'
-  return 'Numeral'
+function topicStyleLabel(style: AppPreferences['topicStyle']) {
+  if (style === 'bullet') return 'Marcadores'
+  if (style === 'nominal') return 'Nominal'
+  return 'Numérico'
 }

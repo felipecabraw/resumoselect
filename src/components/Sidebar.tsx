@@ -1,338 +1,140 @@
-import {
-  DownloadSimple,
-  FileText,
-  MagnifyingGlass,
-  PencilSimple,
-  Plus,
-  Trash,
-  WarningCircle,
-  X,
-} from '@phosphor-icons/react'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-
+import { ArrowsClockwise, CloudCheck, CloudSlash, CloudWarning, DownloadSimple, FileText, Folder, FolderPlus, Heart, MagnifyingGlass, Plus, Trash } from '@phosphor-icons/react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { v7 as uuid } from 'uuid'
+import { Modal } from './Modal'
+import { cloudSyncLabel, type CloudSyncSnapshot } from '../lib/cloudSync'
+import { searchKey, type LibraryOperation } from '../lib/library'
 import type { UpdateStatus } from '../lib/updater'
-import type { SummaryDocument } from '../types'
+import type { LibraryFolder, SummaryDocument } from '../types'
 
 type Props = {
-  documents: SummaryDocument[]
-  activeId: string | null
-  onCreate: () => void
-  onDelete: (id: string) => Promise<void> | void
+  documents: SummaryDocument[]; folders: LibraryFolder[]; activeId: string | null
+  onCreate: () => void; onOpen: () => void; onTrash: () => void
+  onChange: (operation: LibraryOperation) => Promise<void>
   onRename: (id: string, title: string) => Promise<void> | void
-  onSelect: (id: string) => void
-  readOnly: boolean
-  onCheckUpdate: () => void
-  onOpenUpdate: () => void
-  updateStatus: UpdateStatus
-  updateVersion: string | null
+  onSelect: (id: string) => void; readOnly: boolean
+  onCheckUpdate: () => void; onOpenUpdate: () => void; updateStatus: UpdateStatus; updateVersion: string | null
+  cloudSync?: CloudSyncSnapshot; onOpenCloudSync?: () => void
+  onOpenPixSupport?: () => void
 }
+type LibraryDialog = { type: 'newFolder' } | { type: 'renameFolder'; folder: LibraryFolder }
+  | { type: 'deleteFolder'; folder: LibraryFolder } | { type: 'rename'; document: SummaryDocument }
+  | { type: 'trash'; ids: string[] } | { type: 'move'; ids: string[] }
 
-export function Sidebar({
-  documents,
-  activeId,
-  onCreate,
-  onDelete,
-  onRename,
-  onSelect,
-  readOnly,
-  onCheckUpdate,
-  onOpenUpdate,
-  updateStatus,
-  updateVersion,
-}: Props) {
-  const [renameId, setRenameId] = useState<string | null>(null)
-  const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [draftTitle, setDraftTitle] = useState('')
-  const [isBusy, setIsBusy] = useState(false)
+export function Sidebar({ documents, folders, activeId, onCreate, onOpen, onTrash, onChange, onRename, onSelect, readOnly, onCheckUpdate, onOpenUpdate, updateStatus, updateVersion, cloudSync, onOpenCloudSync, onOpenPixSupport }: Props) {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
-  const dialogRef = useRef<HTMLDivElement | null>(null)
-
-  const renameDocument = useMemo(
-    () => documents.find((document) => document.id === renameId) ?? null,
-    [documents, renameId],
-  )
-  const deleteDocument = useMemo(
-    () => documents.find((document) => document.id === deleteId) ?? null,
-    [deleteId, documents],
-  )
-  const filteredDocuments = useMemo(() => {
-    const normalized = deferredQuery.trim().toLocaleLowerCase('pt-BR')
-    if (!normalized) return documents
+  const [order, setOrder] = useState<'updated' | 'name'>('updated')
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [dialog, setDialog] = useState<LibraryDialog | null>(null)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const selected = selectedIds.filter((id) => documents.some((document) => document.id === id))
+  const openDialog = (next: LibraryDialog, initial = '') => { setDialog(next); setValue(initial); setError(null) }
+  const filtered = useMemo(() => {
+    const key = searchKey(deferredQuery.trim())
     return documents.filter((document) => {
-      const content = document.blocks.flatMap((block) => {
-        if (block.kind === 'image') return []
-        return [block.content, ...(block.items ?? []).flatMap((item) => item.kind === 'text' ? [item.content] : [])]
-      }).join(' ')
-      return `${document.title} ${content}`.toLocaleLowerCase('pt-BR').includes(normalized)
-    })
-  }, [deferredQuery, documents])
-
-  const updateDetected = updateStatus === 'available'
-    || updateStatus === 'downloading'
-    || updateStatus === 'ready'
-  const updateLabel = updateStatus === 'checking'
-    ? 'Verificando atualizações…'
-    : updateStatus === 'available'
-      ? `Atualização ${updateVersion ?? ''} disponível`
-      : updateStatus === 'downloading'
-        ? 'Baixando atualização…'
-        : updateStatus === 'ready'
-          ? 'Reiniciar para atualizar'
-          : updateStatus === 'error'
-            ? 'Não foi possível verificar atualizações. Tentar novamente'
-            : 'Verificar atualizações'
-
-  const closeDialog = () => {
-    if (isBusy) return
-    setRenameId(null)
-    setDeleteId(null)
-  }
-
-  const openRenameDialog = (document: SummaryDocument) => {
-    setDraftTitle(document.title)
-    setRenameId(document.id)
-  }
-
+      const text = document.blocks.flatMap((block) => block.kind === 'image' ? [block.caption ?? '']
+        : [block.content, ...(block.items ?? []).map((item) => item.kind === 'text' ? item.content : item.caption ?? '')]).join(' ')
+      return !key || searchKey(`${document.title} ${text}`).includes(key)
+    }).sort((left, right) => order === 'name' ? left.title.localeCompare(right.title, 'pt-BR') : right.updatedAt.localeCompare(left.updatedAt))
+  }, [deferredQuery, documents, order])
   useEffect(() => {
-    const openActiveRename = () => {
-      if (readOnly) return
-      const active = documents.find((document) => document.id === activeId)
-      if (active) openRenameDialog(active)
-    }
-    window.addEventListener('resumoselect:rename', openActiveRename)
-    return () => window.removeEventListener('resumoselect:rename', openActiveRename)
+    const rename = () => { const document = documents.find((item) => item.id === activeId); if (document && !readOnly) openDialog({ type: 'rename', document }, document.title) }
+    window.addEventListener('resumoselect:rename', rename)
+    return () => window.removeEventListener('resumoselect:rename', rename)
   }, [activeId, documents, readOnly])
-
-  useEffect(() => {
-    if (!renameDocument && !deleteDocument) return
-    const previousFocus = document.activeElement as HTMLElement | null
-    requestAnimationFrame(() => {
-      const input = dialogRef.current?.querySelector<HTMLInputElement>('input')
-      if (input) {
-        input.focus()
-        input.select()
-        return
-      }
-      dialogRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-    })
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || isBusy) return
-      setRenameId(null)
-      setDeleteId(null)
-    }
-    const trapFocus = (event: KeyboardEvent) => {
-      closeOnEscape(event)
-      if (event.key !== 'Tab' || !dialogRef.current) return
-      const items = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')]
-      const first = items[0], last = items.at(-1)
-      if (!first || !last) return
-      if (event.shiftKey && document.activeElement === first) { last.focus(); event.preventDefault() }
-      if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault() }
-    }
-    window.addEventListener('keydown', trapFocus)
-    return () => { window.removeEventListener('keydown', trapFocus); previousFocus?.focus() }
-  }, [deleteDocument, isBusy, renameDocument])
-
-  const submitRename = async () => {
-    const nextTitle = draftTitle.trim()
-    if (!renameDocument || !nextTitle || nextTitle === renameDocument.title) {
-      setRenameId(null)
-      return
-    }
-
-    setIsBusy(true)
+  const updateDetected = ['available', 'downloading', 'ready'].includes(updateStatus)
+  const submit = async () => {
+    if (!dialog) return
+    setBusy(true); setError(null)
     try {
-      await onRename(renameDocument.id, nextTitle)
-      setRenameId(null)
-    } finally {
-      setIsBusy(false)
-    }
+      if (dialog.type === 'rename') await onRename(dialog.document.id, value.trim())
+      if (dialog.type === 'newFolder') await onChange({ type: 'createFolder', id: uuid(), name: value })
+      if (dialog.type === 'renameFolder') await onChange({ type: 'renameFolder', id: dialog.folder.id, name: value })
+      if (dialog.type === 'deleteFolder') await onChange({ type: 'deleteFolder', id: dialog.folder.id })
+      if (dialog.type === 'trash') await onChange({ type: 'trash', ids: dialog.ids })
+      if (dialog.type === 'move') await onChange({ type: 'move', ids: dialog.ids, folderId: value || null })
+      setDialog(null); setSelectedIds([]); setSelecting(false)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+    finally { setBusy(false) }
   }
-
-  const confirmDelete = async () => {
-    if (!deleteDocument) return
-
-    setIsBusy(true)
-    try {
-      await onDelete(deleteDocument.id)
-      setDeleteId(null)
-    } finally {
-      setIsBusy(false)
-    }
-  }
-
-  const renameDialog = renameDocument ? (
-    <div className="dialog-layer" role="presentation" onMouseDown={closeDialog}>
-      <div
-        ref={dialogRef}
-        className="app-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="rename-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="dialog-header">
-          <div>
-            <span className="dialog-kicker">Renomear documento</span>
-            <h2 id="rename-title">Defina um nome claro</h2>
-          </div>
-          <button className="icon-button" onClick={closeDialog} aria-label="Fechar">
-            <X aria-hidden="true" size={16} weight="bold" />
-          </button>
-        </div>
-
-        <label className="field-group">
-          <span>Nome do documento</span>
-          <input
-            autoFocus
-            maxLength={80}
-            onChange={(event) => setDraftTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void submitRename()
-              if (event.key === 'Escape') closeDialog()
-            }}
-            value={draftTitle}
-          />
-          <small>{draftTitle.trim().length}/80 caracteres</small>
-        </label>
-
-        <div className="dialog-actions">
-          <button className="secondary-button" onClick={closeDialog} disabled={isBusy}>
-            Cancelar
-          </button>
-          <button className="confirm-button" onClick={submitRename} disabled={isBusy || !draftTitle.trim()}>
-            Salvar nome
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : null
-
-  const deleteDialog = deleteDocument ? (
-    <div className="dialog-layer" role="presentation" onMouseDown={closeDialog}>
-      <div
-        ref={dialogRef}
-        className="app-dialog danger-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="dialog-header">
-          <div className="dialog-title-row">
-            <span className="warning-mark">
-            <WarningCircle aria-hidden="true" size={18} weight="duotone" />
-            </span>
-            <div>
-              <span className="dialog-kicker">Apagar documento</span>
-              <h2 id="delete-title">Remover dos recentes?</h2>
-            </div>
-          </div>
-          <button className="icon-button" onClick={closeDialog} aria-label="Fechar">
-            <X aria-hidden="true" size={16} weight="bold" />
-          </button>
-        </div>
-
-        <p className="dialog-copy">
-          O documento <strong>{deleteDocument.title}</strong> será removido da aplicação. Essa ação não altera arquivos
-          que você já exportou.
-        </p>
-
-        <div className="dialog-actions">
-          <button className="secondary-button" onClick={closeDialog} disabled={isBusy}>
-            Cancelar
-          </button>
-          <button className="delete-button" onClick={confirmDelete} disabled={isBusy}>
-            Apagar documento
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : null
-
-  return (
-    <>
-      <aside className="sidebar">
-      <div className="brand">
-        <img className="brand-mark" src="/app-icon.png" alt="" />
-        <div>
-          <strong>ResumoSelect</strong>
-          <span>Captura inteligente</span>
-        </div>
-      </div>
-
-      <button className="new-button" disabled={readOnly} onClick={onCreate}>
-        <Plus aria-hidden="true" size={18} weight="bold" />
-        Novo Documento
-      </button>
-
-      <label className="sidebar-search">
-        <MagnifyingGlass aria-hidden="true" size={15} weight="bold" />
-        <input
-          aria-label="Buscar nos documentos e resumos"
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar documentos"
-          type="search"
-          value={query}
-        />
-      </label>
-
-      <nav className="document-list" aria-label="Documentos recentes">
-        {documents.length === 0 ? (
-          <div className="document-list-empty">
-            <FileText aria-hidden="true" size={18} weight="duotone" />
-            <span>Nenhum documento recente</span>
-          </div>
-        ) : filteredDocuments.length === 0 ? (
-          <div className="document-list-empty" role="status">
-            <MagnifyingGlass aria-hidden="true" size={18} weight="duotone" />
-            <span>Nenhum resultado para “{query}”</span>
-          </div>
-        ) : (
-          filteredDocuments.map((document) => (
-            <div className={document.id === activeId ? 'document-row active' : 'document-row'} key={document.id}>
-              <button className="document-select" onClick={() => onSelect(document.id)}>
-                <FileText aria-hidden="true" size={17} weight="duotone" />
-                <span>
-                  <strong title={document.title}>{document.title}</strong>
-                  <small>{document.blocks.length} blocos</small>
-                </span>
-              </button>
-              <div className="document-actions">
-                <button disabled={readOnly} onClick={() => openRenameDialog(document)} title="Renomear documento" aria-label={`Renomear ${document.title}`}>
-                  <PencilSimple aria-hidden="true" size={14} weight="bold" />
-                </button>
-                <button disabled={readOnly} className="danger-action" onClick={() => setDeleteId(document.id)} title="Apagar documento" aria-label={`Apagar ${document.title}`}>
-                  <Trash aria-hidden="true" size={14} weight="bold" />
-                </button>
-              </div>
-            </div>
-          ))
-        )}
+  const folderGroups = [{ id: '', name: 'Sem pasta' }, ...folders]
+  const title = !dialog ? '' : dialog.type === 'newFolder' ? 'Nova pasta de matéria' : dialog.type === 'renameFolder' ? 'Renomear pasta'
+    : dialog.type === 'deleteFolder' ? 'Excluir pasta?' : dialog.type === 'rename' ? 'Renomear documento'
+      : dialog.type === 'move' ? `Mover ${dialog.ids.length} documento(s)` : `Enviar ${dialog.ids.length} documento(s) à lixeira?`
+  const needsName = dialog && ['newFolder', 'renameFolder', 'rename'].includes(dialog.type)
+  return <>
+    <aside className="sidebar" aria-label="Biblioteca de resumos">
+      <div className="brand"><img className="brand-mark" src="/app-icon.png" alt="" /><div><strong>ResumoSelect</strong><span>Sua biblioteca de estudos</span></div></div>
+      <div className="library-primary-actions"><button className="new-button" disabled={readOnly} onClick={onCreate}><Plus aria-hidden="true" size={18} />Novo resumo</button><button className="secondary-button" disabled={readOnly} onClick={onOpen}>Abrir…</button></div>
+      <div className="library-heading"><h2>Biblioteca</h2><button className="icon-button" disabled={readOnly} onClick={() => openDialog({ type: 'newFolder' })} aria-label="Criar pasta de matéria" title="Nova pasta"><FolderPlus size={16} aria-hidden="true" /></button></div>
+      <label className="sidebar-search"><MagnifyingGlass aria-hidden="true" size={15} /><input aria-label="Buscar título e conteúdo" placeholder="Buscar resumos" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="library-controls"><label><span className="sr-only">Ordenar</span><select aria-label="Ordenar resumos" value={order} onChange={(event) => setOrder(event.target.value as typeof order)}><option value="updated">Última alteração</option><option value="name">Nome (A–Z)</option></select></label><button className="secondary-button" aria-pressed={selecting} disabled={readOnly} onClick={() => { setSelecting(!selecting); setSelectedIds([]) }}>{selecting ? 'Cancelar' : 'Selecionar'}</button></div>
+      {selecting && <div className="library-selection"><strong>{selected.length} selecionado(s)</strong><label><input type="checkbox" checked={filtered.length > 0 && filtered.every((item) => selected.includes(item.id))} onChange={(event) => setSelectedIds(event.target.checked ? [...new Set([...selected, ...filtered.map((item) => item.id)])] : selected.filter((id) => !filtered.some((item) => item.id === id)))} />Selecionar resultados visíveis ({filtered.length})</label><div><button className="secondary-button" disabled={!selected.length} onClick={() => openDialog({ type: 'move', ids: selected })}>Mover…</button><button className="delete-button" disabled={!selected.length} onClick={() => openDialog({ type: 'trash', ids: selected })}>Lixeira</button></div></div>}
+      <nav className="document-list" aria-label="Resumos por matéria">
+        {!documents.length && <p className="document-list-empty">Crie ou abra um resumo para começar.</p>}
+        {documents.length > 0 && !filtered.length && <p className="document-list-empty" role="status">Nenhum resultado para “{query}”.</p>}
+        {folderGroups.map((folder) => {
+          const group = filtered.filter((document) => (folders.some((item) => item.id === document.folderId) ? document.folderId : '') === folder.id)
+          if (!group.length && (query || !folder.id)) return null
+          return <details className="library-folder" key={folder.id} open><summary><Folder aria-hidden="true" size={16} /><span>{folder.name}</span><small>{group.length}</small></summary>
+            {folder.id && <div className="folder-actions"><button disabled={readOnly} onClick={() => openDialog({ type: 'renameFolder', folder }, folder.name)}>Renomear</button><button disabled={readOnly} onClick={() => openDialog({ type: 'deleteFolder', folder })}>Excluir pasta</button></div>}
+            {!group.length && <p className="folder-empty">Pasta vazia. Selecione resumos e use Mover.</p>}
+            {group.map((document) => <div className={`document-row ${document.id === activeId ? 'active' : ''}`} key={document.id}>
+              {selecting && <input type="checkbox" aria-label={`Selecionar ${document.title}`} checked={selected.includes(document.id)} onChange={(event) => setSelectedIds(event.target.checked ? [...selected, document.id] : selected.filter((id) => id !== document.id))} />}
+              <button className="document-select" onClick={() => onSelect(document.id)} aria-current={document.id === activeId ? 'page' : undefined}><FileText size={17} aria-hidden="true" /><span><strong title={document.title}>{document.title}</strong><small>{document.blocks.length} blocos · {new Date(document.updatedAt).toLocaleDateString('pt-BR')}</small></span></button>
+              {!selecting && <details className="document-more"><summary aria-label={`Ações de ${document.title}`}>⋯</summary><div><button disabled={readOnly} onClick={() => openDialog({ type: 'rename', document }, document.title)}>Renomear</button><button disabled={readOnly} onClick={() => openDialog({ type: 'move', ids: [document.id] }, document.folderId ?? '')}>Mover</button><button disabled={readOnly} onClick={() => openDialog({ type: 'trash', ids: [document.id] })}>Lixeira</button></div></details>}
+            </div>)}
+          </details>
+        })}
       </nav>
-      <footer className="creator-credit">
-        <div className="creator-credit-line">
-          <span>Desenvolvido por <strong>@felipecabraw</strong></span>
+      <div className="sidebar-utility-nav">
+        {cloudSync && onOpenCloudSync && (
           <button
-            aria-label={updateLabel}
-            className={`creator-update-control creator-update-control--${updateStatus}`}
-            disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
-            onClick={updateDetected ? onOpenUpdate : onCheckUpdate}
-            title={updateLabel}
-            type="button"
+            className={`library-sync secondary-button sync-state-${cloudSync.status}`}
+            onClick={onOpenCloudSync}
+            aria-label={`Sincronização na nuvem: ${cloudSyncLabel(cloudSync)}`}
           >
-            <DownloadSimple aria-hidden="true" size={13} weight="bold" />
-            <span className="sr-only">{updateLabel}</span>
-            {updateDetected && <span className="update-status-dot" aria-hidden="true" />}
+            {cloudSync.status === 'synced' ? (
+              <CloudCheck aria-hidden="true" size={16} />
+            ) : cloudSync.status === 'offline' ? (
+              <CloudSlash aria-hidden="true" size={16} />
+            ) : cloudSync.status === 'conflict' || cloudSync.status === 'error' ? (
+              <CloudWarning aria-hidden="true" size={16} />
+            ) : (
+              <ArrowsClockwise aria-hidden="true" size={16} />
+            )}
+            <span>{cloudSyncLabel(cloudSync)}</span>
+            {cloudSync.legacyDocuments.length > 0 && (
+              <small className="library-sync-badge" title="Resumos locais disponíveis para migrar">
+                +{cloudSync.legacyDocuments.length}
+              </small>
+            )}
           </button>
-        </div>
-        <small className="creator-version"><img src="/app-icon.png" alt="" width="14" height="14" />v{__APP_VERSION__} · ResumoSelect Pro</small>
-      </footer>
-      </aside>
-      {createPortal(renameDialog, document.body)}
-      {createPortal(deleteDialog, document.body)}
-    </>
-  )
+        )}
+        {onOpenPixSupport && (
+          <button
+            className="library-pix secondary-button"
+            onClick={onOpenPixSupport}
+            aria-label="Contribuir via Pix"
+          >
+            <Heart aria-hidden="true" size={16} weight="duotone" />
+            <span>Apoiar via Pix</span>
+          </button>
+        )}
+        <button className="library-trash secondary-button" onClick={onTrash}><Trash aria-hidden="true" size={16} />Lixeira de documentos</button>
+      </div>
+      <footer className="creator-credit"><div className="creator-credit-line"><span>Desenvolvido por <strong>servidor_ia_br</strong></span><button className="creator-update-control" aria-label={updateDetected ? `Atualização ${updateVersion ?? ''} disponível` : 'Verificar atualizações'} disabled={['checking', 'downloading'].includes(updateStatus)} onClick={updateDetected ? onOpenUpdate : onCheckUpdate}><DownloadSimple aria-hidden="true" size={16} />{updateDetected && <span className="update-status-dot" />}</button></div><small className="creator-version">v{__APP_VERSION__} · Licença MIT</small></footer>
+    </aside>
+    {dialog && <Modal title={title} busy={busy} onClose={() => setDialog(null)}><form onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      {needsName && <label className="field-group">Nome<input autoFocus required maxLength={80} value={value} onChange={(event) => setValue(event.target.value)} /></label>}
+      {dialog.type === 'move' && <label className="field-group">Pasta de destino<select autoFocus value={value} onChange={(event) => setValue(event.target.value)}>{folderGroups.map((folder) => <option value={folder.id} key={folder.id}>{folder.name}</option>)}</select></label>}
+      {dialog.type === 'trash' && <p>Os documentos poderão ser recuperados na lixeira. Arquivos exportados para o computador ou Drive permanecem no destino.</p>}
+      {dialog.type === 'deleteFolder' && <p>Os resumos de <strong>{dialog.folder.name}</strong> serão movidos para <strong>Sem pasta</strong>. Nenhum resumo será excluído.</p>}
+      {error && <p role="alert">{error}</p>}<div className="dialog-actions"><button type="button" autoFocus={!needsName && dialog.type !== 'move'} className="secondary-button" disabled={busy} onClick={() => setDialog(null)}>Cancelar</button><button type="submit" className={dialog.type === 'trash' ? 'delete-button' : 'confirm-button'} disabled={busy || Boolean(needsName && !value.trim())}>{busy ? 'Salvando…' : 'Confirmar'}</button></div>
+    </form></Modal>}
+  </>
 }

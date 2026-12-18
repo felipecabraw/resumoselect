@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
-import type { ShortcutSettings, SummaryDocument } from '../types'
+import type { LibraryFolder, ShortcutSettings, SummaryDocument } from '../types'
 
 export type CaptureRegion = {
   x: number
@@ -222,11 +222,12 @@ export type AutomaticBackupResult = {
  */
 export async function runRecoverySnapshotBackup(
   documents: SummaryDocument[],
+  folders: LibraryFolder[] = [],
 ): Promise<AutomaticBackupResult> {
   if (!isTauri()) {
     throw new Error('O snapshot de recuperação exige o aplicativo desktop.')
   }
-  return invoke<AutomaticBackupResult>('create_recovery_snapshot', { documents })
+  return invoke<AutomaticBackupResult>('create_recovery_snapshot', { documents, folders })
 }
 
 export async function runAutomaticBackup(): Promise<AutomaticBackupResult> {
@@ -249,12 +250,6 @@ export function isLicenseAccessDenied(error: unknown): boolean {
 export async function exportDiagnosticReport(): Promise<boolean> {
   if (!isTauri()) return false
   return invoke<boolean>('export_diagnostic_report')
-}
-
-/** Opens a native JSON backup, validates it and atomically imports all contained documents. */
-export async function importDocumentsBackup(): Promise<SummaryDocument[] | null> {
-  if (!isTauri()) return null
-  return invoke<SummaryDocument[] | null>('import_documents_backup')
 }
 
 /** Returns the newest local snapshots first, up to the native retention limit (currently 50). */

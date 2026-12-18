@@ -1,7 +1,12 @@
 mod audio_runtime;
+mod core_port;
+mod drive;
+mod library;
 pub mod license;
 mod license_runtime;
 mod secure_storage;
+mod sync_store;
+use library::LibraryFolder;
 
 use std::{
     collections::HashSet,
@@ -116,7 +121,7 @@ const MAX_CAPTURE_PIXELS: u64 = 36_000_000;
 const MAX_DOCUMENT_BYTES: usize = 256 * 1024 * 1024;
 const MAX_BINARY_FILE_BYTES: usize = 512 * 1024 * 1024;
 const MAX_DOCUMENT_HISTORY: i64 = 50;
-const BACKUP_SCHEMA_VERSION: u32 = 1;
+const BACKUP_SCHEMA_VERSION: u32 = 2;
 const AUTOMATIC_BACKUP_RETENTION: usize = 10;
 const AUTOMATIC_BACKUP_PREFIX: &str = "resumoselect-backup-";
 const RECOVERY_BACKUP_PREFIX: &str = "resumoselect-recovery-";
@@ -261,6 +266,8 @@ struct SummaryDocument {
     #[serde(rename = "updatedAt")]
     updated_at: String,
     blocks: serde_json::Value,
+    #[serde(default, rename = "folderId", skip_serializing_if = "Option::is_none")]
+    folder_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -270,6 +277,8 @@ struct EditableBackup {
     #[serde(rename = "exportedAt")]
     exported_at: String,
     documents: Vec<SummaryDocument>,
+    #[serde(default)]
+    folders: Vec<LibraryFolder>,
 }
 
 #[derive(Debug, Serialize)]
@@ -371,8 +380,15 @@ fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_data_dir()
         .map_err(|error| format!("Não foi possível localizar os dados do aplicativo: {error}"))?;
-    fs::create_dir_all(&dir).map_err(|error| format!("Não foi possível criar a pasta: {error}"))?;
-    Ok(dir.join("resumoselect.sqlite"))
+    let path = sync_store::resolve_database_path(
+        &dir,
+        sync_store::current_active_account_id().as_deref(),
+    )?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Não foi possível criar a pasta: {error}"))?;
+    }
+    Ok(path)
 }
 
 fn open_database(app: &AppHandle) -> Result<Connection, String> {
@@ -383,6 +399,12 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
 }
 
 fn prepare_database(connection: &Connection) -> Result<(), String> {
+    let version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version > 4 {
+        return Err("Esta biblioteca exige uma versão mais recente do ResumoSelect.".into());
+    }
     connection
         .busy_timeout(Duration::from_secs(5))
         .map_err(|error| format!("Não foi possível configurar a espera do SQLite: {error}"))?;
@@ -392,6 +414,7 @@ fn prepare_database(connection: &Connection) -> Result<(), String> {
              PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
              PRAGMA wal_autocheckpoint = 1000;
+             BEGIN IMMEDIATE;
 
              CREATE TABLE IF NOT EXISTS documents (
                 id TEXT PRIMARY KEY,
@@ -419,7 +442,40 @@ fn prepare_database(connection: &Connection) -> Result<(), String> {
                 data TEXT NOT NULL
              );
 
-             PRAGMA user_version = 2;",
+             CREATE TABLE IF NOT EXISTS library_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+
+             CREATE TABLE IF NOT EXISTS sync_documents_meta (
+                document_id TEXT PRIMARY KEY,
+                remote_revision INTEGER NOT NULL DEFAULT 0,
+                sync_status TEXT NOT NULL DEFAULT 'pending',
+                last_synced_at TEXT,
+                last_error TEXT
+             );
+
+             CREATE TABLE IF NOT EXISTS sync_folders_meta (
+                folder_id TEXT PRIMARY KEY,
+                remote_revision INTEGER NOT NULL DEFAULT 0,
+                sync_status TEXT NOT NULL DEFAULT 'pending',
+                last_synced_at TEXT
+             );
+
+             CREATE TABLE IF NOT EXISTS sync_outbox (
+                entity_type TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                queued_at TEXT NOT NULL,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                PRIMARY KEY (entity_type, entity_id)
+             );
+
+             CREATE TABLE IF NOT EXISTS sync_state (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+             );
+
+             PRAGMA user_version = 4;
+             COMMIT;",
         )
         .map_err(|error| format!("Não foi possível preparar o SQLite: {error}"))?;
     Ok(())
@@ -434,6 +490,13 @@ fn ensure_window(window: &WebviewWindow, expected: &str) -> Result<(), String> {
 }
 
 fn validate_document(document: &SummaryDocument) -> Result<(), String> {
+    if document
+        .folder_id
+        .as_ref()
+        .is_some_and(|id| id.is_empty() || id.len() > 128)
+    {
+        return Err("A pasta do documento é inválida".into());
+    }
     if document.id.trim().is_empty() || document.id.len() > 128 {
         return Err("O identificador do documento é inválido".to_string());
     }
@@ -636,6 +699,7 @@ fn save_document_in_transaction(
         .map_err(|error| {
             format!("Não foi possível concluir a restauração do documento: {error}")
         })?;
+    sync_store::enqueue_sync_operation(transaction, "document", &document.id, "upsert")?;
     Ok(())
 }
 
@@ -2354,6 +2418,7 @@ fn delete_document(app: AppHandle, window: WebviewWindow, id: String) -> Result<
     transaction
         .execute("DELETE FROM documents WHERE id = ?1", params![id])
         .map_err(|error| format!("Não foi possível apagar o documento: {error}"))?;
+    sync_store::enqueue_sync_operation(&transaction, "document", &id, "trash")?;
     transaction
         .commit()
         .map_err(|error| format!("Não foi possível confirmar a exclusão do documento: {error}"))?;
@@ -2421,6 +2486,19 @@ fn restore_deleted_document_in_transaction(
     id: &str,
 ) -> Result<SummaryDocument, String> {
     validate_document_id(id)?;
+    let active: bool = transaction
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE id=?1)",
+            params![id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if active {
+        return Err(
+            "Um documento com este identificador já está ativo; nenhum documento foi substituído."
+                .into(),
+        );
+    }
     let data = transaction
         .query_row(
             "SELECT data FROM deleted_documents WHERE id = ?1",
@@ -2472,6 +2550,7 @@ fn build_automatic_backup(connection: &Connection) -> Result<EditableBackup, Str
         schema_version: BACKUP_SCHEMA_VERSION,
         exported_at: database_timestamp(connection)?,
         documents,
+        folders: library::folders(connection)?,
     })
 }
 
@@ -2504,6 +2583,7 @@ fn build_recovery_backup(
         schema_version: BACKUP_SCHEMA_VERSION,
         exported_at: generated_at,
         documents,
+        folders: vec![],
     };
     let bytes = serde_json::to_vec_pretty(&backup)
         .map_err(|error| format!("recovery_snapshot_serialize_failed:{error}"))?;
@@ -2513,14 +2593,29 @@ fn build_recovery_backup(
     Ok((backup, bytes))
 }
 
+#[cfg(test)]
 fn write_recovery_snapshot(
     directory: &Path,
     documents: Vec<SummaryDocument>,
     generated_at: String,
 ) -> Result<RecoverySnapshotResult, String> {
+    write_recovery_snapshot_with_folders(directory, documents, generated_at, vec![])
+}
+
+fn write_recovery_snapshot_with_folders(
+    directory: &Path,
+    documents: Vec<SummaryDocument>,
+    generated_at: String,
+    folders: Vec<LibraryFolder>,
+) -> Result<RecoverySnapshotResult, String> {
     fs::create_dir_all(directory)
         .map_err(|error| format!("recovery_snapshot_directory_failed:{error}"))?;
-    let (backup, bytes) = build_recovery_backup(documents, generated_at)?;
+    let (mut backup, _) = build_recovery_backup(documents, generated_at)?;
+    backup.folders = folders;
+    let bytes = serde_json::to_vec_pretty(&backup).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_BINARY_FILE_BYTES {
+        return Err("recovery_snapshot_too_large".into());
+    }
     let file_name = format!(
         "{RECOVERY_BACKUP_PREFIX}{}.json",
         safe_timestamp(&backup.exported_at)
@@ -2607,6 +2702,7 @@ fn export_documents_backup(app: AppHandle, window: WebviewWindow) -> Result<bool
         schema_version: BACKUP_SCHEMA_VERSION,
         exported_at: current_timestamp(),
         documents,
+        folders: library::folders(&connection)?,
     };
     let bytes = serde_json::to_vec_pretty(&backup)
         .map_err(|error| format!("Não foi possível preparar o backup: {error}"))?;
@@ -2668,10 +2764,16 @@ fn create_recovery_snapshot(
     app: AppHandle,
     window: WebviewWindow,
     documents: Vec<SummaryDocument>,
+    folders: Option<Vec<LibraryFolder>>,
 ) -> Result<RecoverySnapshotResult, String> {
     ensure_window(&window, "main")?;
     let directory = backup_directory(&app)?;
-    write_recovery_snapshot(&directory, documents, current_timestamp())
+    write_recovery_snapshot_with_folders(
+        &directory,
+        documents,
+        current_timestamp(),
+        folders.unwrap_or_default(),
+    )
 }
 
 #[tauri::command]
@@ -2702,52 +2804,6 @@ fn export_diagnostic_report(app: AppHandle, window: WebviewWindow) -> Result<boo
         &bytes,
     )?;
     Ok(true)
-}
-
-#[tauri::command]
-fn import_documents_backup(
-    app: AppHandle,
-    window: WebviewWindow,
-) -> Result<Option<Vec<SummaryDocument>>, String> {
-    ensure_window(&window, "main")?;
-    license_runtime::require_valid_license()?;
-    let Some(path) = app
-        .dialog()
-        .file()
-        .add_filter("Backup editável do ResumoSelect", &["json"])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    let path = path
-        .as_path()
-        .ok_or_else(|| "Caminho de backup inválido".to_string())?;
-    let metadata = fs::metadata(path)
-        .map_err(|error| format!("Não foi possível ler os dados do backup: {error}"))?;
-    if metadata.len() > MAX_BINARY_FILE_BYTES as u64 {
-        return Err("O backup excede o limite de 512 MB".to_string());
-    }
-    let bytes =
-        fs::read(path).map_err(|error| format!("Não foi possível abrir o backup: {error}"))?;
-    let backup: EditableBackup = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("O arquivo não é um backup válido do ResumoSelect: {error}"))?;
-    if backup.schema_version != BACKUP_SCHEMA_VERSION {
-        return Err(format!(
-            "Versão de backup não suportada: {}",
-            backup.schema_version
-        ));
-    }
-    let mut connection = open_database(&app)?;
-    let transaction = connection
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|error| format!("Não foi possível iniciar a restauração do backup: {error}"))?;
-    for document in &backup.documents {
-        save_document_in_transaction(&transaction, document)?;
-    }
-    transaction
-        .commit()
-        .map_err(|error| format!("Não foi possível confirmar a restauração do backup: {error}"))?;
-    Ok(Some(load_documents_from_connection(&connection)?))
 }
 
 #[tauri::command]
@@ -2821,6 +2877,7 @@ fn restore_document_history(
 }
 
 pub fn run() {
+    drive::configure_crypto();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
@@ -2900,6 +2957,27 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            library::load_library,
+            library::change_library,
+            library::read_backup,
+            library::restore_backup,
+            library::add_imported_document,
+            sync_store::set_active_sync_account,
+            sync_store::get_sync_local_state,
+            sync_store::mark_sync_pushed,
+            sync_store::mark_sync_error,
+            sync_store::apply_remote_sync_batch,
+            sync_store::migrate_legacy_documents,
+            core_port::normalize_text_flow_native,
+            core_port::validate_password_change_native,
+            core_port::build_web_portal_url_native,
+            core_port::build_web_auth_callback_url_native,
+            drive::drive_status,
+            drive::drive_choose,
+            drive::drive_cancel,
+            drive::drive_disconnect,
+            drive::drive_download,
+            drive::drive_upload,
             cancel_image_capture,
             capture_selected_text,
             capture_screenshot_region,
@@ -2909,7 +2987,6 @@ pub fn run() {
             export_documents_backup,
             finish_image_capture,
             get_capture_background,
-            import_documents_backup,
             load_document_history,
             load_documents,
             list_deleted_documents,
@@ -2933,6 +3010,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("erro ao executar ResumoSelect");
+}
+
+#[cfg(test)]
+pub(crate) fn test_support_document(id: &str, title: &str) -> SummaryDocument {
+    SummaryDocument {
+        id: id.to_string(),
+        title: title.to_string(),
+        created_at: "2026-12-09T10:00:00.000Z".to_string(),
+        updated_at: "2026-12-09T10:00:00.000Z".to_string(),
+        blocks: serde_json::json!([]),
+        folder_id: None,
+    }
 }
 
 #[cfg(test)]
@@ -3124,13 +3213,14 @@ mod tests {
         }
     }
 
-    fn test_document(title: &str, updated_at: &str) -> SummaryDocument {
+    pub(super) fn test_document(title: &str, updated_at: &str) -> SummaryDocument {
         SummaryDocument {
             id: "019-test-document".to_string(),
             title: title.to_string(),
             created_at: "2026-07-21T00:00:00.000Z".to_string(),
             updated_at: updated_at.to_string(),
             blocks: serde_json::json!([]),
+            folder_id: None,
         }
     }
 

@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { CaretDown } from '@phosphor-icons/react'
+import { CaretDown, Moon, SidebarSimple, Sun } from '@phosphor-icons/react'
 
 type Action = { label: string; onSelect: () => void; disabled?: boolean; divider?: boolean }
 
-export function AppMenu({ groups }: { groups: Array<{ label: string; actions: Action[] }> }) {
+export type AppMenuQuickControls = {
+  showSidebar: boolean
+  showInspector: boolean
+  isDark: boolean
+  onToggleSidebar: () => void
+  onToggleInspector: () => void
+  onToggleTheme: () => void
+}
+
+export function AppMenu({
+  groups,
+  quickControls,
+}: {
+  groups: Array<{ label: string; actions: Action[] }>
+  quickControls?: AppMenuQuickControls
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const ref = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -35,50 +50,105 @@ export function AppMenu({ groups }: { groups: Array<{ label: string; actions: Ac
     else return
     event.preventDefault()
   }
+
   return (
-    <nav className="app-menu" aria-label="Menu do aplicativo" ref={ref} onKeyDown={(event) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-      const triggers = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[data-menu-trigger]') ?? [])]
-      const group = (document.activeElement as HTMLElement | null)?.closest('.menu-group')
-      const current = triggers.findIndex((trigger) => trigger.parentElement === group)
-      if (current < 0) return
-      const next = (current + (event.key === 'ArrowRight' ? 1 : -1) + triggers.length) % triggers.length
-      triggers[next]?.focus()
-      if (open) setOpen(triggers[next]?.dataset.menuTrigger ?? null)
-      event.preventDefault()
-    }}>
-      {groups.map((group) => (
-        <div className="menu-group" key={group.label}>
+    <nav
+      className="app-menu"
+      aria-label="Menu do aplicativo"
+      ref={ref}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        const triggers = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[data-menu-trigger]') ?? [])]
+        const group = (document.activeElement as HTMLElement | null)?.closest('.menu-group')
+        const current = triggers.findIndex((trigger) => trigger.parentElement === group)
+        if (current < 0) return
+        const next = (current + (event.key === 'ArrowRight' ? 1 : -1) + triggers.length) % triggers.length
+        triggers[next]?.focus()
+        if (open) setOpen(triggers[next]?.dataset.menuTrigger ?? null)
+        event.preventDefault()
+      }}
+    >
+      <div className="app-menu-groups">
+        {groups.map((group) => (
+          <div className="menu-group" key={group.label}>
+            <button
+              aria-expanded={open === group.label}
+              aria-haspopup="menu"
+              data-menu-trigger={group.label}
+              onClick={() => setOpen(open === group.label ? null : group.label)}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  setOpen(group.label)
+                  requestAnimationFrame(() =>
+                    ref.current?.querySelector<HTMLButtonElement>('.menu-popover button:not(:disabled)')?.focus(),
+                  )
+                  event.preventDefault()
+                }
+              }}
+            >
+              <span>{group.label}</span>
+              <CaretDown aria-hidden="true" size={11} weight="bold" />
+            </button>
+            {open === group.label && (
+              <div className="menu-popover" role="menu" aria-label={group.label} onKeyDown={moveFocus}>
+                {group.actions.map((action) => (
+                  <button
+                    className={action.divider ? 'with-divider' : ''}
+                    disabled={action.disabled}
+                    key={action.label}
+                    onClick={() => {
+                      action.onSelect()
+                      setOpen(null)
+                    }}
+                    role="menuitem"
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {quickControls && (
+        <div className="app-menu-quick" aria-label="Controles rápidos de visualização">
           <button
-            aria-expanded={open === group.label}
-            aria-haspopup="menu"
-            data-menu-trigger={group.label}
-            onClick={() => setOpen(open === group.label ? null : group.label)}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowDown') {
-                setOpen(group.label)
-                requestAnimationFrame(() => ref.current?.querySelector<HTMLButtonElement>('.menu-popover button:not(:disabled)')?.focus())
-                event.preventDefault()
-              }
-            }}
+            type="button"
+            className={`menu-quick-btn ${quickControls.showSidebar ? 'is-active' : ''}`}
+            aria-pressed={quickControls.showSidebar}
+            aria-label={quickControls.showSidebar ? 'Ocultar barra lateral' : 'Mostrar barra lateral'}
+            title={quickControls.showSidebar ? 'Ocultar barra lateral' : 'Mostrar barra lateral'}
+            onClick={quickControls.onToggleSidebar}
           >
-            <span>{group.label}</span><CaretDown aria-hidden="true" size={13} weight="bold" />
+            <SidebarSimple aria-hidden="true" size={15} weight={quickControls.showSidebar ? 'fill' : 'regular'} />
           </button>
-          {open === group.label && (
-            <div className="menu-popover" role="menu" aria-label={group.label} onKeyDown={moveFocus}>
-              {group.actions.map((action) => (
-                <button
-                  className={action.divider ? 'with-divider' : ''}
-                  disabled={action.disabled}
-                  key={action.label}
-                  onClick={() => { action.onSelect(); setOpen(null) }}
-                  role="menuitem"
-                >{action.label}</button>
-              ))}
-            </div>
-          )}
+          <button
+            type="button"
+            className={`menu-quick-btn menu-quick-btn--right ${quickControls.showInspector ? 'is-active' : ''}`}
+            aria-pressed={quickControls.showInspector}
+            aria-label={quickControls.showInspector ? 'Ocultar painel de detalhes' : 'Mostrar painel de detalhes'}
+            title={quickControls.showInspector ? 'Ocultar painel de detalhes' : 'Mostrar painel de detalhes'}
+            onClick={quickControls.onToggleInspector}
+          >
+            <SidebarSimple aria-hidden="true" size={15} weight={quickControls.showInspector ? 'fill' : 'regular'} />
+          </button>
+          <span className="menu-quick-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="menu-quick-btn"
+            aria-label={quickControls.isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            title={quickControls.isDark ? 'Tema claro' : 'Tema escuro'}
+            onClick={quickControls.onToggleTheme}
+          >
+            {quickControls.isDark ? (
+              <Sun aria-hidden="true" size={15} weight="regular" />
+            ) : (
+              <Moon aria-hidden="true" size={15} weight="regular" />
+            )}
+          </button>
         </div>
-      ))}
+      )}
     </nav>
   )
 }

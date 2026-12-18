@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   InstalledLicenseClaims,
@@ -11,6 +11,9 @@ import {
   type CommercialDesktopBridge,
 } from './commercialAccess'
 import type { RemoteEntitlement } from './accessStatus'
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-09-21T12:00:00.000Z')) })
+afterEach(() => vi.useRealTimers())
 
 const deviceHash = 'a'.repeat(64)
 

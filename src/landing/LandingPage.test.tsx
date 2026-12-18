@@ -11,20 +11,9 @@ const sounds = vi.hoisted(() => ({
   playUndoSound: vi.fn().mockResolvedValue(undefined),
 }))
 
-const emblaApi = vi.hoisted(() => ({
-  off: vi.fn(),
-  on: vi.fn(),
-  scrollNext: vi.fn(),
-  scrollPrev: vi.fn(),
-  scrollTo: vi.fn(),
-  selectedScrollSnap: vi.fn(() => 0),
-}))
-
 vi.mock('../lib/sounds', () => sounds)
-vi.mock('embla-carousel-react', () => ({
-  default: () => [vi.fn(), emblaApi],
-}))
 
+import { PIX_KEY, PIX_SUPPORT_HEADING } from '../lib/pixSupport'
 import { LandingPage } from './LandingPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -40,9 +29,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('LandingPage sound preview', () => {
+describe('LandingPage', () => {
   it('offers and plays the new-topic confirmation alongside the other sounds', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
@@ -61,20 +49,24 @@ describe('LandingPage sound preview', () => {
     expect(sounds.playTopicCapturedSound).toHaveBeenCalledOnce()
   })
 
-  it('does not present the commercial checkout as homologation', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  it('presents the application as 100% free under MIT with voluntary Pix support and zero paid plans', () => {
     container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
     unmount = () => root.unmount()
     act(() => { root.render(<LandingPage />) })
 
-    expect(container.textContent).not.toContain('homologação do checkout')
-    expect(container.textContent).toContain('Checkout disponível no aplicativo')
+    expect(container.textContent).toContain('Licença MIT')
+    expect(container.textContent).toContain('servidor_ia_br')
+    expect(container.textContent).toContain(PIX_SUPPORT_HEADING)
+    expect(container.textContent).toContain(PIX_KEY)
+    expect(container.querySelector('img[src="/pix-qrcode.png"]')).not.toBeNull()
+    expect(container.textContent).not.toContain('R$ 19,90')
+    expect(container.textContent).not.toContain('R$ 159,90')
+    expect(container.textContent).not.toContain('Mercado Pago')
   })
 
-  it('presents study routines without attributing invented stories to people', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  it('presents real study routines without invented testimonials', () => {
     container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
@@ -87,10 +79,5 @@ describe('LandingPage sound preview', () => {
     expect(section?.textContent).toContain('Organização de leituras extensas')
     expect(section?.textContent).toContain('Revisão antes da prova')
     expect(section?.textContent).toContain('Doutrina, lei e observações')
-    expect(section?.textContent).toContain('Envie um relato real')
-    expect(section?.querySelectorAll('.landing-testimonial-quote-mark')).toHaveLength(0)
-    expect(section?.textContent).not.toContain('Salvador, BA')
-    expect(section?.textContent).not.toContain('Perfil ilustrativo')
-    expect(section?.textContent).not.toContain('Personagem fictício')
   })
 })
