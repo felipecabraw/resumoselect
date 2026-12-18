@@ -1,5 +1,5 @@
 import { v7 as uuid } from 'uuid'
-import type { CaptureBlock, LibraryFolder, SummaryDocument, TopicContentItem } from '../types'
+import type { CaptureBlock, EditableBackup, LibraryFolder, SummaryDocument, TopicContentItem } from '../types'
 import { sanitizeRichTextHtml } from './textFormatting'
 
 export const MAX_IMPORT_BYTES = 64 * 1024 * 1024
@@ -24,7 +24,7 @@ export function validateTransferDocument(value: unknown): SummaryDocument {
     const base = { id: identifier(item.id), createdAt: date(item.createdAt) }
     if (item.kind === 'image') {
       const src = text(item.src, MAX_IMPORT_BYTES)
-      if (!/^data:image\/png;base64,[A-Za-z0-9+/=\r\n]+$/u.test(src)) throw Error('Imagem inválida ou externa no documento.')
+      if (!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/iu.test(src)) throw Error('Imagem inválida ou externa no documento.')
       const width = Number(item.width), height = Number(item.height)
       if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width > 16384 || height > 16384 || width * height > 36_000_000) throw Error('Dimensões de imagem inválidas.')
       return { ...base, kind: 'image', src, width, height, caption: item.caption === undefined ? undefined : text(item.caption, 100_000),
@@ -68,6 +68,52 @@ export function readPortableDocument(bytes: Uint8Array): ImportedDocument {
   let folder: LibraryFolder | undefined
   if (source.folder) { const candidate = record(source.folder); folder = { id: identifier(candidate.id), name: text(candidate.name, 80).trim() }; if (!folder.name) throw Error('Nome de pasta inválido.') }
   return { document: { ...original, id: uuid(), updatedAt: new Date().toISOString() }, folder, warnings: ['Será criada uma cópia editável na biblioteca. Os documentos existentes serão preservados.'] }
+}
+
+export function tryReadLibraryBackup(bytes: Uint8Array): EditableBackup | null {
+  if (bytes.length > MAX_IMPORT_BYTES) return null
+  try {
+    const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const candidate = parsed as Record<string, unknown>
+    if (!Array.isArray(candidate.documents)) return null
+    const normalizedDocs = candidate.documents.map((doc) => {
+      if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+        const d = doc as Record<string, unknown>
+        if (Array.isArray(d.blocks)) {
+          const blocks = d.blocks.map((block) => {
+            if (block && typeof block === 'object' && !Array.isArray(block) && Array.isArray((block as Record<string, unknown>).items)) {
+              const b = block as Record<string, unknown>
+              return {
+                ...b,
+                items: (b.items as unknown[]).map((child) =>
+                  child && typeof child === 'object' && !Array.isArray(child) && !('kind' in child) && typeof (child as Record<string, unknown>).content === 'string'
+                    ? { ...(child as Record<string, unknown>), kind: 'text' }
+                    : child,
+                ),
+              }
+            }
+            return block
+          })
+          return validateTransferDocument({ ...d, blocks })
+        }
+      }
+      return validateTransferDocument(doc)
+    })
+    const folders: LibraryFolder[] = Array.isArray(candidate.folders)
+      ? candidate.folders
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+          .map((item) => ({ id: identifier(item.id), name: text(item.name, 80).trim() }))
+          .filter((item) => Boolean(item.name))
+      : []
+    const schemaVersion = typeof candidate.schemaVersion === 'number' ? candidate.schemaVersion : 2
+    const exportedAt = typeof candidate.exportedAt === 'string' && Number.isFinite(Date.parse(candidate.exportedAt))
+      ? candidate.exportedAt
+      : new Date().toISOString()
+    return { schemaVersion, exportedAt, documents: normalizedDocs, folders }
+  } catch {
+    return null
+  }
 }
 
 export async function importDocumentFile(bytes: Uint8Array, name: string): Promise<ImportedDocument> {

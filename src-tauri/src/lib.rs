@@ -610,8 +610,15 @@ fn validate_content_items(items: &[serde_json::Value], nested: bool) -> Result<(
                     .get("src")
                     .and_then(serde_json::Value::as_str)
                     .ok_or_else(|| "Um bloco de imagem não possui dados válidos".to_string())?;
-                if !source.starts_with("data:image/png;base64,") {
-                    return Err("A imagem deve ser um PNG incorporado ao documento".to_string());
+                let is_safe_data_image = source.starts_with("data:image/png;base64,")
+                    || source.starts_with("data:image/jpeg;base64,")
+                    || source.starts_with("data:image/webp;base64,")
+                    || source.starts_with("data:image/gif;base64,");
+                if !is_safe_data_image {
+                    return Err(
+                        "A imagem deve ser PNG, JPEG, WebP ou GIF incorporado ao documento"
+                            .to_string(),
+                    );
                 }
                 let width = object
                     .get("width")
@@ -2697,12 +2704,12 @@ fn permanently_delete_document(
 fn export_documents_backup(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
     ensure_window(&window, "main")?;
     let connection = open_database(&app)?;
-    let documents = load_documents_from_connection(&connection)?;
+    let state = library::library_state_from_connection(&connection)?;
     let backup = EditableBackup {
         schema_version: BACKUP_SCHEMA_VERSION,
         exported_at: current_timestamp(),
-        documents,
-        folders: library::folders(&connection)?,
+        documents: state.documents,
+        folders: state.folders,
     };
     let bytes = serde_json::to_vec_pretty(&backup)
         .map_err(|error| format!("Não foi possível preparar o backup: {error}"))?;

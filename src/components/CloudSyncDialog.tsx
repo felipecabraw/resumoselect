@@ -13,6 +13,7 @@ type Props = {
   onOpenDocument: (id: string) => void
   onDismissConflict: (conflictId: string) => void
   onMigrateLegacy: (ids: string[]) => Promise<void>
+  onRestoreBackup?: () => Promise<void>
 }
 
 export function CloudSyncDialog({
@@ -24,6 +25,7 @@ export function CloudSyncDialog({
   onOpenDocument,
   onDismissConflict,
   onMigrateLegacy,
+  onRestoreBackup,
 }: Props) {
   const [selectedLegacy, setSelectedLegacy] = useState<string[]>([])
   const [migrating, setMigrating] = useState(false)
@@ -107,6 +109,19 @@ export function CloudSyncDialog({
               >
                 {snapshot.status === 'syncing' ? 'Sincronizando…' : 'Sincronizar agora'}
               </button>
+              {onRestoreBackup && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => {
+                    onClose()
+                    void onRestoreBackup()
+                  }}
+                >
+                  Restaurar backup (.json / .sqlite)…
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -575,7 +575,7 @@ export function createSupabaseCloudSyncRemoteAdapter(): CloudSyncRemoteAdapter {
             mime_type: asset.mimeType,
             byte_size: asset.bytes.byteLength,
           },
-          { onConflict: 'user_id,hash' },
+          { onConflict: 'user_id,hash', ignoreDuplicates: true },
         )
       if (metaError) {
         throw new Error(`Falha ao registrar imagem na nuvem: ${metaError.message}`)

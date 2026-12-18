@@ -1714,7 +1714,9 @@ function App() {
       setPendingBackup(restored)
       setStatus('Confira os documentos e escolha como resolver conflitos antes de restaurar.')
     } catch (error) {
-      setStatus(error instanceof Error ? `Backup inválido: ${error.message}` : 'Não foi possível restaurar o backup')
+      const detail = errorMessage(error, 'Não foi possível ler o arquivo de backup.')
+      setBackupError(detail)
+      setStatus(`Backup inválido: ${detail}`)
     }
   }
 
@@ -1819,7 +1821,18 @@ function App() {
 
   return (
     <div className="app-frame">
-      {isOpenDocumentOpen && <OpenDocumentDialog onClose={() => setIsOpenDocumentOpen(false)} onImport={handleImportDocument} onDrive={openDriveDocument} />}
+      {isOpenDocumentOpen && (
+        <OpenDocumentDialog
+          onClose={() => setIsOpenDocumentOpen(false)}
+          onImport={handleImportDocument}
+          onOpenBackup={(backup) => {
+            setBackupError(null)
+            setPendingBackup(backup)
+          }}
+          onRestoreBackup={handleRestoreBackup}
+          onDrive={openDriveDocument}
+        />
+      )}
       {isDriveOpen && <DriveDialog onClose={() => setIsDriveOpen(false)} prepareFile={prepareDriveFile} />}
       <PixSupportDialog open={isPixSupportOpen} onClose={() => setIsPixSupportOpen(false)} />
       <CloudSyncDialog
@@ -1834,7 +1847,19 @@ function App() {
         }}
         onDismissConflict={(conflictId) => cloudSyncRef.current?.dismissConflict(conflictId)}
         onMigrateLegacy={handleMigrateLegacyDocuments}
+        onRestoreBackup={handleRestoreBackup}
       />
+      {backupError && !pendingBackup && (
+        <Modal title="Não foi possível ler o backup" onClose={() => setBackupError(null)}>
+          <p role="alert">{backupError}</p>
+          <p className="preference-hint">
+            Formatos aceitos: backup JSON do ResumoSelect, arquivo portátil .resumoselect ou banco .sqlite.
+          </p>
+          <div className="dialog-actions">
+            <button autoFocus className="confirm-button" onClick={() => setBackupError(null)}>Entendi</button>
+          </div>
+        </Modal>
+      )}
       {pendingBackup && <Modal title="Revisar restauração do backup" busy={isLibraryBusy} onClose={() => setPendingBackup(null)}>
         <p>Backup de {new Date(pendingBackup.exportedAt).toLocaleString('pt-BR')}: {pendingBackup.documents.length} documento(s), {pendingBackup.folders?.length ?? 0} pasta(s).</p>
         <p>{describeBackupConflicts(documents, pendingBackup).length} documento(s) já existem nesta biblioteca. Uma cópia completa do banco será criada antes da restauração.</p>
@@ -1849,6 +1874,7 @@ function App() {
               setPendingBackup(null); setDeletedSnapshot(null); setHistory(null); setIsHistoryOpen(false)
               editorHistoryRef.current.clear(); setHistoryDocumentId(null)
               setStatus('Backup restaurado. A cópia anterior do banco está na pasta de backups.')
+              scheduleCloudSync()
             } catch (error) { setBackupError(errorMessage(error, 'Não foi possível restaurar.')) }
             finally { finishLibraryMutation() }
           }}>{label}</button>)}

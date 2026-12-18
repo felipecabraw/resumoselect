@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
-import { portableDocumentBytes, readPortableDocument, validateTransferDocument } from './documentTransfer'
+import { portableDocumentBytes, readPortableDocument, tryReadLibraryBackup, validateTransferDocument } from './documentTransfer'
 import { importDocx, unpackDocx } from './importDocx'
 import type { SummaryDocument } from '../types'
 
@@ -29,6 +29,32 @@ describe('portable continuity', () => {
     const image = { id: 'image', kind: 'image' as const, src: 'data:image/png;base64,iVBORw0KGgo=', width: 120, height: 80, caption: 'Figura', displayScale: 55, rotation: 90 as const, createdAt: document.createdAt }
     const result = readPortableDocument(portableDocumentBytes({ ...document, blocks: [image] }))
     expect(result.document.blocks[0]).toEqual(image)
+  })
+  it('parses library JSON backups including legacy topic items without kind', () => {
+    const legacyBackup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-09T00:00:00Z',
+      folders: [{ id: 'f1', name: 'Português' }],
+      documents: [{
+        id: 'legacy-1',
+        title: 'Resumo antigo',
+        createdAt: '2026-12-09T00:00:00Z',
+        updatedAt: '2026-12-09T00:00:00Z',
+        folderId: 'f1',
+        blocks: [{
+          id: 't1',
+          kind: 'text',
+          isTopic: true,
+          content: 'Tópico',
+          createdAt: '2026-12-09T00:00:00Z',
+          items: [{ id: 'i1', content: 'Item antigo sem kind', createdAt: '2026-12-09T00:00:00Z' }],
+        }],
+      }],
+    }
+    const parsed = tryReadLibraryBackup(strToU8(JSON.stringify(legacyBackup)))
+    expect(parsed).not.toBeNull()
+    expect(parsed?.documents).toHaveLength(1)
+    expect(parsed?.folders).toEqual([{ id: 'f1', name: 'Português' }])
   })
 })
 describe('DOCX import', () => {

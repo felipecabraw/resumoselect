@@ -232,6 +232,140 @@ pub(crate) fn change_library(
     library_state(&connection)
 }
 
+fn parse_json_backup(bytes: &[u8]) -> Result<EditableBackup, String> {
+    let mut raw: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|_| "Backup inválido (JSON malformado).".to_string())?;
+
+    // Accept single portable .resumoselect document files transparently.
+    if raw.get("format").and_then(serde_json::Value::as_str) == Some("resumoselect.document") {
+        let mut doc_value = raw
+            .get("document")
+            .cloned()
+            .ok_or_else(|| "O arquivo .resumoselect não contém um documento válido.".to_string())?;
+        normalize_legacy_document_json(&mut doc_value);
+        let document: SummaryDocument = serde_json::from_value(doc_value)
+            .map_err(|e| format!("Documento portátil inválido: {e}"))?;
+        let folders = match raw.get("folder").filter(|value| !value.is_null()) {
+            Some(folder_value) => {
+                vec![
+                    serde_json::from_value::<LibraryFolder>(folder_value.clone())
+                        .map_err(|e| format!("Pasta do arquivo portátil inválida: {e}"))?,
+                ]
+            }
+            None => vec![],
+        };
+        let exported_at = document.updated_at.clone();
+        let backup = EditableBackup {
+            schema_version: BACKUP_SCHEMA_VERSION,
+            exported_at,
+            documents: vec![document],
+            folders,
+        };
+        validate_backup(&backup)?;
+        return Ok(backup);
+    }
+
+    // Normalize legacy document items (e.g. topic items missing "kind": "text") before deserializing.
+    if let Some(documents) = raw
+        .get_mut("documents")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for document in documents {
+            normalize_legacy_document_json(document);
+        }
+    }
+
+    if let Some(object) = raw.as_object_mut() {
+        if !object.contains_key("exportedAt") {
+            object.insert(
+                "exportedAt".to_string(),
+                serde_json::Value::String(current_timestamp()),
+            );
+        }
+        if !object.contains_key("schemaVersion") && object.contains_key("documents") {
+            object.insert(
+                "schemaVersion".to_string(),
+                serde_json::Value::Number(BACKUP_SCHEMA_VERSION.into()),
+            );
+        }
+    }
+
+    let backup: EditableBackup =
+        serde_json::from_value(raw).map_err(|e| format!("Backup inválido: {e}"))?;
+    validate_backup(&backup)?;
+    Ok(backup)
+}
+
+fn read_sqlite_backup(path: &Path) -> Result<EditableBackup, String> {
+    let connection = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("Não foi possível abrir o banco SQLite selecionado: {e}"))?;
+    let has_documents_table: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("Não foi possível inspecionar o banco SQLite: {e}"))?;
+    if !has_documents_table {
+        return Err("O arquivo SQLite selecionado não pertence ao ResumoSelect.".into());
+    }
+    let has_folders_table: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='library_folders')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+    let folders = if has_folders_table {
+        folders(&connection)?
+    } else {
+        vec![]
+    };
+    let mut statement = connection
+        .prepare("SELECT data FROM documents ORDER BY updated_at DESC")
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut documents = vec![];
+    for row in rows {
+        let data = row.map_err(|e| e.to_string())?;
+        if let Ok(document) = deserialize_document_compat(&data) {
+            if validate_document(&document).is_ok() {
+                documents.push(document);
+            }
+        }
+    }
+    if documents.is_empty() {
+        return Err("Nenhum resumo válido foi encontrado no banco SQLite selecionado.".into());
+    }
+    let backup = EditableBackup {
+        schema_version: BACKUP_SCHEMA_VERSION,
+        exported_at: current_timestamp(),
+        documents,
+        folders,
+    };
+    validate_backup(&backup)?;
+    Ok(backup)
+}
+
+pub(crate) fn read_backup_from_path(path: &Path) -> Result<EditableBackup, String> {
+    let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+    if metadata.len() > MAX_BINARY_FILE_BYTES as u64 {
+        return Err("O backup excede 512 MB.".into());
+    }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    if bytes.starts_with(b"SQLite format 3\0")
+        || path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("sqlite"))
+    {
+        return read_sqlite_backup(path);
+    }
+    parse_json_backup(&bytes)
+}
+
 #[tauri::command]
 pub(crate) fn read_backup(
     app: AppHandle,
@@ -241,20 +375,13 @@ pub(crate) fn read_backup(
     let Some(path) = app
         .dialog()
         .file()
-        .add_filter("Backup ResumoSelect", &["json", "resumoselect"])
+        .add_filter("Backup ResumoSelect", &["json", "resumoselect", "sqlite"])
         .blocking_pick_file()
     else {
         return Ok(None);
     };
     let path = path.as_path().ok_or("Caminho inválido")?;
-    if fs::metadata(path).map_err(|e| e.to_string())?.len() > MAX_BINARY_FILE_BYTES as u64 {
-        return Err("O backup excede 512 MB.".into());
-    }
-    let backup: EditableBackup =
-        serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-            .map_err(|_| "Backup inválido".to_string())?;
-    validate_backup(&backup)?;
-    Ok(Some(backup))
+    read_backup_from_path(path).map(Some)
 }
 
 fn validate_backup(backup: &EditableBackup) -> Result<(), String> {
@@ -301,6 +428,7 @@ fn merge_backup(
                 params![folder.id, folder.name.trim()],
             )
             .map_err(|e| e.to_string())?;
+        crate::sync_store::enqueue_sync_operation(&transaction, "folder", &folder.id, "upsert")?;
     }
     for mut document in backup.documents {
         let exists: bool = transaction
@@ -562,6 +690,66 @@ mod tests {
             load_documents_from_connection(&connection).unwrap()[0].title,
             "Atual"
         );
+    }
+
+    #[test]
+    fn read_backup_accepts_legacy_json_portable_resumoselect_and_sqlite_files() {
+        // 1. Legacy JSON backup with topic item missing "kind"
+        let legacy_json = serde_json::json!({
+            "schemaVersion": 1,
+            "exportedAt": "2026-01-10T10:00:00.000Z",
+            "documents": [{
+                "id": "legacy-doc",
+                "title": "Resumo Legado",
+                "createdAt": "2026-01-10T10:00:00.000Z",
+                "updatedAt": "2026-01-10T10:00:00.000Z",
+                "blocks": [{
+                    "id": "topic-1",
+                    "kind": "text",
+                    "isTopic": true,
+                    "content": "Tópico",
+                    "createdAt": "2026-01-10T10:00:00.000Z",
+                    "items": [{
+                        "id": "item-1",
+                        "content": "Item legado sem kind",
+                        "createdAt": "2026-01-10T10:00:00.000Z"
+                    }]
+                }]
+            }]
+        });
+        let parsed_legacy = parse_json_backup(&serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        assert_eq!(parsed_legacy.documents.len(), 1);
+        assert_eq!(parsed_legacy.documents[0].title, "Resumo Legado");
+
+        // 2. Single portable .resumoselect file
+        let portable = serde_json::json!({
+            "format": "resumoselect.document",
+            "schemaVersion": 1,
+            "document": super::super::tests::test_document("Portátil", "2026-12-18"),
+            "folder": { "id": "f-1", "name": "Direito Civil" }
+        });
+        let parsed_portable = parse_json_backup(&serde_json::to_vec(&portable).unwrap()).unwrap();
+        assert_eq!(parsed_portable.documents.len(), 1);
+        assert_eq!(parsed_portable.folders.len(), 1);
+        assert_eq!(parsed_portable.folders[0].name, "Direito Civil");
+
+        // 3. Direct SQLite database backup file
+        let temp_path = std::env::temp_dir().join(format!(
+            "resumoselect-backup-test-{}.sqlite",
+            uuid::Uuid::new_v4()
+        ));
+        {
+            let mut sqlite_conn = Connection::open(&temp_path).unwrap();
+            prepare_database(&sqlite_conn).unwrap();
+            let doc = super::super::tests::test_document("Do SQLite", "2026-12-18");
+            let tx = sqlite_conn.transaction().unwrap();
+            save_document_in_transaction(&tx, &doc).unwrap();
+            tx.commit().unwrap();
+        }
+        let parsed_sqlite = read_backup_from_path(&temp_path).unwrap();
+        let _ = std::fs::remove_file(&temp_path);
+        assert_eq!(parsed_sqlite.documents.len(), 1);
+        assert_eq!(parsed_sqlite.documents[0].title, "Do SQLite");
     }
 
     #[test]
