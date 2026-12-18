@@ -1246,7 +1246,7 @@
 .paper-scroll {
   min-width: 0;
   max-width: 100%;
-  padding: 18px 8px 32px 0;
+  padding: 18px 8px 32px 42px;
   overflow-x: hidden;
   overflow-y: auto;
 }
