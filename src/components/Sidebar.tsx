@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CloudCheck, CloudSlash, CloudWarning, DownloadSimple, FileText, Folder, FolderPlus, Heart, MagnifyingGlass, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowsClockwise, CloudCheck, CloudSlash, CloudWarning, DownloadSimple, FileText, Folder, FolderPlus, Heart, MagnifyingGlass, Plus, Trash, UserCircle } from '@phosphor-icons/react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { v7 as uuid } from 'uuid'
 import { Modal } from './Modal'
@@ -15,13 +15,14 @@ type Props = {
   onSelect: (id: string) => void; readOnly: boolean
   onCheckUpdate: () => void; onOpenUpdate: () => void; updateStatus: UpdateStatus; updateVersion: string | null
   cloudSync?: CloudSyncSnapshot; onOpenCloudSync?: () => void
+  onOpenAccount?: () => void
   onOpenPixSupport?: () => void
 }
 type LibraryDialog = { type: 'newFolder' } | { type: 'renameFolder'; folder: LibraryFolder }
   | { type: 'deleteFolder'; folder: LibraryFolder } | { type: 'rename'; document: SummaryDocument }
   | { type: 'trash'; ids: string[] } | { type: 'move'; ids: string[] }
 
-export function Sidebar({ documents, folders, activeId, onCreate, onOpen, onTrash, onChange, onRename, onSelect, readOnly, onCheckUpdate, onOpenUpdate, updateStatus, updateVersion, cloudSync, onOpenCloudSync, onOpenPixSupport }: Props) {
+export function Sidebar({ documents, folders, activeId, onCreate, onOpen, onTrash, onChange, onRename, onSelect, readOnly, onCheckUpdate, onOpenUpdate, updateStatus, updateVersion, cloudSync, onOpenCloudSync, onOpenAccount, onOpenPixSupport }: Props) {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [order, setOrder] = useState<'updated' | 'name'>('updated')
@@ -92,38 +93,55 @@ export function Sidebar({ documents, folders, activeId, onCreate, onOpen, onTras
         })}
       </nav>
       <div className="sidebar-utility-nav">
-        {cloudSync && onOpenCloudSync && (
-          <button
-            className={`library-sync secondary-button sync-state-${cloudSync.status}`}
-            onClick={onOpenCloudSync}
-            aria-label={`Sincronização na nuvem: ${cloudSyncLabel(cloudSync)}`}
-          >
-            {cloudSync.status === 'synced' ? (
-              <CloudCheck aria-hidden="true" size={16} />
-            ) : cloudSync.status === 'offline' ? (
-              <CloudSlash aria-hidden="true" size={16} />
-            ) : cloudSync.status === 'conflict' || cloudSync.status === 'error' ? (
-              <CloudWarning aria-hidden="true" size={16} />
-            ) : (
-              <ArrowsClockwise aria-hidden="true" size={16} />
-            )}
-            <span>{cloudSyncLabel(cloudSync)}</span>
-            {cloudSync.legacyDocuments.length > 0 && (
-              <small className="library-sync-badge" title="Resumos locais disponíveis para migrar">
-                +{cloudSync.legacyDocuments.length}
-              </small>
-            )}
-          </button>
-        )}
         {onOpenPixSupport && (
           <button
-            className="library-pix secondary-button"
+            className="library-pix"
             onClick={onOpenPixSupport}
-            aria-label="Contribuir via Pix"
+            aria-label="Apoiar o ResumoSelect via Pix"
           >
-            <Heart aria-hidden="true" size={16} weight="duotone" />
-            <span>Apoiar via Pix</span>
+            <span className="library-pix-icon" aria-hidden="true">
+              <Heart size={15} weight="fill" />
+            </span>
+            <span className="library-pix-copy">
+              <strong>Apoiar via Pix</strong>
+              <small>Gratuito para estudantes · Contribua</small>
+            </span>
           </button>
+        )}
+        {cloudSync && (onOpenCloudSync || onOpenAccount) && (
+          cloudSync.accountId ? (
+            <button
+              className={`library-sync secondary-button sync-state-${cloudSync.status}`}
+              onClick={onOpenCloudSync}
+              aria-label={`Sincronização na nuvem: ${cloudSyncLabel(cloudSync)}`}
+            >
+              {cloudSync.status === 'synced' ? (
+                <CloudCheck aria-hidden="true" size={16} weight="duotone" />
+              ) : cloudSync.status === 'offline' ? (
+                <CloudSlash aria-hidden="true" size={16} />
+              ) : cloudSync.status === 'conflict' || cloudSync.status === 'error' ? (
+                <CloudWarning aria-hidden="true" size={16} weight="duotone" />
+              ) : (
+                <ArrowsClockwise aria-hidden="true" size={16} />
+              )}
+              <span>{cloudSyncLabel(cloudSync)}</span>
+              {cloudSync.legacyDocuments.length > 0 && (
+                <small className="library-sync-badge" title="Resumos locais disponíveis para migrar">
+                  +{cloudSync.legacyDocuments.length}
+                </small>
+              )}
+            </button>
+          ) : (
+            <button
+              className="library-sync library-sync--login secondary-button"
+              onClick={onOpenAccount ?? onOpenCloudSync}
+              aria-label="Entrar na conta gratuita para sincronizar na nuvem"
+            >
+              <UserCircle aria-hidden="true" size={16} weight="duotone" />
+              <span>Entrar na nuvem</span>
+              <small className="library-sync-pill">Opcional</small>
+            </button>
+          )
         )}
         <button className="library-trash secondary-button" onClick={onTrash}><Trash aria-hidden="true" size={16} />Lixeira de documentos</button>
       </div>

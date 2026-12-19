@@ -10,4 +10,4 @@ export const PIX_QR_SRC = '/pix-qrcode.png'
 export const PIX_SUPPORT_HEADING = 'Se o ResumoSelect ajudou nos seus estudos, contribua'
 
 export const PIX_SUPPORT_COPY =
-  'O ResumoSelect é 100% gratuito e de código aberto sob licença MIT — sem planos, sem mensalidades e sem recursos bloqueados. Se ele economizou seu tempo na hora de montar resumos, qualquer contribuição via Pix ajuda a manter as atualizações e o projeto ativo.'
+  'O ResumoSelect é 100% gratuito, sem planos e sem anúncios — criado para economizar horas na montagem dos seus resumos para provas e concursos. Se ele faz diferença nos seus estudos, qualquer contribuição via Pix ajuda a manter as atualizações, correções e a sincronização na nuvem ativas.'

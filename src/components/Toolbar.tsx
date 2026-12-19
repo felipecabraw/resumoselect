@@ -160,21 +160,21 @@ export function Toolbar({
 
         <div className="toolbar-group toolbar-group--export" aria-label="Ações de exportação">
           <button
-            className="toolbar-action--export"
+            className="toolbar-action--export toolbar-action--docx"
             disabled={exportDisabled}
             onClick={onExportDocx}
             title="Exportar em Word (DOCX)"
           >
-            <FileText aria-hidden="true" size={15} weight="regular" />
+            <FileText aria-hidden="true" size={15} weight="duotone" />
             DOCX
           </button>
           <button
-            className="toolbar-action--export"
+            className="toolbar-action--export toolbar-action--pdf"
             disabled={exportDisabled}
             onClick={onExportPdf}
             title="Exportar em PDF"
           >
-            <FilePdf aria-hidden="true" size={15} weight="regular" />
+            <FilePdf aria-hidden="true" size={15} weight="duotone" />
             PDF
           </button>
           <button

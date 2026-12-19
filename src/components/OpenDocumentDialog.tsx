@@ -1,3 +1,4 @@
+import { CloudArrowDown, Database, FileArrowUp } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { Modal } from './Modal'
 import { importDocumentFile, MAX_IMPORT_BYTES, tryReadLibraryBackup, type ImportedDocument } from '../lib/documentTransfer'
@@ -47,31 +48,67 @@ export function OpenDocumentDialog({
     }
   }
   return (
-    <Modal title="Abrir um resumo ou restaurar backup" onClose={onClose} busy={busy}>
-      <p>
-        Abra um <strong>DOCX</strong>, um resumo portátil <strong>.resumoselect</strong> ou um backup{' '}
-        <strong>.json / .sqlite</strong> do seu computador, ou escolha um documento no Google Drive.
-      </p>
-      <div className="dialog-actions">
-        <button autoFocus className="secondary-button" disabled={busy} onClick={() => input.current?.click()}>
-          Abrir arquivo (.docx, .resumoselect, .json)…
+    <Modal
+      title="Abrir resumo ou restaurar backup"
+      subtitle="Importe arquivos do computador, backups completos ou Google Docs"
+      onClose={onClose}
+      busy={busy}
+    >
+      <div className="open-doc-options">
+        <button
+          autoFocus
+          type="button"
+          className="open-doc-card open-doc-card--file"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <span className="open-doc-card-icon" aria-hidden="true">
+            <FileArrowUp size={20} weight="duotone" />
+          </span>
+          <span className="open-doc-card-copy">
+            <strong>Abrir arquivo do computador…</strong>
+            <small>DOCX, resumo portátil .resumoselect ou backup .json</small>
+          </span>
         </button>
+
         {onRestoreBackup && (
           <button
-            className="secondary-button"
+            type="button"
+            className="open-doc-card open-doc-card--backup"
             disabled={busy}
             onClick={() => {
               onClose()
               void onRestoreBackup()
             }}
           >
-            Restaurar backup (.json / .sqlite)…
+            <span className="open-doc-card-icon" aria-hidden="true">
+              <Database size={20} weight="duotone" />
+            </span>
+            <span className="open-doc-card-copy">
+              <strong>Restaurar backup da biblioteca…</strong>
+              <small>Aceita backups .json, arquivos .resumoselect e bancos .sqlite</small>
+            </span>
           </button>
         )}
-        <button className="secondary-button" disabled={busy} onClick={() => { void read(onDrive, true) }}>
-          Abrir do Google Drive / Docs…
+
+        <button
+          type="button"
+          className="open-doc-card open-doc-card--drive"
+          disabled={busy}
+          onClick={() => {
+            void read(onDrive, true)
+          }}
+        >
+          <span className="open-doc-card-icon" aria-hidden="true">
+            <CloudArrowDown size={20} weight="duotone" />
+          </span>
+          <span className="open-doc-card-copy">
+            <strong>Abrir do Google Drive / Docs…</strong>
+            <small>Importe uma cópia editável direto da sua conta Google</small>
+          </span>
         </button>
       </div>
+
       <input
         ref={input}
         type="file"
@@ -146,7 +183,7 @@ export function OpenDocumentDialog({
         </section>
       )}
       <p className="preference-hint">
-        Para transferir toda a biblioteca entre computadores, use Arquivo → Criar backup e depois Restaurar backup (.json, .resumoselect ou .sqlite).
+        Dica: para levar toda a biblioteca para outro computador, entre na nuvem gratuitamente ou use Arquivo → Criar backup.
       </p>
     </Modal>
   )

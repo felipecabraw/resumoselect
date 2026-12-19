@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CloudCheck, CloudSlash, CloudWarning, WarningCircle } from '@phosphor-icons/react'
+import { ArrowsClockwise, CloudCheck, CloudSlash, CloudWarning, UserCircle, WarningCircle } from '@phosphor-icons/react'
 import { useState } from 'react'
 
 import { cloudSyncLabel, type CloudSyncSnapshot } from '../lib/cloudSync'
@@ -13,6 +13,7 @@ type Props = {
   onOpenDocument: (id: string) => void
   onDismissConflict: (conflictId: string) => void
   onMigrateLegacy: (ids: string[]) => Promise<void>
+  onOpenAccount?: () => void
   onRestoreBackup?: () => Promise<void>
 }
 
@@ -25,6 +26,7 @@ export function CloudSyncDialog({
   onOpenDocument,
   onDismissConflict,
   onMigrateLegacy,
+  onOpenAccount,
   onRestoreBackup,
 }: Props) {
   const [selectedLegacy, setSelectedLegacy] = useState<string[]>([])
@@ -99,7 +101,7 @@ export function CloudSyncDialog({
             </p>
           )}
 
-          {snapshot.accountId && (
+          {snapshot.accountId ? (
             <div className="dialog-actions">
               <button
                 type="button"
@@ -109,6 +111,20 @@ export function CloudSyncDialog({
               >
                 {snapshot.status === 'syncing' ? 'Sincronizando…' : 'Sincronizar agora'}
               </button>
+              {onOpenAccount && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => {
+                    onClose()
+                    onOpenAccount()
+                  }}
+                >
+                  <UserCircle aria-hidden="true" size={15} />
+                  Gerenciar conta
+                </button>
+              )}
               {onRestoreBackup && (
                 <button
                   type="button"
@@ -122,6 +138,43 @@ export function CloudSyncDialog({
                   Restaurar backup (.json / .sqlite)…
                 </button>
               )}
+            </div>
+          ) : (
+            <div className="cloud-sync-cta-card">
+              <p>
+                O ResumoSelect funciona 100% offline e gratuito sem login. Se quiser abrir os
+                mesmos resumos, pastas e imagens em qualquer computador, entre gratuitamente na sua
+                conta.
+              </p>
+              <div className="dialog-actions">
+                {onOpenAccount && (
+                  <button
+                    type="button"
+                    className="confirm-button"
+                    disabled={busy}
+                    onClick={() => {
+                      onClose()
+                      onOpenAccount()
+                    }}
+                  >
+                    <UserCircle aria-hidden="true" size={16} weight="duotone" />
+                    Entrar ou criar conta gratuita
+                  </button>
+                )}
+                {onRestoreBackup && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => {
+                      onClose()
+                      void onRestoreBackup()
+                    }}
+                  >
+                    Restaurar backup (.json / .sqlite)…
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

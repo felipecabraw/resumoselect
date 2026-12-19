@@ -1847,6 +1847,7 @@ function App() {
         }}
         onDismissConflict={(conflictId) => cloudSyncRef.current?.dismissConflict(conflictId)}
         onMigrateLegacy={handleMigrateLegacyDocuments}
+        onOpenAccount={() => setIsAccessOpen(true)}
         onRestoreBackup={handleRestoreBackup}
       />
       {backupError && !pendingBackup && (
@@ -1914,6 +1915,9 @@ function App() {
             || (preferences.theme === 'system'
               && typeof window !== 'undefined'
               && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
+          isSignedIn: Boolean(commercialAccess.userId),
+          onOpenAccount: () => setIsAccessOpen(true),
+          onOpenPixSupport: () => setIsPixSupportOpen(true),
           onToggleSidebar: () =>
             setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })),
           onToggleInspector: () =>
@@ -1980,6 +1984,7 @@ function App() {
         updateVersion={availableUpdate?.version ?? null}
         cloudSync={cloudSyncSnapshot}
         onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+        onOpenAccount={() => setIsAccessOpen(true)}
         onOpenPixSupport={() => setIsPixSupportOpen(true)}
       />
 

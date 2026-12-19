@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CaretDown, Moon, SidebarSimple, Sun } from '@phosphor-icons/react'
+import { CaretDown, CloudCheck, Heart, Moon, SidebarSimple, Sun, UserCircle } from '@phosphor-icons/react'
 
 type Action = { label: string; onSelect: () => void; disabled?: boolean; divider?: boolean }
 
@@ -7,6 +7,9 @@ export type AppMenuQuickControls = {
   showSidebar: boolean
   showInspector: boolean
   isDark: boolean
+  isSignedIn?: boolean
+  onOpenAccount?: () => void
+  onOpenPixSupport?: () => void
   onToggleSidebar: () => void
   onToggleInspector: () => void
   onToggleTheme: () => void
@@ -112,7 +115,40 @@ export function AppMenu({
       </div>
 
       {quickControls && (
-        <div className="app-menu-quick" aria-label="Controles rápidos de visualização">
+        <div className="app-menu-quick" aria-label="Ações rápidas e controles de visualização">
+          {quickControls.onOpenPixSupport && (
+            <button
+              type="button"
+              className="menu-pill-btn menu-pill-btn--pix"
+              onClick={quickControls.onOpenPixSupport}
+              title="Apoie o ResumoSelect via Pix"
+            >
+              <Heart aria-hidden="true" size={13} weight="fill" />
+              <span>Apoiar via Pix</span>
+            </button>
+          )}
+          {quickControls.onOpenAccount && (
+            <button
+              type="button"
+              className={`menu-pill-btn menu-pill-btn--account ${quickControls.isSignedIn ? 'is-signed-in' : ''}`}
+              onClick={quickControls.onOpenAccount}
+              title={
+                quickControls.isSignedIn
+                  ? 'Conta conectada para sincronização na nuvem'
+                  : 'Login opcional e gratuito para salvar seus resumos na nuvem'
+              }
+            >
+              {quickControls.isSignedIn ? (
+                <CloudCheck aria-hidden="true" size={14} weight="fill" />
+              ) : (
+                <UserCircle aria-hidden="true" size={14} weight="duotone" />
+              )}
+              <span>{quickControls.isSignedIn ? 'Conta conectada' : 'Entrar na nuvem'}</span>
+            </button>
+          )}
+          {(quickControls.onOpenPixSupport || quickControls.onOpenAccount) && (
+            <span className="menu-quick-divider" aria-hidden="true" />
+          )}
           <button
             type="button"
             className={`menu-quick-btn ${quickControls.showSidebar ? 'is-active' : ''}`}

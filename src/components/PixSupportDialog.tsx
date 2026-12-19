@@ -1,4 +1,4 @@
-import { Check, Copy, Heart } from '@phosphor-icons/react'
+import { BookOpen, Check, Copy, Heart, ShieldCheck, Sparkle } from '@phosphor-icons/react'
 import { useState } from 'react'
 
 import {
@@ -32,25 +32,40 @@ export function PixSupportDialog({ open, onClose }: Props) {
   }
 
   return (
-    <Modal title="Apoiar o ResumoSelect" busy={false} onClose={onClose}>
+    <Modal
+      title="Apoiar o ResumoSelect"
+      subtitle="Projeto independente · 100% gratuito sob Licença MIT"
+      className="pix-support-modal"
+      busy={false}
+      onClose={onClose}
+    >
       <div className="pix-support-panel">
-        <div className="pix-support-intro">
+        <div className="pix-support-hero">
           <div className="pix-support-badge">
-            <Heart aria-hidden="true" size={15} weight="fill" />
-            <span>Gratuito · Licença MIT</span>
+            <Heart aria-hidden="true" size={14} weight="fill" />
+            <span>Gratuito para sempre · Sem anúncios</span>
           </div>
           <h3>{PIX_SUPPORT_HEADING}</h3>
           <p>{PIX_SUPPORT_COPY}</p>
+
+          <div className="pix-impact-row" aria-label="Benefícios mantidos pela comunidade">
+            <span><BookOpen aria-hidden="true" size={14} weight="duotone" />Feito para estudantes</span>
+            <span><ShieldCheck aria-hidden="true" size={14} weight="duotone" />Sem planos ou travas</span>
+            <span><Sparkle aria-hidden="true" size={14} weight="duotone" />Atualizações contínuas</span>
+          </div>
         </div>
 
         <div className="pix-support-card">
-          <div className="pix-qr-frame">
-            <img
-              src={PIX_QR_SRC}
-              alt="QR Code Pix para contribuir com o desenvolvimento do ResumoSelect"
-              width={184}
-              height={184}
-            />
+          <div className="pix-qr-column">
+            <div className="pix-qr-frame">
+              <img
+                src={PIX_QR_SRC}
+                alt="QR Code Pix para contribuir com o desenvolvimento do ResumoSelect"
+                width={176}
+                height={176}
+              />
+            </div>
+            <small>Aponte a câmera do app do seu banco</small>
           </div>
 
           <div className="pix-support-details">
@@ -82,12 +97,13 @@ export function PixSupportDialog({ open, onClose }: Props) {
               <p className="pix-copy-feedback" role="status" aria-live="polite">
                 {copiedKind === 'key'
                   ? 'Chave Pix copiada para a área de transferência.'
-                  : 'Código Pix Copia e Cola copiado. Cole no app do seu banco.'}
+                  : 'Código Pix Copia e Cola copiado. Basta colar no aplicativo do seu banco.'}
               </p>
             )}
 
             <small className="pix-support-note">
-              Contribuição 100% voluntária · Desenvolvido por <strong>{AUTHOR_HANDLE}</strong>
+              Qualquer valor faz diferença para manter o projeto e a nuvem no ar · Mantido por{' '}
+              <strong>{AUTHOR_HANDLE}</strong>
             </small>
           </div>
         </div>
