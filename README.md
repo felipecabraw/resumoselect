@@ -16,6 +16,7 @@
     <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Plataforma-Windows%2010%20%7C%2011%20(x64)-2563eb?style=for-the-badge&logo=windows" alt="Windows 10 e 11 x64" /></a>
     <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Vers%C3%A3o-v0.6.0-7c3aed?style=for-the-badge" alt="Versão 0.6.0" /></a>
     <a href="https://resumoselect.vercel.app"><img src="https://img.shields.io/badge/Site%20Oficial-resumoselect.vercel.app-059669?style=for-the-badge" alt="Site Oficial" /></a>
+    <a href="https://www.instagram.com/felipecabraw/"><img src="https://img.shields.io/badge/Instagram-%40felipecabraw-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram do criador @felipecabraw" /></a>
   </p>
 
   <p>
@@ -172,5 +173,5 @@ O ResumoSelect é **100% gratuito e sem limitações** — feito para economizar
 - **Segurança:** [SECURITY.md](SECURITY.md)
 
 <div align="center">
-  <p>Desenvolvido e mantido por <strong>@servidor_ia_br</strong> · Feito para estudantes</p>
+  <p>Desenvolvido e mantido por <strong>@servidor_ia_br</strong> · Instagram do criador: <a href="https://www.instagram.com/felipecabraw/"><strong>@felipecabraw</strong></a> · Feito para estudantes</p>
 </div>
