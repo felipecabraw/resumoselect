@@ -1,19 +1,16 @@
-# Segurança
+# Política de Segurança
 
-## Relato responsável
+## Princípios de segurança do ResumoSelect
 
-Se você identificar uma vulnerabilidade, não publique detalhes exploráveis em uma issue aberta. Envie uma descrição para `felipecabraw@gmail.com` com:
+- **Armazenamento local em SQLite:** seus resumos, pastas, imagens e lixeira ficam no seu próprio computador por padrão.
+- **OCR 100% local:** o reconhecimento de texto em imagens roda localmente via Tesseract, sem envio para servidores externos.
+- **Sincronização opcional isolada por conta:** quando o usuário opta por fazer login, os dados na nuvem são protegidos por *Row-Level Security (RLS)* estrito por `auth.uid()` no PostgreSQL e bucket privado no Storage.
+- **Nenhuma credencial sensível no código-fonte:** chaves privadas e segredos de servidor não fazem parte deste repositório.
 
-- versão do ResumoSelect;
-- versão do Windows;
-- impacto observado;
-- passos mínimos para reprodução;
-- arquivos de diagnóstico que não contenham documentos privados.
+## Como reportar uma vulnerabilidade
 
-O projeto confirmará o recebimento e avaliará a correção antes da divulgação pública.
+Se você encontrar uma falha de segurança (por exemplo, validação de arquivos importados, XSS/sanitização HTML, permissões de banco ou armazenamento local):
 
-## Atualizações
-
-Atualizações oficiais são distribuídas pelo repositório `felipecabraw/resumoselect` e verificadas por uma assinatura Tauri. A chave privada de atualização não faz parte do código-fonte.
-
-Antes de instalar manualmente, confira a origem HTTPS, a versão e o hash SHA-256 publicado com a release.
+1. **Não publique detalhes exploráveis** em issues públicas.
+2. Utilize a aba **Security → Advisories → Report a vulnerability** no GitHub para reporte privado responsável.
+3. Inclua a versão afetada (ex.: `v0.6.0`), os passos para reprodução e o impacto estimado.

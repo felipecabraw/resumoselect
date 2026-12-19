@@ -1,41 +1,47 @@
-name: Relatar um problema
-description: Informe uma falha reproduzível sem anexar documentos privados.
-title: "[Bug] "
-labels: [bug]
+name: Relatar um problema (Bug)
+description: Reporte um erro no aplicativo Windows, na sincronização ou na exportação.
+title: "[Bug]: "
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: "Não envie resumos, bancos SQLite ou capturas com informações confidenciais."
+      value: Obrigado por ajudar a melhorar o ResumoSelect! Preencha os detalhes abaixo para facilitar a correção.
   - type: input
     id: version
     attributes:
       label: Versão do ResumoSelect
-      placeholder: 0.4.0
+      placeholder: ex. v0.6.0
     validations:
       required: true
-  - type: input
-    id: windows
+  - type: dropdown
+    id: os
     attributes:
-      label: Versão do Windows
-      placeholder: Windows 11 24H2 x64
+      label: Sistema operacional
+      options:
+        - Windows 11 (64 bits)
+        - Windows 10 (64 bits)
+        - Outro
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o erro e o que você esperava que acontecesse.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Como reproduzir
-      description: Use um documento de teste sem dados pessoais.
+      label: Passos para reproduzir
+      placeholder: |
+        1. Abrir o resumo...
+        2. Clicar em...
+        3. Observar o erro...
     validations:
       required: true
   - type: textarea
-    id: expected
+    id: screenshots
     attributes:
-      label: Resultado esperado
-    validations:
-      required: true
-  - type: textarea
-    id: actual
-    attributes:
-      label: Resultado observado
-    validations:
-      required: true
+      label: Capturas de tela ou mensagem de erro (opcional)
+      description: Cole aqui prints ou mensagens exibidas (sem incluir dados pessoais sensíveis).

@@ -1,21 +1,19 @@
-name: Sugerir uma melhoria
-description: Proponha uma função ou ajuste para o ResumoSelect.
-title: "[Melhoria] "
-labels: [enhancement]
+name: Sugerir melhoria ou recurso
+description: Proponha uma funcionalidade nova para melhorar a rotina de estudos.
+title: "[Sugestão]: "
+labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Qual problema a melhoria resolve?
+      label: Qual problema ou rotina de estudo essa ideia ajuda?
+      description: Conte em que momento do estudo você sente falta desse recurso.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Solução sugerida
+      label: Como você imagina o funcionamento?
+      description: Descreva o comportamento esperado no aplicativo.
     validations:
       required: true
-  - type: textarea
-    id: alternatives
-    attributes:
-      label: Alternativas consideradas

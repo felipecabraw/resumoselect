@@ -1,18 +1,30 @@
-# Como contribuir
+# Contribuindo com o ResumoSelect
 
-Contribuições são bem-vindas. Antes de enviar uma mudança:
+Obrigado pelo interesse em contribuir com o **ResumoSelect**! Este projeto é 100% gratuito e open source sob a [Licença MIT](LICENSE).
 
-1. descreva o problema ou melhoria em uma issue;
-2. crie uma branch curta a partir de `main`;
-3. mantenha documentos reais, bancos locais, chaves e artefatos fora do Git;
-4. execute `npm run validate`;
-5. explique o comportamento alterado e como ele foi testado.
+## Como contribuir
 
-Para mudanças no Supabase, use somente o projeto externo vinculado. Docker,
-WSL, `supabase start`, `--local` e testes pgTAP executados neste computador não
-fazem parte do fluxo deste repositório. Consulte `AGENTS.md` e
-`supabase/README.md` antes de publicar migrations ou alterar funções.
+Você pode ajudar de várias formas:
 
-Mudanças de captura, persistência, exportação e atualização precisam incluir testes de regressão. Alterações visuais devem preservar navegação por teclado, foco visível e contraste.
+- **Reportar bugs:** abra uma issue usando o modelo *Relatar um problema* descrevendo o passo a passo para reproduzir e sua versão do Windows.
+- **Sugerir melhorias:** abra uma issue com o modelo *Sugerir melhoria* explicando o cenário de estudo beneficiado.
+- **Enviar código (Pull Requests):** correções de bugs, melhorias de acessibilidade, desempenho, OCR ou exportação.
 
-Ao contribuir, você concorda que o código será distribuído sob a licença MIT do projeto.
+## Ambiente de desenvolvimento (Windows)
+
+1. Instale **Node.js 22+**, **Rust (`rustup`)** e o **Visual Studio Build Tools (C++)**.
+2. Clone o repositório e instale as dependências:
+   ```powershell
+   npm ci
+   ```
+3. Antes de abrir um Pull Request, garanta que toda a suíte de validação passe sem avisos:
+   ```powershell
+   npm run validate
+   npm run verify:public
+   ```
+
+## Diretrizes de código
+
+- Mantenha alterações focadas e acompanhadas de testes automatizados (Vitest para TypeScript/React e `cargo test` para Rust).
+- Nunca inclua credenciais, chaves privadas ou arquivos `.env` em commits.
+- Preserve o foco **offline-first** e **100% gratuito** (sem anúncios, telemetria invasiva ou recursos pagos).
