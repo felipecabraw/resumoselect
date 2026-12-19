@@ -5,9 +5,10 @@ import {
   DownloadSimple,
   GithubLogo,
   Heart,
+  PlayCircle,
   SpeakerHigh,
 } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import '@fontsource-variable/geist'
 
 import {
@@ -180,6 +181,10 @@ const previewTabs = [
 ]
 
 export function LandingPage() {
+  useEffect(() => {
+    if (window.location.hash === '#aula') document.getElementById('aula')?.scrollIntoView()
+  }, [])
+
   const [activePreview, setActivePreview] = useState(previewTabs[0]!)
   const [playingSound, setPlayingSound] = useState<string | null>(null)
   const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | null>(null)
@@ -253,9 +258,9 @@ export function LandingPage() {
                   Baixar para Windows
                   <ArrowRight aria-hidden="true" size={16} />
                 </a>
-                <a className="rs-btn-secondary rs-btn-lg" href={REPO_URL} target="_blank" rel="noreferrer">
-                  <GithubLogo aria-hidden="true" size={18} />
-                  Ver código-fonte (MIT)
+                <a className="rs-btn-secondary rs-btn-lg" href="#aula">
+                  <PlayCircle aria-hidden="true" size={21} weight="fill" />
+                  Assistir à aula (6 min)
                 </a>
               </div>
 
@@ -283,6 +288,17 @@ export function LandingPage() {
                 <img src={activePreview.src} alt={activePreview.alt} />
               </figure>
             </div>
+          </div>
+        </section>
+
+        <section id="aula" className="rs-section rs-lesson" aria-labelledby="lesson-title">
+          <div className="rs-container">
+            <div className="rs-section-head">
+              <h2 id="lesson-title">Como usar o ResumoSelect</h2>
+              <p>Veja como selecionar trechos de um PDF e organizar seu resumo. Use a tela cheia para acompanhar as duas janelas.</p>
+            </div>
+            <video controls playsInline preload="none" poster="/aula.jpg" src="/como-usar.mp4" aria-labelledby="lesson-title" />
+            <a className="rs-link-subtle" href="/como-usar.mp4">Abrir vídeo diretamente (MP4 · 6 min)</a>
           </div>
         </section>
 

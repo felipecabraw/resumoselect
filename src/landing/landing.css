@@ -676,3 +676,18 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+.rs-lesson {
+  scroll-margin-top: 88px;
+  background: var(--rs-tinted);
+}
+
+.rs-lesson video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1602 / 427;
+  min-height: 180px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #000;
+}

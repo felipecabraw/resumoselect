@@ -3,6 +3,9 @@
 
   <h1>ResumoSelect</h1>
 
+  <h2>▶ <a href="https://resumoselect.vercel.app/#aula">Assistir à aula · Como usar o ResumoSelect (6 min)</a></h2>
+  <a href="public/como-usar.mp4">Vídeo no GitHub (MP4 · 22 MB)</a>
+
   <p>
     <strong>Capture textos e imagens de qualquer janela, organize seus estudos por matéria e exporte resumos prontos em Word (DOCX) e PDF.</strong>
   </p>
