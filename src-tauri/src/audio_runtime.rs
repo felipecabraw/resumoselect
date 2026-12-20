@@ -1093,14 +1093,24 @@ mod tests {
             F: FnMut(String) + Send + 'static,
         {
             self.shared.open_count.fetch_add(1, Ordering::SeqCst);
-            if self
-                .shared
-                .failures_remaining
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
-                    remaining.checked_sub(1)
-                })
-                .is_ok()
-            {
+            let should_fail = {
+                let mut current = self.shared.failures_remaining.load(Ordering::SeqCst);
+                loop {
+                    let Some(next) = current.checked_sub(1) else {
+                        break false;
+                    };
+                    match self.shared.failures_remaining.compare_exchange(
+                        current,
+                        next,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    ) {
+                        Ok(_) => break true,
+                        Err(actual) => current = actual,
+                    }
+                }
+            };
+            if should_fail {
                 return Err(self
                     .shared
                     .failure

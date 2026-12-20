@@ -17,7 +17,7 @@
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-MIT-0f766e?style=for-the-badge" alt="Licença MIT" /></a>
     <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Plataforma-Windows%2010%20%7C%2011%20(x64)-2563eb?style=for-the-badge&logo=windows" alt="Windows 10 e 11 x64" /></a>
-    <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Vers%C3%A3o-v0.6.0-7c3aed?style=for-the-badge" alt="Versão 0.6.0" /></a>
+    <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Vers%C3%A3o-v0.6.1-7c3aed?style=for-the-badge" alt="Versão 0.6.1" /></a>
     <a href="https://resumoselect.vercel.app"><img src="https://img.shields.io/badge/Site%20Oficial-resumoselect.vercel.app-059669?style=for-the-badge" alt="Site Oficial" /></a>
     <a href="https://www.instagram.com/felipecabraw/"><img src="https://img.shields.io/badge/Instagram-%40felipecabraw-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram do criador @felipecabraw" /></a>
   </p>
@@ -86,7 +86,7 @@ O **ResumoSelect** resolve isso rodando em segundo plano no Windows: enquanto vo
 
 Acesse a página de [**Releases do GitHub**](https://github.com/felipecabraw/resumoselect/releases/latest) e escolha uma das opções:
 
-1. **Instalador recomendado (`ResumoSelect_0.6.0_x64-setup.exe`):** instala o aplicativo para o usuário atual com atalho no Menu Iniciar e suporte a atualizações.
+1. **Instalador recomendado (`ResumoSelect_0.6.1_x64-setup.exe`):** instala o aplicativo para o usuário atual com atalho no Menu Iniciar e suporte a atualizações automáticas.
 2. **Executável direto (`resumoselect.exe`):** versão portátil pronta para executar diretamente sem instalador.
 
 Página oficial do projeto: **[https://resumoselect.vercel.app](https://resumoselect.vercel.app)**
