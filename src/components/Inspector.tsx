@@ -17,6 +17,7 @@ import {
   SUPPORT_MAILTO_URL,
   SUPPORT_TICKET_URL,
 } from '../lib/supportContacts'
+import { trackDesktopEvent } from '../lib/telemetry'
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
 
 type Props = {
@@ -163,6 +164,7 @@ export function Inspector({
               type="button"
               className="inspector-support-btn inspector-support-btn--ticket"
               onClick={() => {
+                void trackDesktopEvent('support_ticket_click', { origin: 'inspector' })
                 void openExternalSupportUrl(SUPPORT_TICKET_URL)
               }}
               title="Abrir um ticket de suporte no GitHub"
@@ -174,6 +176,7 @@ export function Inspector({
               type="button"
               className="inspector-support-btn inspector-support-btn--mail"
               onClick={() => {
+                void trackDesktopEvent('support_email_click', { origin: 'inspector' })
                 void openExternalSupportUrl(SUPPORT_MAILTO_URL)
               }}
               title={`Enviar e-mail para ${SUPPORT_EMAIL}`}

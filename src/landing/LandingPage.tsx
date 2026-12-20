@@ -36,6 +36,7 @@ import {
   SUPPORT_TICKET_URL,
   type ContactChannel,
 } from '../lib/supportContacts'
+import { trackWebEvent } from '../lib/telemetry'
 import './landing.css'
 
 const DOWNLOAD_URL = 'https://github.com/felipecabraw/resumoselect/releases/latest'
@@ -195,6 +196,7 @@ const previewTabs = [
 export function LandingPage() {
   useEffect(() => {
     if (window.location.hash === '#aula') document.getElementById('aula')?.scrollIntoView()
+    void trackWebEvent('web_page_view', { path: window.location.pathname || '/' })
   }, [])
 
   const [activePreview, setActivePreview] = useState(previewTabs[0]!)
@@ -214,6 +216,7 @@ export function LandingPage() {
     try {
       await navigator.clipboard?.writeText(value)
       setCopiedKind(kind)
+      void trackWebEvent(kind === 'key' ? 'web_pix_key_copy' : 'web_pix_brcode_copy')
       window.setTimeout(() => {
         setCopiedKind((current) => (current === kind ? null : current))
       }, 2500)
@@ -244,7 +247,13 @@ export function LandingPage() {
               <GithubLogo aria-hidden="true" size={16} />
               GitHub
             </a>
-            <a className="rs-btn-primary" href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+            <a
+              className="rs-btn-primary"
+              href={DOWNLOAD_URL}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => { void trackWebEvent('web_download_click', { placement: 'header' }) }}
+            >
               <DownloadSimple aria-hidden="true" size={16} weight="bold" />
               Baixar grátis
             </a>
@@ -265,7 +274,13 @@ export function LandingPage() {
               </p>
 
               <div className="rs-hero-cta">
-                <a className="rs-btn-primary rs-btn-lg" href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+                <a
+                  className="rs-btn-primary rs-btn-lg"
+                  href={DOWNLOAD_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => { void trackWebEvent('web_download_click', { placement: 'hero' }) }}
+                >
                   <DownloadSimple aria-hidden="true" size={18} weight="bold" />
                   Baixar para Windows
                   <ArrowRight aria-hidden="true" size={16} />
@@ -309,7 +324,15 @@ export function LandingPage() {
               <h2 id="lesson-title">Como usar o ResumoSelect</h2>
               <p>Veja como selecionar trechos de um PDF e organizar seu resumo. Use a tela cheia para acompanhar as duas janelas.</p>
             </div>
-            <video controls playsInline preload="none" poster="/aula.jpg" src="/como-usar.mp4" aria-labelledby="lesson-title" />
+            <video
+              controls
+              playsInline
+              preload="none"
+              poster="/aula.jpg"
+              src="/como-usar.mp4"
+              aria-labelledby="lesson-title"
+              onPlay={() => { void trackWebEvent('web_video_play') }}
+            />
             <a className="rs-link-subtle" href="/como-usar.mp4">Abrir vídeo diretamente (MP4 · 6 min)</a>
           </div>
         </section>

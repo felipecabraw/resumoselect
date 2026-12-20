@@ -21,6 +21,7 @@ import {
   PIX_SUPPORT_HEADING,
 } from '../lib/pixSupport'
 import { WebAuthCard } from './WebAuthCard'
+import { MetricsDashboard } from './MetricsDashboard'
 import { parseWebRoute } from './routes'
 import './web.css'
 import '@fontsource-variable/geist'
@@ -94,9 +95,13 @@ export function WebPortal() {
   )
   const [route, setRoute] = useState(() => {
     const parsed = parseWebRoute(window.location.hash)
-    return window.location.pathname === '/auth/callback' && parsed.name === 'home'
-      ? { name: 'callback' as const, plan: null }
-      : parsed
+    if (window.location.pathname === '/auth/callback' && parsed.name === 'home') {
+      return { name: 'callback' as const, plan: null }
+    }
+    if (window.location.pathname.replace(/\/$/, '') === '/metricas' && parsed.name === 'home') {
+      return { name: 'metrics' as const, plan: null }
+    }
+    return parsed
   })
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
@@ -205,7 +210,7 @@ export function WebPortal() {
       setConfirmationEmail(null)
       setSession(result.data.session as Session)
       await refreshAccount()
-      navigate(routeToHash('account'))
+      if (route.name !== 'metrics') navigate(routeToHash('account'))
     } catch (reason) {
       if (authMode === 'signIn' && requiresEmailConfirmation(reason)) {
         setConfirmationEmail(normalizedEmail)
@@ -217,7 +222,7 @@ export function WebPortal() {
     } finally {
       setBusy(false)
     }
-  }, [authMode, navigate, refreshAccount, supabase])
+  }, [authMode, navigate, refreshAccount, route.name, supabase])
 
   const handleEmailConfirmation = useCallback(async (email: string, token: string) => {
     const normalizedEmail = email.trim().toLowerCase()
@@ -384,10 +389,15 @@ export function WebPortal() {
       <nav aria-label="Área da conta">
         <a href="#/inicio">Início</a>
         {session ? (
-          <a className="web-header-account" href="#/conta">
-            <UserCircle aria-hidden="true" size={17} />
-            Minha conta
-          </a>
+          <>
+            {session.user.email?.toLowerCase() === 'felipecabraw@gmail.com' && (
+              <a href="#/metricas">Métricas</a>
+            )}
+            <a className="web-header-account" href="#/conta">
+              <UserCircle aria-hidden="true" size={17} />
+              Minha conta
+            </a>
+          </>
         ) : (
           <a href="#/entrar">Entrar</a>
         )}
@@ -537,6 +547,15 @@ export function WebPortal() {
       </section>
     </main>
   )
+
+  if (route.name === 'metrics' && session) {
+    return (
+      <MetricsDashboard
+        userEmail={session.user.email ?? null}
+        onSignOut={() => { void handleSignOut() }}
+      />
+    )
+  }
 
   return (
     <div className="web-portal-shell">

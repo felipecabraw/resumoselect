@@ -12,6 +12,9 @@ const sounds = vi.hoisted(() => ({
 }))
 
 vi.mock('../lib/sounds', () => sounds)
+vi.mock('../lib/telemetry', () => ({
+  trackWebEvent: vi.fn().mockResolvedValue(undefined),
+}))
 
 import { PIX_KEY, PIX_SUPPORT_HEADING } from '../lib/pixSupport'
 import { LandingPage } from './LandingPage'

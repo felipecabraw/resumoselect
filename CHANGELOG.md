@@ -2,6 +2,14 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.6.3] - 2026-12-20
+
+### Adicionado
+
+- Telemetria anônima (*privacy-first*, sem textos, imagens, e-mails ou IP) no aplicativo desktop e na landing page, com controle de desativação (*opt-out*) em **Preferências → Privacidade e métricas anônimas** e documentação em `PRIVACY.md`.
+- Painel administrativo de métricas em `/metricas` (`#/metricas`), protegido por login Supabase de administrador, com contagem em tempo real de aplicativos abertos online, downloads reais do GitHub Releases, DAU/WAU/MAU, retenção D1/D7, cliques em **Apoiar via Pix**, funil de conversão e adoção de recursos.
+- Schema `telemetry` no Supabase com RLS forçado, RPCs validadas e testes pgTAP automatizados.
+
 ## [0.6.2] - 2026-12-20
 
 ### Adicionado

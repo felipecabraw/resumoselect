@@ -9,6 +9,7 @@ import {
   PIX_SUPPORT_COPY,
   PIX_SUPPORT_HEADING,
 } from '../lib/pixSupport'
+import { trackDesktopEvent } from '../lib/telemetry'
 import { Modal } from './Modal'
 
 type Props = {
@@ -25,6 +26,7 @@ export function PixSupportDialog({ open, onClose }: Props) {
     try {
       await navigator.clipboard?.writeText(value)
       setCopiedKind(kind)
+      void trackDesktopEvent(kind === 'key' ? 'pix_key_copy' : 'pix_brcode_copy')
       window.setTimeout(() => setCopiedKind((current) => (current === kind ? null : current)), 2500)
     } catch {
       setCopiedKind(null)

@@ -14,3 +14,6 @@ O ResumoSelect é 100% gratuito sob Licença MIT e não coleta dados de cartão 
 
 ## 4. Backups locais
 Backups automáticos são gravados em `Documentos\ResumoSelect Backups` para facilitar a recuperação em caso de falha do equipamento.
+
+## 5. Telemetria anônima de produto (opt-out)
+Para acompanhar a adoção de atualizações, estabilidade e uso agregado de recursos (como exportação ou cliques em "Apoiar via Pix"), o aplicativo envia métricas estritamente anônimas associadas a um identificador aleatório local (`install_id` UUID). **Nenhum texto de resumo, título, imagem, e-mail ou endereço IP é coletado.** Você pode desativar o envio a qualquer momento em **Preferências → Privacidade e métricas anônimas**.

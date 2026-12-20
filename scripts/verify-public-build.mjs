@@ -4,7 +4,10 @@ import assert from 'node:assert/strict'
 const titles = new Set()
 const hosting = JSON.parse(readFileSync('vercel.json', 'utf8'))
 assert.equal(hosting.cleanUrls, true)
-assert.deepEqual(hosting.rewrites, [{ source: '/auth/callback', destination: '/' }])
+assert.deepEqual(hosting.rewrites, [
+  { source: '/auth/callback', destination: '/' },
+  { source: '/metricas', destination: '/' },
+])
 for (const file of ['index.html', 'privacidade.html', 'termos.html', 'obrigado.html', '404.html']) {
   const html = readFileSync(`dist/${file}`, 'utf8')
   const title = html.match(/<title>(.*?)<\/title>/)?.[1]

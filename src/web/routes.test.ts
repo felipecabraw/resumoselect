@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { parseWebRoute } from './routes'
 
 describe('web portal routes', () => {
-  it('parses the landing page and account routes', () => {
+  it('parses the landing page, metrics and account routes', () => {
     expect(parseWebRoute('')).toEqual({ name: 'home', plan: null })
     expect(parseWebRoute('#/conta')).toEqual({ name: 'account', plan: null })
+    expect(parseWebRoute('#/metricas')).toEqual({ name: 'metrics', plan: null })
     expect(parseWebRoute('#/entrar?next=assinar&plan=annual')).toEqual({
       name: 'auth',
       plan: 'annual',

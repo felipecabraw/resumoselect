@@ -4,8 +4,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
-  "headers": [{ "source": "/auth/callback", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }],
+  "headers": [
+    { "source": "/auth/callback", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/metricas", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
+  ],
   "rewrites": [
-    { "source": "/auth/callback", "destination": "/" }
+    { "source": "/auth/callback", "destination": "/" },
+    { "source": "/metricas", "destination": "/" }
   ]
 }

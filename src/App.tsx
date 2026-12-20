@@ -22,6 +22,13 @@ import {
   SUPPORT_TICKET_URL,
 } from './lib/supportContacts'
 import {
+  isTelemetryOptedOut,
+  sendDesktopHeartbeat,
+  setTelemetryOptOut,
+  TELEMETRY_HEARTBEAT_INTERVAL_MS,
+  trackDesktopEvent,
+} from './lib/telemetry'
+import {
   INITIAL_CLOUD_SYNC_SNAPSHOT,
   createCloudSyncController,
   createSupabaseCloudSyncRemoteAdapter,
@@ -244,6 +251,31 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(FREE_DEFAULT_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isPixSupportOpen, setIsPixSupportOpen] = useState(false)
+  const openPixSupport = useCallback((origin: 'menu' | 'header' | 'sidebar') => {
+    setIsPixSupportOpen(true)
+    void trackDesktopEvent('pix_button_click', { origin })
+  }, [])
+  const prevTelemetryCloudRef = useRef<boolean>(false)
+  const isCloudLinked = Boolean(commercialAccess.userId)
+  useEffect(() => {
+    if (!isTauri()) return
+    void trackDesktopEvent('app_open')
+  }, [])
+  useEffect(() => {
+    if (!isTauri()) return
+    if (isCloudLinked && !prevTelemetryCloudRef.current) {
+      void trackDesktopEvent('cloud_login_success')
+    }
+    prevTelemetryCloudRef.current = isCloudLinked
+    void sendDesktopHeartbeat({ isCloudLinked, sessionDeltaSeconds: 0 })
+    const timer = window.setInterval(() => {
+      void sendDesktopHeartbeat({
+        isCloudLinked,
+        sessionDeltaSeconds: Math.round(TELEMETRY_HEARTBEAT_INTERVAL_MS / 1000),
+      })
+    }, TELEMETRY_HEARTBEAT_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [isCloudLinked])
   const [isAccessBusy, setIsAccessBusy] = useState(false)
   const [isGoogleBusy, setIsGoogleBusy] = useState(false)
   const [accessMessage, setAccessMessage] = useState<string | null>(null)
@@ -1191,6 +1223,7 @@ function App() {
       const { recognizeImageText } = await import('./lib/ocr')
       const text = (await recognizeImageText(src, (progress) => setStatus(`OCR: ${Math.round(progress)}%`))).trim()
       if (!text) { setStatus('OCR não encontrou texto'); return }
+      void trackDesktopEvent('ocr_used')
       const createdAt = new Date().toISOString()
       updateDocument(activeId, (document) => ({ ...document, blocks: document.blocks.flatMap((block) => {
         if (block.id !== blockId) return [block]
@@ -1599,6 +1632,7 @@ function App() {
       setStatus(exportedFromMemory
         ? 'DOCX salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
         : 'DOCX salvo com sucesso')
+      void trackDesktopEvent('export_docx')
     } catch (error) {
       setStatus(`Falha ao exportar DOCX: ${errorMessage(error, 'erro desconhecido')}`)
     } finally {
@@ -1625,6 +1659,7 @@ function App() {
       setStatus(exportedFromMemory
         ? 'PDF salvo com as alterações em memória; a licença não permitiu gravá-las no histórico local.'
         : 'PDF salvo com sucesso')
+      void trackDesktopEvent('export_pdf')
     } catch (error) {
       setStatus(`Falha ao exportar PDF: ${errorMessage(error, 'erro desconhecido')}`)
     } finally {
@@ -1637,6 +1672,7 @@ function App() {
     const offTextCaptured = onDesktopEvent<CapturedText>('text-captured', (text) => {
       if (!activeId || !capabilitiesRef.current.capture) return
       appendTextBlock(text)
+      void trackDesktopEvent('capture_text')
     })
     const offTextFailed = onDesktopEvent<string>('text-capture-failed', () => {
       setStatus('Não foi possível capturar o texto')
@@ -1647,6 +1683,7 @@ function App() {
     const offImageCaptured = onDesktopEvent<CapturedImage>('image-captured', (image) => {
       if (!capabilitiesRef.current.capture) return
       appendImageBlock(image)
+      void trackDesktopEvent('capture_image')
     })
     const offImageCancelled = onDesktopEvent('image-capture-cancelled', () => {
       setStatus('Captura de imagem cancelada')
@@ -1657,6 +1694,7 @@ function App() {
     const offTopicCaptured = onDesktopEvent<CapturedText>('topic-captured', (text) => {
       if (!activeId || !capabilitiesRef.current.capture) return
       appendTopicBlock(text)
+      void trackDesktopEvent('capture_topic')
     })
     const offUndo = onDesktopEvent('undo-request', () => { if (!libraryMutationRef.current) handleUndo() })
     const offLicenseDenied = onDesktopEvent<string>('license-access-denied', () => {
@@ -1819,10 +1857,10 @@ function App() {
     { label: 'Ajuda', actions: [
       { label: 'Como usar', onSelect: () => setInfoDialog('help') },
       { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
-      { label: 'Reportar bug / Abrir ticket…', onSelect: () => { void openExternalSupportUrl(SUPPORT_TICKET_URL) }, divider: true },
-      { label: `Suporte (${SUPPORT_EMAIL})`, onSelect: () => { void openExternalSupportUrl(SUPPORT_MAILTO_URL) } },
+      { label: 'Reportar bug / Abrir ticket…', onSelect: () => { void trackDesktopEvent('support_ticket_click', { origin: 'menu' }); void openExternalSupportUrl(SUPPORT_TICKET_URL) }, divider: true },
+      { label: `Suporte (${SUPPORT_EMAIL})`, onSelect: () => { void trackDesktopEvent('support_email_click', { origin: 'menu' }); void openExternalSupportUrl(SUPPORT_MAILTO_URL) } },
       { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal'), divider: true },
-      { label: 'Apoiar o projeto via Pix…', onSelect: () => setIsPixSupportOpen(true), divider: true },
+      { label: 'Apoiar o projeto via Pix…', onSelect: () => openPixSupport('menu'), divider: true },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
     ]},
   ]
@@ -1880,6 +1918,7 @@ function App() {
             try {
               await flushPendingDocuments()
               await enqueueSave(async () => { applyLibraryState(await restoreBackup(pendingBackup, mode)) })
+              void trackDesktopEvent('backup_restore', { mode })
               setPendingBackup(null); setDeletedSnapshot(null); setHistory(null); setIsHistoryOpen(false)
               editorHistoryRef.current.clear(); setHistoryDocumentId(null)
               setStatus('Backup restaurado. A cópia anterior do banco está na pasta de backups.')
@@ -1925,7 +1964,7 @@ function App() {
               && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
           isSignedIn: Boolean(commercialAccess.userId),
           onOpenAccount: () => setIsAccessOpen(true),
-          onOpenPixSupport: () => setIsPixSupportOpen(true),
+          onOpenPixSupport: () => openPixSupport('header'),
           onToggleSidebar: () =>
             setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })),
           onToggleInspector: () =>
@@ -1993,7 +2032,7 @@ function App() {
         cloudSync={cloudSyncSnapshot}
         onOpenCloudSync={() => setIsCloudSyncOpen(true)}
         onOpenAccount={() => setIsAccessOpen(true)}
-        onOpenPixSupport={() => setIsPixSupportOpen(true)}
+        onOpenPixSupport={() => openPixSupport('sidebar')}
       />
 
       <div className={`main-shell ${unreadableCount > 0 ? 'has-library-warning' : ''}`} inert={isLibraryBusy}>
@@ -2288,6 +2327,7 @@ function PreferencesDialog({
   onSave: (preferences: AppPreferences) => void
 }) {
   const [draft, setDraft] = useState(initial)
+  const [telemetryEnabled, setTelemetryEnabled] = useState(() => !isTelemetryOptedOut())
   const dialogRef = useRef<HTMLDivElement | null>(null)
   useDialogKeyboard(dialogRef, onClose)
 
@@ -2411,11 +2451,31 @@ function PreferencesDialog({
           </div>
         </div>
 
+        <div className="segmented-field">
+          <span>Privacidade e métricas anônimas</span>
+          <label className="telemetry-toggle">
+            <input
+              type="checkbox"
+              checked={telemetryEnabled}
+              onChange={(event) => setTelemetryEnabled(event.target.checked)}
+            />
+            <span>
+              Compartilhar estatísticas anônimas de uso (sem textos, imagens ou e-mails) para melhorar o ResumoSelect.
+            </span>
+          </label>
+        </div>
+
         <div className="dialog-actions">
           <button className="secondary-button" onClick={onClose}>
             Cancelar
           </button>
-          <button className="confirm-button" onClick={() => onSave(draft)}>
+          <button
+            className="confirm-button"
+            onClick={() => {
+              setTelemetryOptOut(!telemetryEnabled)
+              onSave(draft)
+            }}
+          >
             Salvar preferências
           </button>
         </div>
