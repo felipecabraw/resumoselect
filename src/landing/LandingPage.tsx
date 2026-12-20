@@ -1,12 +1,16 @@
 import {
   ArrowRight,
+  ArrowSquareOut,
   Check,
   Copy,
   DownloadSimple,
+  EnvelopeSimple,
   GithubLogo,
   Heart,
+  InstagramLogo,
   PlayCircle,
   SpeakerHigh,
+  XLogo,
 } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import '@fontsource-variable/geist'
@@ -25,6 +29,13 @@ import {
   playTopicCapturedSound,
   playUndoSound,
 } from '../lib/sounds'
+import {
+  CREATOR_CONTACTS,
+  SUPPORT_EMAIL,
+  SUPPORT_MAILTO_URL,
+  SUPPORT_TICKET_URL,
+  type ContactChannel,
+} from '../lib/supportContacts'
 import './landing.css'
 
 const DOWNLOAD_URL = 'https://github.com/felipecabraw/resumoselect/releases/latest'
@@ -35,6 +46,7 @@ const navigation = [
   { label: 'Recursos', href: '#recursos' },
   { label: 'Apoiar', href: '#apoiar' },
   { label: 'Perguntas', href: '#perguntas' },
+  { label: 'Contato', href: '#contato' },
 ]
 
 const workflowSteps = [
@@ -474,15 +486,89 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <section id="contato" className="rs-section rs-section-tinted" aria-labelledby="contato-title">
+          <div className="rs-container rs-contact-grid">
+            <div className="rs-contact-copy">
+              <p className="rs-hero-note">Canais oficiais e suporte</p>
+              <h2 id="contato-title">Contato e suporte do ResumoSelect</h2>
+              <p>
+                Dúvidas, sugestões ou encontrou algum bug? Fale diretamente com o criador pelos
+                canais oficiais, envie um e-mail de suporte ou abra um ticket no GitHub.
+              </p>
+              <div className="rs-contact-actions">
+                <a className="rs-btn-primary" href={SUPPORT_MAILTO_URL}>
+                  <EnvelopeSimple aria-hidden="true" size={16} weight="bold" />
+                  Enviar e-mail
+                </a>
+                <a
+                  className="rs-btn-secondary"
+                  href={SUPPORT_TICKET_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <GithubLogo aria-hidden="true" size={16} />
+                  Abrir ticket no GitHub
+                  <ArrowSquareOut aria-hidden="true" size={14} />
+                </a>
+              </div>
+            </div>
+
+            <ul className="rs-contact-list" aria-label="Redes sociais e e-mail de suporte">
+              {CREATOR_CONTACTS.map((contact) => (
+                <li key={contact.id}>
+                  <a
+                    className="rs-contact-row"
+                    href={contact.href}
+                    target={contact.external ? '_blank' : undefined}
+                    rel={contact.external ? 'noreferrer' : undefined}
+                  >
+                    <span className="rs-contact-icon" aria-hidden="true">
+                      <ContactIcon id={contact.id} />
+                    </span>
+                    <span className="rs-contact-meta">
+                      <small>
+                        {contact.network} · {contact.role}
+                      </small>
+                      <strong>{contact.handle}</strong>
+                    </span>
+                    <ArrowSquareOut className="rs-contact-arrow" aria-hidden="true" size={15} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
       </main>
 
       <footer className="rs-footer">
         <div className="rs-container rs-footer-inner">
           <div>
             <strong>ResumoSelect</strong> · Gratuito sob Licença MIT · Desenvolvido por{' '}
-            <strong>{AUTHOR_HANDLE}</strong>
+            <a
+              className="rs-footer-handle"
+              href="https://www.instagram.com/servidor_ia_br/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {AUTHOR_HANDLE}
+            </a>{' '}
+            (
+            <a
+              className="rs-footer-handle"
+              href="https://www.instagram.com/felipecabraw/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              @felipecabraw
+            </a>
+            )
           </div>
           <div className="rs-footer-links">
+            <a href={SUPPORT_MAILTO_URL}>{SUPPORT_EMAIL}</a>
+            <a href="https://x.com/felipecabraw" target="_blank" rel="noreferrer">
+              X (@felipecabraw)
+            </a>
             <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
             <a href="/privacidade">Privacidade</a>
             <a href="/termos">Termos</a>
@@ -492,4 +578,10 @@ export function LandingPage() {
       </footer>
     </div>
   )
+}
+
+function ContactIcon({ id }: { id: ContactChannel['id'] }) {
+  if (id === 'x-creator') return <XLogo size={18} weight="bold" />
+  if (id === 'email-support') return <EnvelopeSimple size={18} weight="duotone" />
+  return <InstagramLogo size={18} weight="duotone" />
 }

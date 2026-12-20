@@ -1,5 +1,8 @@
 import {
+  ArrowSquareOut,
+  Bug,
   Command,
+  EnvelopeSimple,
   FileText,
   Image,
   ListNumbers,
@@ -7,6 +10,13 @@ import {
   SlidersHorizontal,
 } from '@phosphor-icons/react'
 
+import {
+  openExternalSupportUrl,
+  SUPPORT_BUG_PROMPT,
+  SUPPORT_EMAIL,
+  SUPPORT_MAILTO_URL,
+  SUPPORT_TICKET_URL,
+} from '../lib/supportContacts'
 import type { AppPreferences, ShortcutSettings, SummaryDocument } from '../types'
 
 type Props = {
@@ -138,10 +148,41 @@ export function Inspector({
       </section>
 
       <section className="preferences">
-        <button type="button" onClick={onOpenPreferences}>
+        <button type="button" className="preferences-trigger" onClick={onOpenPreferences}>
           <SlidersHorizontal aria-hidden="true" size={15} weight="regular" />
           Preferências e atalhos
         </button>
+
+        <div className="inspector-support-card" role="region" aria-label="Suporte e reporte de bugs">
+          <p className="inspector-support-text">
+            <Bug aria-hidden="true" size={14} weight="duotone" />
+            <span>{SUPPORT_BUG_PROMPT}</span>
+          </p>
+          <div className="inspector-support-actions">
+            <button
+              type="button"
+              className="inspector-support-btn inspector-support-btn--ticket"
+              onClick={() => {
+                void openExternalSupportUrl(SUPPORT_TICKET_URL)
+              }}
+              title="Abrir um ticket de suporte no GitHub"
+            >
+              <ArrowSquareOut aria-hidden="true" size={13} weight="bold" />
+              Abrir ticket
+            </button>
+            <button
+              type="button"
+              className="inspector-support-btn inspector-support-btn--mail"
+              onClick={() => {
+                void openExternalSupportUrl(SUPPORT_MAILTO_URL)
+              }}
+              title={`Enviar e-mail para ${SUPPORT_EMAIL}`}
+            >
+              <EnvelopeSimple aria-hidden="true" size={13} weight="duotone" />
+              Suporte
+            </button>
+          </div>
+        </div>
       </section>
     </aside>
   )

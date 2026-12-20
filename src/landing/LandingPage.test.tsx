@@ -80,4 +80,22 @@ describe('LandingPage', () => {
     expect(section?.textContent).toContain('Revisão antes da prova')
     expect(section?.textContent).toContain('Doutrina, lei e observações')
   })
+
+  it('displays creator social contacts and ResumoSelect support email', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const contactSection = container.querySelector('#contato')
+    expect(contactSection).not.toBeNull()
+    expect(contactSection?.textContent).toContain('@felipecabraw')
+    expect(contactSection?.textContent).toContain('@servidor_ia_br')
+    expect(contactSection?.textContent).toContain('felipecabraw@gmail.com')
+    expect(contactSection?.querySelector('a[href="https://www.instagram.com/felipecabraw/"]')).not.toBeNull()
+    expect(contactSection?.querySelector('a[href="https://x.com/felipecabraw"]')).not.toBeNull()
+    expect(contactSection?.querySelector('a[href="https://www.instagram.com/servidor_ia_br/"]')).not.toBeNull()
+    expect(contactSection?.querySelector('a[href^="mailto:felipecabraw@gmail.com"]')).not.toBeNull()
+  })
 })

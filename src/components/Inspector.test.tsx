@@ -97,4 +97,30 @@ describe('Inspector shortcuts', () => {
     expect(container.querySelector('.update-control')).toBeNull()
     expect(container.textContent).not.toContain('Verificar atualizações')
   })
+
+  it('displays the succinct bug report and support ticket actions', () => {
+    container = window.document.createElement('div')
+    window.document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <Inspector
+          activeDocument={null}
+          onOpenPreferences={vi.fn()}
+          preferences={preferences}
+          shortcuts={preferences.shortcuts}
+          shortcutsEnabled
+          status="Salvo"
+        />,
+      )
+    })
+
+    const supportCard = container.querySelector('.inspector-support-card')
+    expect(supportCard).not.toBeNull()
+    expect(supportCard?.textContent).toContain('Encontrou bugs? Entre em contato com o suporte e abra um ticket.')
+    expect(supportCard?.textContent).toContain('Abrir ticket')
+    expect(supportCard?.textContent).toContain('Suporte')
+  })
 })

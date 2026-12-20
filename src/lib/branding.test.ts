@@ -16,7 +16,7 @@ describe('development credit', () => {
 
     for (const source of sources) {
       expect(source).not.toContain('@projetoddp')
-      expect(source).not.toContain('@felipecabraw')
+      expect(source).not.toMatch(/Desenvolvido por\s+(?:<[^>]+>)?@felipecabraw/i)
       expect(source.includes('@servidor_ia_br') || source.includes('AUTHOR_HANDLE')).toBe(true)
     }
   })

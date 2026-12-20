@@ -2,6 +2,13 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.6.2] - 2026-12-20
+
+### Adicionado
+
+- Seção editorial de **Contato e suporte** na landing page com canais oficiais do criador e do projeto (`@felipecabraw` no Instagram e X, `@servidor_ia_br` no Instagram e `felipecabraw@gmail.com` para e-mail e suporte do ResumoSelect).
+- Acesso direto a suporte e abertura de tickets de bugs no aplicativo desktop ("Encontrou bugs? Entre em contato com o suporte e abra um ticket.") no painel lateral direito, no menu **Ajuda** e na janela **Sobre**.
+
 ## [0.6.1] - 2026-12-20
 
 ### Adicionado

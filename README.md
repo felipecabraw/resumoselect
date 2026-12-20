@@ -17,7 +17,7 @@
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-MIT-0f766e?style=for-the-badge" alt="Licença MIT" /></a>
     <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Plataforma-Windows%2010%20%7C%2011%20(x64)-2563eb?style=for-the-badge&logo=windows" alt="Windows 10 e 11 x64" /></a>
-    <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Vers%C3%A3o-v0.6.1-7c3aed?style=for-the-badge" alt="Versão 0.6.1" /></a>
+    <a href="https://github.com/felipecabraw/resumoselect/releases/latest"><img src="https://img.shields.io/badge/Vers%C3%A3o-v0.6.2-7c3aed?style=for-the-badge" alt="Versão 0.6.2" /></a>
     <a href="https://resumoselect.vercel.app"><img src="https://img.shields.io/badge/Site%20Oficial-resumoselect.vercel.app-059669?style=for-the-badge" alt="Site Oficial" /></a>
     <a href="https://www.instagram.com/felipecabraw/"><img src="https://img.shields.io/badge/Instagram-%40felipecabraw-E4405F?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram do criador @felipecabraw" /></a>
   </p>
@@ -174,7 +174,8 @@ O ResumoSelect é **100% gratuito e sem limitações** — feito para economizar
 - **Termos de Uso:** [TERMS.md](TERMS.md)
 - **Histórico de versões:** [CHANGELOG.md](CHANGELOG.md)
 - **Segurança:** [SECURITY.md](SECURITY.md)
+- **Suporte e contato:** [felipecabraw@gmail.com](mailto:felipecabraw@gmail.com) · [Abrir ticket no GitHub](https://github.com/felipecabraw/resumoselect/issues/new/choose) · Instagram [@felipecabraw](https://www.instagram.com/felipecabraw/) · X [@felipecabraw](https://x.com/felipecabraw) · Instagram [@servidor_ia_br](https://www.instagram.com/servidor_ia_br/)
 
 <div align="center">
-  <p>Desenvolvido e mantido por <strong>@servidor_ia_br</strong> · Instagram do criador: <a href="https://www.instagram.com/felipecabraw/"><strong>@felipecabraw</strong></a> · Feito para estudantes</p>
+  <p>Desenvolvido e mantido por <a href="https://www.instagram.com/servidor_ia_br/"><strong>@servidor_ia_br</strong></a> · Criador: <a href="https://www.instagram.com/felipecabraw/"><strong>@felipecabraw</strong></a> (<a href="https://x.com/felipecabraw">X</a>) · Suporte: <a href="mailto:felipecabraw@gmail.com">felipecabraw@gmail.com</a></p>
 </div>

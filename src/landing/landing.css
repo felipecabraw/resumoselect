@@ -613,11 +613,120 @@
   max-width: 66ch;
 }
 
+/* Contact & Support Section */
+.rs-contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.rs-contact-copy h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.5rem, 2.7vw, 2.05rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.rs-contact-copy > p:not(.rs-hero-note) {
+  margin: 0 0 24px;
+  font-size: 15.5px;
+  color: var(--rs-muted);
+  max-width: 48ch;
+}
+
+.rs-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rs-contact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rs-line);
+}
+
+.rs-contact-list li {
+  border-bottom: 1px solid var(--rs-line);
+}
+
+.rs-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 6px;
+  color: var(--rs-ink);
+  text-decoration: none;
+  transition: background 140ms ease, padding-left 140ms ease;
+}
+
+.rs-contact-row:hover {
+  background: rgba(255, 255, 255, 0.72);
+  padding-left: 10px;
+}
+
+.rs-contact-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--rs-line);
+  background: var(--rs-surface);
+  color: var(--rs-accent);
+  flex: 0 0 auto;
+}
+
+.rs-contact-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rs-contact-meta small {
+  font-size: 12px;
+  color: var(--rs-muted);
+}
+
+.rs-contact-meta strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--rs-ink);
+  overflow-wrap: anywhere;
+}
+
+.rs-contact-arrow {
+  color: var(--rs-muted);
+  flex: 0 0 auto;
+  transition: transform 140ms ease, color 140ms ease;
+}
+
+.rs-contact-row:hover .rs-contact-arrow {
+  color: var(--rs-accent);
+  transform: translate(2px, -2px);
+}
+
 /* Footer */
 .rs-footer {
   padding: 32px 0;
   font-size: 13.5px;
   color: var(--rs-muted);
+}
+
+.rs-footer-handle {
+  color: var(--rs-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rs-footer-handle:hover {
+  color: var(--rs-accent);
+  text-decoration: underline;
 }
 
 .rs-footer-inner {
@@ -652,7 +761,8 @@
 @media (max-width: 960px) {
   .rs-hero-grid,
   .rs-sound-panel,
-  .rs-pix-box {
+  .rs-pix-box,
+  .rs-contact-grid {
     grid-template-columns: 1fr;
   }
   .rs-steps,

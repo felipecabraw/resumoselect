@@ -16,6 +16,12 @@ import { DriveDialog } from './components/DriveDialog'
 import { CloudSyncDialog } from './components/CloudSyncDialog'
 import { PixSupportDialog } from './components/PixSupportDialog'
 import {
+  openExternalSupportUrl,
+  SUPPORT_EMAIL,
+  SUPPORT_MAILTO_URL,
+  SUPPORT_TICKET_URL,
+} from './lib/supportContacts'
+import {
   INITIAL_CLOUD_SYNC_SNAPSHOT,
   createCloudSyncController,
   createSupabaseCloudSyncRemoteAdapter,
@@ -1813,6 +1819,8 @@ function App() {
     { label: 'Ajuda', actions: [
       { label: 'Como usar', onSelect: () => setInfoDialog('help') },
       { label: 'Atalhos', onSelect: () => setIsPreferencesOpen(true) },
+      { label: 'Reportar bug / Abrir ticket…', onSelect: () => { void openExternalSupportUrl(SUPPORT_TICKET_URL) }, divider: true },
+      { label: `Suporte (${SUPPORT_EMAIL})`, onSelect: () => { void openExternalSupportUrl(SUPPORT_MAILTO_URL) } },
       { label: 'Termos e privacidade', onSelect: () => setInfoDialog('legal'), divider: true },
       { label: 'Apoiar o projeto via Pix…', onSelect: () => setIsPixSupportOpen(true), divider: true },
       { label: 'Sobre', onSelect: () => setInfoDialog('about') },
@@ -2188,6 +2196,7 @@ function InfoDialog({ kind, onClose }: { kind: 'about' | 'help' | 'legal'; onClo
         { title: 'Um fluxo direto', body: 'Capture textos e imagens por atalho global, organize em pastas e tópicos e mantenha a ordem da pesquisa sem sair do aplicativo.' },
         { title: 'O que esta versão entrega', body: `A versão ${__APP_VERSION__} reúne edição por seleção, marca-texto, captura pela rodinha do mouse, OCR local, pastas por matéria, sincronização opcional na nuvem, histórico, backup e exportação para DOCX e PDF.` },
         { title: 'Apoio voluntário', body: 'O ResumoSelect é mantido por @servidor_ia_br sem planos nem mensalidades. Se o aplicativo ajudou nos seus estudos, você pode contribuir com qualquer valor pelo menu Ajuda > Apoiar o projeto via Pix.' },
+        { title: 'Suporte e bugs', body: `Encontrou bugs? Entre em contato com o suporte (${SUPPORT_EMAIL}) ou abra um ticket pelo menu Ajuda > Reportar bug / Abrir ticket.` },
       ],
     },
     help: {

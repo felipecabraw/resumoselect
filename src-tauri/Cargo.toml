@@ -1,6 +1,6 @@
 [package]
 name = "resumoselect"
-version = "0.6.1"
+version = "0.6.2"
 description = "ResumoSelect desktop capture app"
 authors = ["ResumoSelect"]
 edition = "2021"
