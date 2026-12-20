@@ -72,9 +72,26 @@ jobs:
           workspaces: ./src-tauri -> target
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # main
-        with:
-          tool: cargo-audit
+        shell: pwsh
+        run: |
+          $url = "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-pc-windows-msvc-v0.22.2.zip"
+          $expectedHash = "0A7316540862C13D954F648917CEACCA593747BAED6EEC180FAFA590BE2710AB"
+          $zipPath = Join-Path $env:RUNNER_TEMP "cargo-audit.zip"
+          $extractDir = Join-Path $env:RUNNER_TEMP "cargo-audit-extract"
+          Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+          $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actualHash -ne $expectedHash) {
+            throw "Unexpected cargo-audit SHA256: $actualHash"
+          }
+          Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+          $binary = Get-ChildItem -Path $extractDir -Recurse -Filter "cargo-audit.exe" | Select-Object -First 1
+          if (-not $binary) {
+            throw "cargo-audit.exe not found inside archive."
+          }
+          $binDir = Join-Path $env:RUNNER_TEMP "cargo-audit-bin"
+          New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+          Copy-Item -Path $binary.FullName -Destination (Join-Path $binDir "cargo-audit.exe") -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $binDir
 
       - name: Install frontend dependencies
         run: npm ci
