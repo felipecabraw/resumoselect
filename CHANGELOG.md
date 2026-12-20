@@ -2,6 +2,20 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.6.1] - 2026-12-20
+
+### Adicionado
+
+- Nova identidade visual vibrante em tema claro e escuro com botões coloridos por função, destaque de apoio voluntário via Pix, acesso visível para login opcional na nuvem e janelas de contexto redesenhadas.
+- Suporte direto à restauração de backups `.json` legados, arquivos portáteis `.resumoselect` e bancos `.sqlite` pelo menu **Restaurar backup**, pelo botão **Abrir…** e pelo painel de sincronização na nuvem.
+- Testes automatizados pgTAP para RLS, permissões e concorrência otimista do schema `cloud_sync`.
+
+### Corrigido
+
+- Corrige erro `permission denied for table assets` ao sincronizar resumos com imagens na nuvem.
+- Corrige quebra de layout horizontal em resumos com títulos longos e garante visibilidade total do rodapé da barra lateral em todos os tamanhos de monitor.
+- Corrige compatibilidade de `audio_runtime.rs` com compilações Rust mais recentes e atualiza a pipeline assinada de atualização automática (auto-update).
+
 ## [0.6.0] - 2026-12-09
 
 ### Adicionado
