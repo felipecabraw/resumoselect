@@ -51,3 +51,7 @@ rust/*/.rust-anything/
 *.sw?
 
 .vercel
+
+# Private Open-Core Pro modules and internal product specs (never commit to public OSS repo)
+/pro/
+*.prd

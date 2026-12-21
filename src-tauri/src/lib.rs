@@ -1,6 +1,7 @@
 mod audio_runtime;
 mod core_port;
 mod drive;
+pub mod extensions;
 mod library;
 pub mod license;
 mod license_runtime;

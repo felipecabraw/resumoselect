@@ -9,6 +9,10 @@ edition = "2021"
 name = "resumoselect_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = []
+pro = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
