@@ -38,6 +38,7 @@ import {
   type ContactChannel,
 } from '../lib/supportContacts'
 import { trackWebEvent } from '../lib/telemetry'
+import { FreemiumSection } from './FreemiumSection'
 import './landing.css'
 
 const DOWNLOAD_URL = 'https://github.com/felipecabraw/resumoselect/releases/latest'
@@ -46,6 +47,7 @@ const REPO_URL = 'https://github.com/felipecabraw/resumoselect'
 const navigation = [
   { label: 'Como funciona', href: '#como-funciona' },
   { label: 'Recursos', href: '#recursos' },
+  { label: 'Versão Pro', href: '#freemium' },
   { label: 'Apoiar', href: '#apoiar' },
   { label: 'Perguntas', href: '#perguntas' },
   { label: 'Contato', href: '#contato' },
@@ -123,7 +125,7 @@ const faqs = [
   {
     question: 'O ResumoSelect é realmente gratuito?',
     answer:
-      'Sim. O aplicativo é 100% gratuito e de código aberto sob a Licença MIT. Não existem planos pagos, assinaturas, período de teste limitado ou recursos bloqueados.',
+      'Sim. O principal recurso da aplicação — criar, capturar, organizar e exportar seus resumos — é e continuará sendo 100% gratuito e de código aberto sob a Licença MIT para sempre. Em breve lançaremos também a versão Freemium Pro opcional, com assinatura mensal ou anual por preço simbólico para ajudar nos custos de infraestrutura e liberar módulos extras avançados de estudo.',
   },
   {
     question: 'Preciso criar conta para usar?',
@@ -442,6 +444,8 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <FreemiumSection />
 
         <section id="apoiar" className="rs-section rs-section-support">
           <div className="rs-container">

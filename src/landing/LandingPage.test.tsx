@@ -114,4 +114,22 @@ describe('LandingPage', () => {
     expect(headerLogin?.textContent).toContain('Área do aluno')
     expect(heroSignup?.textContent).toContain('Área do aluno')
   })
+
+  it('presents the upcoming Freemium Pro section while guaranteeing summary creation stays free forever', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const freemium = container.querySelector('#freemium')
+    expect(freemium).not.toBeNull()
+    expect(freemium?.textContent).toContain('100% gratuito e de código aberto para sempre')
+    expect(freemium?.textContent).toContain('300+ estudantes ativos')
+    expect(freemium?.textContent).toContain('Lançamento dos recursos pagos em breve')
+    expect(freemium?.textContent).toContain('mensal ou anual por preço simbólico')
+    expect(freemium?.textContent).toContain('de concurseiro para concurseiro')
+    expect(freemium?.querySelectorAll('.rs-pro-card')).toHaveLength(6)
+    expect(freemium?.querySelectorAll('.rs-pro-mockup')).toHaveLength(6)
+  })
 })
