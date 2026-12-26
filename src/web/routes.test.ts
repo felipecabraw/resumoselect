@@ -7,6 +7,7 @@ describe('web portal routes', () => {
     expect(parseWebRoute('')).toEqual({ name: 'home', plan: null })
     expect(parseWebRoute('#/conta')).toEqual({ name: 'account', plan: null })
     expect(parseWebRoute('#/metricas')).toEqual({ name: 'metrics', plan: null })
+    expect(parseWebRoute('#/admin')).toEqual({ name: 'admin', plan: null })
     expect(parseWebRoute('#/entrar?next=assinar&plan=annual')).toEqual({
       name: 'auth',
       plan: 'annual',

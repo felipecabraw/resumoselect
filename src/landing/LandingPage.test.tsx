@@ -101,4 +101,17 @@ describe('LandingPage', () => {
     expect(contactSection?.querySelector('a[href="https://www.instagram.com/servidor_ia_br/"]')).not.toBeNull()
     expect(contactSection?.querySelector('a[href^="mailto:felipecabraw@gmail.com"]')).not.toBeNull()
   })
+
+  it('offers student login and signup links to Área do aluno', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const headerLogin = container.querySelector('a[href="#/entrar"]')
+    const heroSignup = container.querySelector('a[href="#/criar-conta"]')
+    expect(headerLogin?.textContent).toContain('Área do aluno')
+    expect(heroSignup?.textContent).toContain('Área do aluno')
+  })
 })

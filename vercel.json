@@ -6,10 +6,12 @@
   "cleanUrls": true,
   "headers": [
     { "source": "/auth/callback", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
-    { "source": "/metricas", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
+    { "source": "/metricas", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/admin", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
   ],
   "rewrites": [
     { "source": "/auth/callback", "destination": "/" },
-    { "source": "/metricas", "destination": "/" }
+    { "source": "/metricas", "destination": "/" },
+    { "source": "/admin", "destination": "/" }
   ]
 }

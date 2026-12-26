@@ -15,6 +15,16 @@ import { OpenDocumentDialog } from './components/OpenDocumentDialog'
 import { DriveDialog } from './components/DriveDialog'
 import { CloudSyncDialog } from './components/CloudSyncDialog'
 import { PixSupportDialog } from './components/PixSupportDialog'
+import { AnnouncementsDialog } from './components/AnnouncementsDialog'
+import {
+  BUILTIN_RELEASE_ANNOUNCEMENTS,
+  countUnreadAnnouncements,
+  fetchPublishedAnnouncements,
+  mergeAnnouncements,
+  readSeenAnnouncementIds,
+  writeSeenAnnouncementIds,
+  type AnnouncementItem,
+} from './lib/announcements'
 import {
   openExternalSupportUrl,
   SUPPORT_EMAIL,
@@ -252,6 +262,52 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(FREE_DEFAULT_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isPixSupportOpen, setIsPixSupportOpen] = useState(false)
+  const [isAnnouncementsOpen, setIsAnnouncementsOpen] = useState(false)
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() =>
+    mergeAnnouncements([], BUILTIN_RELEASE_ANNOUNCEMENTS),
+  )
+  const [announcementsLoading, setAnnouncementsLoading] = useState(false)
+  const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<Set<string>>(() =>
+    readSeenAnnouncementIds(),
+  )
+  const [openingUnreadIds, setOpeningUnreadIds] = useState<Set<string>>(() => new Set())
+
+  const refreshAnnouncements = useCallback(async () => {
+    setAnnouncementsLoading(true)
+    try {
+      const remote = await fetchPublishedAnnouncements(30)
+      setAnnouncements(mergeAnnouncements(remote, BUILTIN_RELEASE_ANNOUNCEMENTS))
+    } finally {
+      setAnnouncementsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void fetchPublishedAnnouncements(30).then((remote) => {
+      if (active) setAnnouncements(mergeAnnouncements(remote, BUILTIN_RELEASE_ANNOUNCEMENTS))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const unreadAnnouncementsCount = useMemo(
+    () => countUnreadAnnouncements(announcements, seenAnnouncementIds),
+    [announcements, seenAnnouncementIds],
+  )
+
+  const openAnnouncements = useCallback(() => {
+    const unread = new Set(
+      announcements.filter((item) => !seenAnnouncementIds.has(item.id)).map((item) => item.id),
+    )
+    setOpeningUnreadIds(unread)
+    setIsAnnouncementsOpen(true)
+    const nextSeen = new Set([...seenAnnouncementIds, ...announcements.map((item) => item.id)])
+    setSeenAnnouncementIds(nextSeen)
+    writeSeenAnnouncementIds(nextSeen)
+    void refreshAnnouncements()
+  }, [announcements, refreshAnnouncements, seenAnnouncementIds])
   const openPixSupport = useCallback((origin: 'menu' | 'header' | 'sidebar') => {
     setIsPixSupportOpen(true)
     void trackDesktopEvent('pix_button_click', { origin })
@@ -1938,6 +1994,14 @@ function App() {
       )}
       {isDriveOpen && <DriveDialog onClose={() => setIsDriveOpen(false)} prepareFile={prepareDriveFile} />}
       <PixSupportDialog open={isPixSupportOpen} onClose={() => setIsPixSupportOpen(false)} />
+      <AnnouncementsDialog
+        open={isAnnouncementsOpen}
+        items={announcements}
+        unreadIds={openingUnreadIds}
+        loading={announcementsLoading}
+        onRefresh={() => { void refreshAnnouncements() }}
+        onClose={() => setIsAnnouncementsOpen(false)}
+      />
       <CloudSyncDialog
         open={isCloudSyncOpen}
         email={commercialAccess.userId ? `ID ${commercialAccess.userId.slice(0, 8)}` : null}
@@ -2020,8 +2084,10 @@ function App() {
               && typeof window !== 'undefined'
               && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
           isSignedIn: Boolean(commercialAccess.userId),
+          unreadAnnouncementsCount,
           onOpenAccount: () => setIsAccessOpen(true),
           onOpenPixSupport: () => openPixSupport('header'),
+          onOpenAnnouncements: openAnnouncements,
           onToggleSidebar: () =>
             setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })),
           onToggleInspector: () =>

@@ -37,6 +37,7 @@ const WINDOW_OPTIONS = [7, 30, 90] as const
 type Props = {
   userEmail: string | null
   onSignOut: () => void
+  embedded?: boolean
 }
 
 function formatNumber(value: number): string {
@@ -59,7 +60,7 @@ function formatRelativeTime(isoTimestamp: string): string {
   return new Date(isoTimestamp).toLocaleDateString('pt-BR')
 }
 
-export function MetricsDashboard({ userEmail, onSignOut }: Props) {
+export function MetricsDashboard({ userEmail, onSignOut, embedded = false }: Props) {
   const [windowDays, setWindowDays] = useState<(typeof WINDOW_OPTIONS)[number]>(30)
   const [liveRefresh, setLiveRefresh] = useState(true)
   const [chartMetric, setChartMetric] = useState<ChartSeriesKey>('dau')
@@ -193,16 +194,11 @@ export function MetricsDashboard({ userEmail, onSignOut }: Props) {
   const funnelMax = Math.max(1, ...funnelStages.map((s) => s.value))
 
   return (
-    <div className="rs-metrics-shell">
-      <header className="rs-metrics-header">
-        <div className="rs-metrics-container rs-metrics-header-inner">
+    <div className={embedded ? 'rs-metrics-embedded' : 'rs-metrics-shell'}>
+      {embedded ? (
+        <div className="rs-metrics-embedded-bar">
           <div className="rs-metrics-title-group">
-            <a className="rs-metrics-brand" href="#/inicio" title="Voltar para a landing page">
-              <img src="/app-icon.png" alt="" width={28} height={28} />
-              <span>ResumoSelect</span>
-            </a>
-            <span className="rs-metrics-divider" aria-hidden="true">/</span>
-            <h1>Painel de Métricas</h1>
+            <h2>Métricas em tempo real</h2>
             <span className="rs-metrics-live-badge" role="status" aria-live="polite">
               <span className="rs-metrics-live-dot" aria-hidden="true" />
               {formatNumber(ov?.online_now ?? 0)} online agora
@@ -243,21 +239,74 @@ export function MetricsDashboard({ userEmail, onSignOut }: Props) {
               <ArrowsClockwise aria-hidden="true" size={15} className={refreshing ? 'is-spinning' : ''} />
               Atualizar
             </button>
-
-            <button
-              type="button"
-              className="rs-metrics-btn rs-metrics-btn--ghost"
-              onClick={onSignOut}
-              title={`Sair (${userEmail ?? 'admin'})`}
-            >
-              <SignOut aria-hidden="true" size={15} />
-              Sair
-            </button>
           </div>
         </div>
-      </header>
+      ) : (
+        <header className="rs-metrics-header">
+          <div className="rs-metrics-container rs-metrics-header-inner">
+            <div className="rs-metrics-title-group">
+              <a className="rs-metrics-brand" href="#/inicio" title="Voltar para a landing page">
+                <img src="/app-icon.png" alt="" width={28} height={28} />
+                <span>ResumoSelect</span>
+              </a>
+              <span className="rs-metrics-divider" aria-hidden="true">/</span>
+              <h1>Painel de Métricas</h1>
+              <span className="rs-metrics-live-badge" role="status" aria-live="polite">
+                <span className="rs-metrics-live-dot" aria-hidden="true" />
+                {formatNumber(ov?.online_now ?? 0)} online agora
+              </span>
+            </div>
 
-      <main className="rs-metrics-container rs-metrics-main">
+            <div className="rs-metrics-toolbar">
+              <div className="rs-metrics-segmented" role="group" aria-label="Período das métricas">
+                {WINDOW_OPTIONS.map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    className={windowDays === days ? 'is-active' : ''}
+                    onClick={() => setWindowDays(days)}
+                  >
+                    {days}d
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className={`rs-metrics-btn ${liveRefresh ? 'rs-metrics-btn--live' : 'rs-metrics-btn--secondary'}`}
+                aria-pressed={liveRefresh}
+                onClick={() => setLiveRefresh((v) => !v)}
+                title="Atualizar automaticamente a cada 15 segundos"
+              >
+                <Pulse aria-hidden="true" size={15} weight={liveRefresh ? 'fill' : 'regular'} />
+                {liveRefresh ? 'Ao vivo (15s)' : 'Pausado'}
+              </button>
+
+              <button
+                type="button"
+                className="rs-metrics-btn rs-metrics-btn--secondary"
+                disabled={refreshing}
+                onClick={handleManualRefresh}
+              >
+                <ArrowsClockwise aria-hidden="true" size={15} className={refreshing ? 'is-spinning' : ''} />
+                Atualizar
+              </button>
+
+              <button
+                type="button"
+                className="rs-metrics-btn rs-metrics-btn--ghost"
+                onClick={onSignOut}
+                title={`Sair (${userEmail ?? 'admin'})`}
+              >
+                <SignOut aria-hidden="true" size={15} />
+                Sair
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      <main className={embedded ? 'rs-metrics-main rs-metrics-main--embedded' : 'rs-metrics-container rs-metrics-main'}>
         {error && (
           <div className="rs-metrics-alert" role="alert">
             {error}

@@ -89,7 +89,30 @@
 .rs-header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+}
+
+.rs-btn-student {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 13.5px;
+  background: #ffffff;
+  border-color: var(--rs-line-strong, #d4d4d8);
+  color: var(--rs-ink);
+}
+
+.rs-btn-student:hover {
+  background: #f4f4f5;
+}
+
+.rs-hero-student-link {
+  color: var(--rs-accent, #0f766e);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rs-hero-student-link:hover {
+  text-decoration: underline;
 }
 
 .rs-link-subtle {

@@ -7,6 +7,7 @@ assert.equal(hosting.cleanUrls, true)
 assert.deepEqual(hosting.rewrites, [
   { source: '/auth/callback', destination: '/' },
   { source: '/metricas', destination: '/' },
+  { source: '/admin', destination: '/' },
 ])
 for (const file of ['index.html', 'privacidade.html', 'termos.html', 'obrigado.html', '404.html']) {
   const html = readFileSync(`dist/${file}`, 'utf8')

@@ -1,7 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, CheckCircle, Copy, DownloadSimple, Heart, LockKey, SignOut, UserCircle } from '@phosphor-icons/react'
+import {
+  Bell,
+  ChartBar,
+  Check,
+  CheckCircle,
+  Copy,
+  DownloadSimple,
+  Heart,
+  LockKey,
+  ShieldCheck,
+  SignOut,
+  UserCircle,
+} from '@phosphor-icons/react'
 
 import { LandingPage } from '../landing/LandingPage'
+import {
+  ANNOUNCEMENT_CATEGORY_LABELS,
+  BUILTIN_RELEASE_ANNOUNCEMENTS,
+  checkIsCreatorAdmin,
+  fetchPublishedAnnouncements,
+  mergeAnnouncements,
+  type AnnouncementItem,
+} from '../lib/announcements'
 import { getSupabaseClient, getSupabaseRecoveryClient } from '../lib/supabase'
 import {
   createGoogleAuthCallbackRunner,
@@ -21,7 +41,7 @@ import {
   PIX_SUPPORT_HEADING,
 } from '../lib/pixSupport'
 import { WebAuthCard } from './WebAuthCard'
-import { MetricsDashboard } from './MetricsDashboard'
+import { AdminPanel, type AdminTab } from './AdminPanel'
 import { parseWebRoute } from './routes'
 import './web.css'
 import '@fontsource-variable/geist'
@@ -80,11 +100,14 @@ function requiresEmailConfirmation(reason: unknown): boolean {
   return code === 'email_not_confirmed' || /\bemail(?: address)? not confirmed\b/iu.test(rawMessage)
 }
 
-function routeToHash(name: 'home' | 'auth' | 'account') {
+function routeToHash(name: 'home' | 'auth' | 'account' | 'admin') {
   if (name === 'home') return '#/inicio'
   if (name === 'account') return '#/conta'
+  if (name === 'admin') return '#/admin'
   return '#/entrar'
 }
+
+const CREATOR_EMAIL = 'felipecabraw@gmail.com'
 
 export function WebPortal() {
   const supabase = useMemo(() => getSupabaseClient(), [])
@@ -101,9 +124,22 @@ export function WebPortal() {
     if (window.location.pathname.replace(/\/$/, '') === '/metricas' && parsed.name === 'home') {
       return { name: 'metrics' as const, plan: null }
     }
+    if (window.location.pathname.replace(/\/$/, '') === '/admin' && parsed.name === 'home') {
+      return { name: 'admin' as const, plan: null }
+    }
     return parsed
   })
   const [session, setSession] = useState<Session | null>(null)
+  const [verifiedAdminUserId, setVerifiedAdminUserId] = useState<string | null>(null)
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('metrics')
+  const isCreatorAdmin = Boolean(
+    session
+      && (session.user.email?.trim().toLowerCase() === CREATOR_EMAIL
+        || verifiedAdminUserId === session.user.id),
+  )
+  const [publishedAnnouncements, setPublishedAnnouncements] = useState<AnnouncementItem[]>(() =>
+    mergeAnnouncements([], BUILTIN_RELEASE_ANNOUNCEMENTS),
+  )
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [googleBusy, setGoogleBusy] = useState(false)
@@ -137,6 +173,29 @@ export function WebPortal() {
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
+
+  useEffect(() => {
+    if (!session) return
+    const currentUserId = session.user.id
+    let active = true
+    void checkIsCreatorAdmin().then((verified) => {
+      if (active && verified) setVerifiedAdminUserId(currentUserId)
+    })
+    return () => {
+      active = false
+    }
+  }, [session])
+
+  useEffect(() => {
+    let active = true
+    if (route.name !== 'account') return () => { active = false }
+    void fetchPublishedAnnouncements(20).then((remote) => {
+      if (active) setPublishedAnnouncements(mergeAnnouncements(remote, BUILTIN_RELEASE_ANNOUNCEMENTS))
+    })
+    return () => {
+      active = false
+    }
+  }, [route.name])
 
   useEffect(() => {
     let disposed = false
@@ -210,7 +269,7 @@ export function WebPortal() {
       setConfirmationEmail(null)
       setSession(result.data.session as Session)
       await refreshAccount()
-      if (route.name !== 'metrics') navigate(routeToHash('account'))
+      if (route.name !== 'metrics' && route.name !== 'admin') navigate(routeToHash('account'))
     } catch (reason) {
       if (authMode === 'signIn' && requiresEmailConfirmation(reason)) {
         setConfirmationEmail(normalizedEmail)
@@ -386,20 +445,27 @@ export function WebPortal() {
         <img src="/app-icon.png" alt="" width="34" height="34" />
         <span><strong>ResumoSelect</strong><small>Gratuito · Licença MIT</small></span>
       </a>
-      <nav aria-label="Área da conta">
+      <nav aria-label="Área do aluno">
         <a href="#/inicio">Início</a>
         {session ? (
           <>
-            {session.user.email?.toLowerCase() === 'felipecabraw@gmail.com' && (
-              <a href="#/metricas">Métricas</a>
+            {isCreatorAdmin && (
+              <a
+                href="#/admin"
+                onClick={() => setAdminInitialTab('metrics')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#0f766e', fontWeight: 600 }}
+              >
+                <ShieldCheck aria-hidden="true" size={16} weight="fill" />
+                Painel do Admin
+              </a>
             )}
             <a className="web-header-account" href="#/conta">
               <UserCircle aria-hidden="true" size={17} />
-              Minha conta
+              Área do aluno
             </a>
           </>
         ) : (
-          <a href="#/entrar">Entrar</a>
+          <a href="#/entrar">Área do aluno</a>
         )}
       </nav>
     </header>
@@ -408,13 +474,13 @@ export function WebPortal() {
   const renderAuth = () => (
     <main className="web-page web-auth-page">
       <div className="web-auth-aside">
-        <span className="web-eyebrow">Sincronização gratuita · Licença MIT</span>
-        <h1>Sua biblioteca sincronizada entre computadores.</h1>
+        <span className="web-eyebrow">Área do aluno · Licença MIT</span>
+        <h1>Entre ou faça seu cadastro gratuito no ResumoSelect.</h1>
         <p>
-          O ResumoSelect é 100% gratuito e funciona offline sem conta. Entre apenas se desejar
-          sincronizar pastas, resumos e imagens entre seus dispositivos ou recuperar sua senha.
+          Crie sua conta gratuita de aluno para sincronizar pastas, resumos e imagens entre seus
+          computadores no Windows, acompanhar avisos das atualizações ou recuperar sua senha.
         </p>
-        <div><CheckCircle aria-hidden="true" size={18} weight="duotone" />Sem planos, assinaturas ou cobranças</div>
+        <div><CheckCircle aria-hidden="true" size={18} weight="duotone" />Cadastro gratuito, sem planos ou assinaturas</div>
         <div><LockKey aria-hidden="true" size={18} weight="duotone" />Dados isolados por usuário no Supabase</div>
       </div>
       <WebAuthCard
@@ -442,7 +508,9 @@ export function WebPortal() {
   const renderAccount = () => (
     <main className="web-page web-account-page">
       <section className="web-account-hero">
-        <span className="web-eyebrow">Conta gratuita · Sincronização na nuvem</span>
+        <span className="web-eyebrow">
+          {isCreatorAdmin ? 'Área do aluno · Conta Criador (Admin)' : 'Área do aluno · Sincronização na nuvem'}
+        </span>
         <h1>
           Olá,{' '}
           {typeof session?.user.user_metadata?.full_name === 'string'
@@ -457,6 +525,55 @@ export function WebPortal() {
       </section>
 
       <section className="web-account-content" aria-labelledby="web-account-status-title">
+        {isCreatorAdmin && (
+          <div
+            className="web-account-lifetime"
+            style={{
+              marginBottom: '16px',
+              borderColor: '#a7f3d0',
+              background: '#f0fdfa',
+            }}
+          >
+            <div className="web-account-lifetime-heading">
+              <div className="web-account-lifetime-icon">
+                <ShieldCheck aria-hidden="true" size={25} weight="fill" />
+              </div>
+              <div>
+                <span>Recursos exclusivos do criador</span>
+                <h3>Painel do Admin</h3>
+                <p>
+                  Acesse o painel de métricas em tempo real, publique novos avisos manualmente para
+                  todos os alunos no aplicativo e gerencie os recursos administrativos.
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>
+              <button
+                type="button"
+                className="web-primary-button"
+                onClick={() => {
+                  setAdminInitialTab('metrics')
+                  navigate('#/admin')
+                }}
+              >
+                <ChartBar aria-hidden="true" size={17} />
+                Abrir Painel do Admin (Métricas)
+              </button>
+              <button
+                type="button"
+                className="web-secondary-button"
+                onClick={() => {
+                  setAdminInitialTab('announcements')
+                  navigate('#/admin')
+                }}
+              >
+                <Bell aria-hidden="true" size={17} />
+                Publicar avisos
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="web-account-section-heading">
           <span className="web-eyebrow">Licença aberta</span>
           <h2 id="web-account-status-title">Acesso completo liberado</h2>
@@ -486,6 +603,47 @@ export function WebPortal() {
               <DownloadSimple aria-hidden="true" size={17} />
               Baixar ResumoSelect para Windows
             </a>
+          </div>
+        </div>
+
+        <div className="web-account-lifetime" style={{ marginTop: '16px' }}>
+          <div className="web-account-lifetime-heading">
+            <div className="web-account-lifetime-icon">
+              <Bell aria-hidden="true" size={24} weight="duotone" />
+            </div>
+            <div>
+              <span>Avisos e atualizações</span>
+              <h3>Novidades e correções recentes</h3>
+              <p>Acompanhe as últimas correções do aplicativo e comunicados oficiais.</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '14px' }}>
+            {publishedAnnouncements.slice(0, 4).map((item) => (
+              <article
+                key={item.id}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #e4e4e7',
+                  background: '#fafafa',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>
+                    {ANNOUNCEMENT_CATEGORY_LABELS[item.category]}
+                  </span>
+                  {item.version && (
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#52525b' }}>
+                      · v{item.version.replace(/^v/i, '')}
+                    </span>
+                  )}
+                </div>
+                <strong style={{ display: 'block', fontSize: '14px', marginBottom: '4px' }}>{item.title}</strong>
+                <p style={{ margin: 0, fontSize: '13px', color: '#52525b', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                  {item.body}
+                </p>
+              </article>
+            ))}
           </div>
         </div>
 
@@ -548,10 +706,12 @@ export function WebPortal() {
     </main>
   )
 
-  if (route.name === 'metrics' && session) {
+  if ((route.name === 'metrics' || route.name === 'admin') && session) {
     return (
-      <MetricsDashboard
+      <AdminPanel
         userEmail={session.user.email ?? null}
+        isAdmin={isCreatorAdmin}
+        initialTab={route.name === 'metrics' ? 'metrics' : adminInitialTab}
         onSignOut={() => { void handleSignOut() }}
       />
     )

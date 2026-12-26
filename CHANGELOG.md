@@ -2,6 +2,18 @@
 
 Todas as alterações relevantes do ResumoSelect serão registradas neste arquivo, seguindo o formato do [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento semântico.
 
+## [0.6.4] - 2026-12-26
+
+### Adicionado
+
+- Ícone de **Avisos** posicionado ao lado direito do botão de modo noturno na barra superior do aplicativo desktop, exibindo automaticamente as correções e melhorias de cada atualização além dos comunicados publicados manualmente pelo criador (com indicador visual de avisos não lidos).
+- Acesso direto à **Área do aluno** na landing page (`#/entrar` e `#/criar-conta`) para cadastro gratuito, login e acompanhamento de avisos das atualizações.
+- **Painel do Admin** exclusivo na conta do criador (`#/admin` e `/admin`), integrando o painel de **Métricas** em tempo real, o gerenciador completo de publicação manual de **Avisos** (`telemetry.announcements` no Supabase com RLS e RPCs administrativas) e estrutura modular pronta para novos recursos administrativos.
+
+### Corrigido
+
+- Corrige definitivamente a condição de corrida em que capturas feitas durante uma sincronização em andamento podiam ser apagadas ao término do envio: implementada proteção em três camadas com sequência monotônica condicional (`change_seq`) no SQLite/outbox, bloqueio de auto-eco e proteção de pendências locais no `cloudSync.ts`, e mesclagem segura em memória (`cloudSyncMerge.ts`) com `updatedAt` monotônico no `App.tsx`.
+
 ## [0.6.3] - 2026-12-20
 
 ### Adicionado

@@ -10,6 +10,7 @@ import {
   InstagramLogo,
   PlayCircle,
   SpeakerHigh,
+  UserCircle,
   XLogo,
 } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
@@ -247,6 +248,10 @@ export function LandingPage() {
               <GithubLogo aria-hidden="true" size={16} />
               GitHub
             </a>
+            <a className="rs-btn-secondary rs-btn-student" href="#/entrar">
+              <UserCircle aria-hidden="true" size={17} weight="duotone" />
+              Área do aluno
+            </a>
             <a
               className="rs-btn-primary"
               href={DOWNLOAD_URL}
@@ -293,6 +298,10 @@ export function LandingPage() {
 
               <p className="rs-hero-facts">
                 Windows 10 e 11 · Sem planos ou assinaturas · Mantido por <strong>{AUTHOR_HANDLE}</strong>
+                {' · '}
+                <a className="rs-hero-student-link" href="#/criar-conta">
+                  Criar conta na Área do aluno
+                </a>
               </p>
             </div>
 

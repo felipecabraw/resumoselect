@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CaretDown, CloudCheck, Heart, Moon, SidebarSimple, Sun, UserCircle } from '@phosphor-icons/react'
+import { Bell, CaretDown, CloudCheck, Heart, Moon, SidebarSimple, Sun, UserCircle } from '@phosphor-icons/react'
 
 type Action = { label: string; onSelect: () => void; disabled?: boolean; divider?: boolean }
 
@@ -8,8 +8,10 @@ export type AppMenuQuickControls = {
   showInspector: boolean
   isDark: boolean
   isSignedIn?: boolean
+  unreadAnnouncementsCount?: number
   onOpenAccount?: () => void
   onOpenPixSupport?: () => void
+  onOpenAnnouncements?: () => void
   onToggleSidebar: () => void
   onToggleInspector: () => void
   onToggleTheme: () => void
@@ -183,6 +185,32 @@ export function AppMenu({
               <Moon aria-hidden="true" size={15} weight="regular" />
             )}
           </button>
+          {quickControls.onOpenAnnouncements && (
+            <button
+              type="button"
+              className={`menu-quick-btn menu-quick-btn--announcements ${
+                (quickControls.unreadAnnouncementsCount ?? 0) > 0 ? 'has-unread' : ''
+              }`}
+              aria-label={
+                (quickControls.unreadAnnouncementsCount ?? 0) > 0
+                  ? `Avisos (${quickControls.unreadAnnouncementsCount} não lido${
+                      quickControls.unreadAnnouncementsCount === 1 ? '' : 's'
+                    })`
+                  : 'Avisos'
+              }
+              title="Avisos e novidades das atualizações"
+              onClick={quickControls.onOpenAnnouncements}
+            >
+              <Bell
+                aria-hidden="true"
+                size={15}
+                weight={(quickControls.unreadAnnouncementsCount ?? 0) > 0 ? 'fill' : 'regular'}
+              />
+              {(quickControls.unreadAnnouncementsCount ?? 0) > 0 && (
+                <span className="menu-quick-badge" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
       )}
     </nav>
