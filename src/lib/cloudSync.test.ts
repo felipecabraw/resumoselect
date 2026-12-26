@@ -383,4 +383,218 @@ describe('cloudSync controller', () => {
     const pulledBlock = result.library?.documents[0]?.blocks[0]
     expect(pulledBlock?.kind === 'image' && pulledBlock.src).toBe('data:image/png;base64,AQID')
   })
+
+  it('does not erase mid-sync captures when pull echoes the just-pushed revision', async () => {
+    const docV1 = makeDoc('doc-live', 'Direito Constitucional', 'Captura 1')
+    const docV2: SummaryDocument = {
+      ...docV1,
+      updatedAt: '2026-12-09T10:06:01.000Z',
+      blocks: [
+        ...docV1.blocks,
+        {
+          id: 'doc-live-b2',
+          kind: 'text',
+          content: 'Captura 2 feita durante a sincronização',
+          createdAt: '2026-12-09T10:06:01.000Z',
+        },
+      ],
+    }
+
+    let state: LocalSyncState = {
+      accountId: '550e8400-e29b-41d4-a716-446655440000',
+      outbox: [
+        {
+          entityType: 'document',
+          entityId: 'doc-live',
+          operation: 'upsert',
+          queuedAt: '2026-12-09T10:05:00.000Z',
+          retryCount: 0,
+          lastError: null,
+          expectedRevision: 0,
+          document: docV1,
+          deletedAt: null,
+          folder: null,
+        },
+      ],
+      documentRevisions: {},
+      folderRevisions: {},
+      lastPullAt: null,
+      legacyDocuments: [],
+    }
+    let storedDoc: SummaryDocument = docV1
+    const appliedBatches: RemoteSyncBatch[] = []
+    const uploadedDocs: Array<{ expectedRevision: number; blockCount: number }> = []
+
+    const local: CloudSyncLocalAdapter = {
+      async getLocalState() {
+        return structuredClone(state)
+      },
+      async markPushed(entityType, entityId, revision, syncedAt, expectedQueuedAt, expectedChangeSeq) {
+        const nextRevs =
+          entityType === 'document'
+            ? { ...state.documentRevisions, [entityId]: revision }
+            : state.documentRevisions
+        const nextOutbox = state.outbox
+          .filter((item) => {
+            if (item.entityType !== entityType || item.entityId !== entityId) return true
+            if (expectedQueuedAt && item.queuedAt !== expectedQueuedAt) return true
+            if (expectedChangeSeq !== undefined && item.changeSeq !== expectedChangeSeq) return true
+            return false
+          })
+          .map((item) =>
+            item.entityType === 'document' && item.entityId === entityId
+              ? { ...item, expectedRevision: revision }
+              : item,
+          )
+        state = {
+          ...state,
+          outbox: nextOutbox,
+          documentRevisions: nextRevs,
+          lastPullAt: state.lastPullAt ?? syncedAt,
+        }
+      },
+      async markError() {},
+      async applyRemoteBatch(batch) {
+        appliedBatches.push(structuredClone(batch))
+        for (const item of batch.documents) {
+          storedDoc = item.document
+        }
+        state = {
+          ...state,
+          outbox: state.outbox.filter(
+            (entry) =>
+              !batch.documents.some(
+                (doc) => entry.entityType === 'document' && entry.entityId === doc.document.id,
+              ),
+          ),
+        }
+        return { documents: [storedDoc], folders: [], unreadableIds: [] }
+      },
+    }
+
+    let serverRevision = 0
+    let serverDoc: SummaryDocument = docV1
+    let simulatedMidSyncCapture = false
+
+    const remote: CloudSyncRemoteAdapter = {
+      uploadAsset: vi.fn(async () => undefined),
+      downloadAsset: vi.fn(async () => null),
+      upsertFolder: vi.fn(async () => ({ status: 'ok' as const, revision: 1 })),
+      async upsertDocument(input) {
+        uploadedDocs.push({
+          expectedRevision: input.expectedRevision,
+          blockCount: input.document.blocks.length,
+        })
+        if (!simulatedMidSyncCapture) {
+          simulatedMidSyncCapture = true
+          // User keeps copying Capture 2 while Capture 1 is still uploading!
+          storedDoc = docV2
+          state = {
+            ...state,
+            outbox: [
+              {
+                entityType: 'document',
+                entityId: 'doc-live',
+                operation: 'upsert',
+                queuedAt: '2026-12-09T10:06:01.000Z',
+                retryCount: 0,
+                lastError: null,
+                expectedRevision: state.documentRevisions['doc-live'] ?? 0,
+                document: docV2,
+                deletedAt: null,
+                folder: null,
+              },
+            ],
+          }
+        }
+        serverRevision += 1
+        serverDoc = input.document
+        return { status: 'ok', revision: serverRevision, updatedAt: input.document.updatedAt }
+      },
+      async pullChanges() {
+        // Real Supabase pullChanges returns the document we just pushed!
+        return {
+          folders: [],
+          documents: [{ document: serverDoc, revision: serverRevision, deletedAt: null }],
+        }
+      },
+    }
+
+    const controller = createCloudSyncController({
+      local,
+      remote,
+      isOnline: () => true,
+      now: () => '2026-12-09T10:06:05.000Z',
+    })
+
+    const firstSync = await controller.syncNow()
+
+    // Capture 2 must survive intact in local storage and stay queued for follow-up sync!
+    expect(appliedBatches).toHaveLength(0)
+    expect(storedDoc.blocks).toHaveLength(2)
+    expect(firstSync.snapshot.status).toBe('pending')
+    expect(firstSync.snapshot.pendingCount).toBe(1)
+
+    // Follow-up sync pushes Capture 2 cleanly with expectedRevision 1 -> rev 2.
+    const secondSync = await controller.syncNow()
+    expect(secondSync.snapshot.status).toBe('synced')
+    expect(secondSync.snapshot.pendingCount).toBe(0)
+    expect(uploadedDocs).toEqual([
+      { expectedRevision: 0, blockCount: 1 },
+      { expectedRevision: 1, blockCount: 2 },
+    ])
+    expect(storedDoc.blocks).toHaveLength(2)
+  })
+
+  it('skips overwriting a document during pull when a newer local edit is pending in outbox', async () => {
+    const localDoc = makeDoc('doc-race', 'Administrativo', 'Captura local pendente')
+    const remoteDoc = makeDoc('doc-race', 'Administrativo', 'Versão remota de outro PC')
+    const local = createMemoryLocalAdapter({
+      documentRevisions: { 'doc-race': 1 },
+      outbox: [],
+    })
+
+    const remote: CloudSyncRemoteAdapter = {
+      uploadAsset: vi.fn(async () => undefined),
+      downloadAsset: vi.fn(async () => null),
+      upsertFolder: vi.fn(async () => ({ status: 'ok' as const, revision: 1 })),
+      upsertDocument: vi.fn(async () => ({
+        status: 'ok' as const,
+        revision: 1,
+        updatedAt: '2026-12-09T10:20:00.000Z',
+      })),
+      async pullChanges() {
+        // While pullChanges is running, the user captures locally and queues doc-race!
+        local.getState().outbox.push({
+          entityType: 'document',
+          entityId: 'doc-race',
+          operation: 'upsert',
+          queuedAt: '2026-12-09T10:20:01.000Z',
+          retryCount: 0,
+          lastError: null,
+          expectedRevision: 1,
+          document: localDoc,
+          deletedAt: null,
+          folder: null,
+        })
+        return {
+          folders: [],
+          documents: [{ document: remoteDoc, revision: 2, deletedAt: null }],
+        }
+      },
+    }
+
+    const controller = createCloudSyncController({
+      local: local.adapter,
+      remote,
+      isOnline: () => true,
+      now: () => '2026-12-09T10:20:05.000Z',
+    })
+
+    const result = await controller.syncNow()
+
+    expect(local.appliedBatches).toHaveLength(0)
+    expect(result.snapshot.status).toBe('pending')
+    expect(result.snapshot.pendingCount).toBe(1)
+  })
 })

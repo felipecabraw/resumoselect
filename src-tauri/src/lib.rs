@@ -467,6 +467,7 @@ fn prepare_database(connection: &Connection) -> Result<(), String> {
                 queued_at TEXT NOT NULL,
                 retry_count INTEGER NOT NULL DEFAULT 0,
                 last_error TEXT,
+                change_seq INTEGER NOT NULL DEFAULT 1,
                 PRIMARY KEY (entity_type, entity_id)
              );
 
@@ -479,6 +480,21 @@ fn prepare_database(connection: &Connection) -> Result<(), String> {
              COMMIT;",
         )
         .map_err(|error| format!("Não foi possível preparar o SQLite: {error}"))?;
+    let has_change_seq = connection
+        .prepare("PRAGMA table_info(sync_outbox)")
+        .map_err(|error| format!("Não foi possível verificar a tabela sync_outbox: {error}"))?
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|error| format!("Não foi possível ler colunas da sync_outbox: {error}"))?
+        .filter_map(Result::ok)
+        .any(|name| name == "change_seq");
+    if !has_change_seq {
+        connection
+            .execute(
+                "ALTER TABLE sync_outbox ADD COLUMN change_seq INTEGER NOT NULL DEFAULT 1",
+                [],
+            )
+            .map_err(|error| format!("Não foi possível atualizar a tabela sync_outbox: {error}"))?;
+    }
     Ok(())
 }
 

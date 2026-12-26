@@ -38,6 +38,7 @@ import {
   type CloudSyncController,
   type CloudSyncSnapshot,
 } from './lib/cloudSync'
+import { mergeRemoteLibraryIntoLiveState, nextMonotonicUpdatedAt } from './lib/cloudSyncMerge'
 import { openDriveDocument, type DriveFormat } from './lib/googleDrive'
 import { portableDocumentBytes, type ImportedDocument } from './lib/documentTransfer'
 import { protectBeforeClose } from './lib/closeSafety'
@@ -316,33 +317,33 @@ function App() {
     setSelectedItem(null)
   }, [])
 
-  const runCloudSync = useCallback(async () => {
-    const controller = cloudSyncRef.current
-    if (!commercialAccess.userId) return
-    const result = await controller.syncNow()
-    if (result.library) {
-      applyLibraryState(result.library)
-    }
-    if (result.snapshot.conflicts.length > 0) {
-      setStatus('Conflito de sincronização preservado: abra Sincronização na nuvem para revisar as duas versões.')
-    }
-  }, [applyLibraryState, commercialAccess.userId])
+  const applyRemoteLibraryState = useCallback((state: LibraryState) => {
+    const merged = mergeRemoteLibraryIntoLiveState({
+      liveDocuments: documentsRef.current,
+      savedSignatures: savedSignaturesRef.current,
+      remoteLibrary: state,
+    })
+    documentsRef.current = merged.documents
+    foldersRef.current = state.folders
+    savedSignaturesRef.current = merged.savedSignatures
+    setDocuments(merged.documents)
+    setFolders(state.folders)
+    setUnreadableCount(state.unreadableIds.length)
+    setSaveState(merged.hasUnsavedDocuments ? 'saving' : 'saved')
+    setActiveId((current) =>
+      merged.documents.some((document) => document.id === current)
+        ? current
+        : merged.documents[0]?.id ?? null,
+    )
+    setSelectedItem((current) => {
+      if (!current) return null
+      const stillExists = merged.documents.some((document) =>
+        document.blocks.some((block) => block.id === current.blockId),
+      )
+      return stillExists ? current : null
+    })
+  }, [])
 
-  const scheduleCloudSync = useCallback(() => {
-    if (!commercialAccess.userId) return
-    void cloudSyncRef.current.refreshLocalState()
-    if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current)
-    cloudSyncTimerRef.current = window.setTimeout(() => {
-      void runCloudSync()
-    }, 2500)
-  }, [commercialAccess.userId, runCloudSync])
-
-  const handleMigrateLegacyDocuments = useCallback(async (ids: string[]) => {
-    const updated = await migrateLegacyDocuments(ids)
-    applyLibraryState(updated)
-    await runCloudSync()
-    setStatus(`${ids.length} resumo(s) local(is) copiado(s) para sua conta e sincronizados.`)
-  }, [applyLibraryState, runCloudSync])
   const commercialInitializationRef = useRef<ReturnType<CommercialAccessController['initialize']> | null>(null)
   const capabilitiesRef = useRef(FREE_MIT_CAPABILITIES)
   const editorHistoryRef = useRef(new Map<string, EditorHistory>())
@@ -386,6 +387,51 @@ function App() {
     if (!pending.length) return
     await persistDocumentsQueued(pending)
   }, [persistDocumentsQueued])
+
+  const runCloudSyncRef = useRef<() => Promise<void>>(async () => {})
+
+  const runCloudSync = useCallback(async () => {
+    const controller = cloudSyncRef.current
+    if (!commercialAccess.userId) return
+    try {
+      await flushPendingDocuments()
+    } catch {
+      // Keep cloud sync resilient even if a local flush fails; dirty docs stay protected in memory.
+    }
+    const result = await controller.syncNow()
+    if (result.library) {
+      applyRemoteLibraryState(result.library)
+    }
+    if (result.snapshot.conflicts.length > 0) {
+      setStatus('Conflito de sincronização preservado: abra Sincronização na nuvem para revisar as duas versões.')
+    }
+    if (result.snapshot.status === 'pending' && result.snapshot.pendingCount > 0) {
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current)
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        void runCloudSyncRef.current()
+      }, 1500)
+    }
+  }, [applyRemoteLibraryState, commercialAccess.userId, flushPendingDocuments])
+
+  useEffect(() => {
+    runCloudSyncRef.current = runCloudSync
+  }, [runCloudSync])
+
+  const scheduleCloudSync = useCallback(() => {
+    if (!commercialAccess.userId) return
+    void cloudSyncRef.current.refreshLocalState()
+    if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current)
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      void runCloudSync()
+    }, 2500)
+  }, [commercialAccess.userId, runCloudSync])
+
+  const handleMigrateLegacyDocuments = useCallback(async (ids: string[]) => {
+    const updated = await migrateLegacyDocuments(ids)
+    applyLibraryState(updated)
+    await runCloudSync()
+    setStatus(`${ids.length} resumo(s) local(is) copiado(s) para sua conta e sincronizados.`)
+  }, [applyLibraryState, runCloudSync])
 
   const installUpdate = useCallback(async (update: AvailableUpdate) => {
     setIsInstallingUpdate(true)
@@ -676,7 +722,10 @@ function App() {
           if (!isTauri() && !saveLocalDocuments(documents)) throw new Error('O armazenamento local está cheio')
           await persistDocumentsQueued(changed)
           scheduleCloudSync()
-          setSaveState('saved')
+          const hasRemainingUnsaved = documentsRef.current.some(
+            (document) => savedSignaturesRef.current.get(document.id) !== document.updatedAt,
+          )
+          setSaveState(hasRemainingUnsaved ? 'saving' : 'saved')
         } catch (error) {
           setSaveState('error')
           setStatus(`${errorMessage(error, 'Não foi possível salvar as alterações')}. Tente novamente ou faça um backup.`)
@@ -772,9 +821,13 @@ function App() {
       editorHistoryRef.current.set(id, history)
       syncEditorHistoryState(id)
     }
-    setDocuments((current) => current.map((document) => document.id === id
-      ? { ...updater(document), updatedAt: new Date().toISOString() }
-      : document))
+    setDocuments((current) => {
+      const next = current.map((document) => document.id === id
+        ? { ...updater(document), updatedAt: nextMonotonicUpdatedAt(document.updatedAt) }
+        : document)
+      documentsRef.current = next
+      return next
+    })
   }, [syncEditorHistoryState])
 
   const appendBlock = useCallback(
@@ -1356,12 +1409,16 @@ function App() {
   useEffect(() => {
     if (!isHydrated) return
     const nextUserId = commercialAccess.userId ?? null
-    if (syncedAccountRef.current === nextUserId) return
+    const previousUserId = syncedAccountRef.current
+    if (previousUserId === nextUserId) return
     syncedAccountRef.current = nextUserId
 
     let cancelled = false
     void (async () => {
       try {
+        if (previousUserId !== undefined) {
+          await flushPendingDocuments().catch(() => undefined)
+        }
         await setActiveSyncAccount(nextUserId)
         const library = await loadLibrary()
         if (cancelled) return
@@ -1381,7 +1438,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [applyLibraryState, commercialAccess.userId, isHydrated, runCloudSync])
+  }, [applyLibraryState, commercialAccess.userId, flushPendingDocuments, isHydrated, runCloudSync])
 
   useEffect(() => {
     if (!commercialAccess.userId) return

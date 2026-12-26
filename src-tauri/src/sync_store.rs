@@ -86,13 +86,14 @@ pub(crate) fn enqueue_sync_operation(
 ) -> Result<(), String> {
     transaction
         .execute(
-            "INSERT INTO sync_outbox (entity_type, entity_id, operation, queued_at, retry_count, last_error)
-             VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 0, NULL)
+            "INSERT INTO sync_outbox (entity_type, entity_id, operation, queued_at, retry_count, last_error, change_seq)
+             VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 0, NULL, 1)
              ON CONFLICT(entity_type, entity_id) DO UPDATE SET
                operation = excluded.operation,
                queued_at = excluded.queued_at,
                retry_count = 0,
-               last_error = NULL",
+               last_error = NULL,
+               change_seq = sync_outbox.change_seq + 1",
             params![entity_type, entity_id, operation],
         )
         .map_err(|error| format!("Não foi possível enfileirar alteração para sincronização: {error}"))?;
@@ -131,6 +132,8 @@ pub(crate) struct SyncOutboxItem {
     pub entity_id: String,
     pub operation: String,
     pub queued_at: String,
+    #[serde(default)]
+    pub change_seq: i64,
     pub retry_count: i64,
     pub last_error: Option<String>,
     pub expected_revision: i64,
@@ -175,6 +178,10 @@ pub(crate) struct RemoteSyncDocument {
     pub document: SummaryDocument,
     pub revision: i64,
     pub deleted_at: Option<String>,
+    #[serde(default)]
+    pub expected_outbox_queued_at: Option<String>,
+    #[serde(default)]
+    pub expected_outbox_change_seq: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -322,7 +329,7 @@ pub(crate) fn collect_local_sync_state(
     {
         let mut stmt = connection
             .prepare(
-                "SELECT entity_type, entity_id, operation, queued_at, retry_count, last_error
+                "SELECT entity_type, entity_id, operation, queued_at, change_seq, retry_count, last_error
                  FROM sync_outbox
                  ORDER BY CASE entity_type WHEN 'folder' THEN 0 ELSE 1 END, queued_at ASC",
             )
@@ -335,13 +342,14 @@ pub(crate) fn collect_local_sync_state(
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                     row.get::<_, i64>(4)?,
-                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, Option<String>>(6)?,
                 ))
             })
             .map_err(|e| e.to_string())?;
 
         for row in rows {
-            let (entity_type, entity_id, operation, queued_at, retry_count, last_error) =
+            let (entity_type, entity_id, operation, queued_at, change_seq, retry_count, last_error) =
                 row.map_err(|e| e.to_string())?;
             if entity_type == "folder" {
                 let folder = connection
@@ -363,6 +371,7 @@ pub(crate) fn collect_local_sync_state(
                     entity_id,
                     operation,
                     queued_at,
+                    change_seq,
                     retry_count,
                     last_error,
                     expected_revision,
@@ -403,6 +412,7 @@ pub(crate) fn collect_local_sync_state(
                     entity_id,
                     operation,
                     queued_at,
+                    change_seq,
                     retry_count,
                     last_error,
                     expected_revision,
@@ -436,39 +446,59 @@ pub(crate) fn mark_pushed_in_connection(
     entity_id: &str,
     revision: i64,
     synced_at: &str,
+    expected_queued_at: Option<&str>,
+    expected_change_seq: Option<i64>,
 ) -> Result<(), String> {
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
     transaction
         .execute(
-            "DELETE FROM sync_outbox WHERE entity_type = ?1 AND entity_id = ?2",
-            params![entity_type, entity_id],
+            "DELETE FROM sync_outbox
+             WHERE entity_type = ?1
+               AND entity_id = ?2
+               AND (?3 IS NULL OR queued_at = ?3)
+               AND (?4 IS NULL OR change_seq = ?4)",
+            params![
+                entity_type,
+                entity_id,
+                expected_queued_at,
+                expected_change_seq
+            ],
         )
         .map_err(|e| e.to_string())?;
+    let still_pending: bool = transaction
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_outbox WHERE entity_type = ?1 AND entity_id = ?2)",
+            params![entity_type, entity_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|e| e.to_string())?
+        != 0;
+    let next_status = if still_pending { "pending" } else { "synced" };
     if entity_type == "document" {
         transaction
             .execute(
                 "INSERT INTO sync_documents_meta (document_id, remote_revision, sync_status, last_synced_at, last_error)
-                 VALUES (?1, ?2, 'synced', ?3, NULL)
+                 VALUES (?1, ?2, ?4, ?3, NULL)
                  ON CONFLICT(document_id) DO UPDATE SET
-                   remote_revision = excluded.remote_revision,
-                   sync_status = 'synced',
+                   remote_revision = MAX(sync_documents_meta.remote_revision, excluded.remote_revision),
+                   sync_status = excluded.sync_status,
                    last_synced_at = excluded.last_synced_at,
                    last_error = NULL",
-                params![entity_id, revision, synced_at],
+                params![entity_id, revision, synced_at, next_status],
             )
             .map_err(|e| e.to_string())?;
     } else if entity_type == "folder" {
         transaction
             .execute(
                 "INSERT INTO sync_folders_meta (folder_id, remote_revision, sync_status, last_synced_at)
-                 VALUES (?1, ?2, 'synced', ?3)
+                 VALUES (?1, ?2, ?4, ?3)
                  ON CONFLICT(folder_id) DO UPDATE SET
-                   remote_revision = excluded.remote_revision,
-                   sync_status = 'synced',
+                   remote_revision = MAX(sync_folders_meta.remote_revision, excluded.remote_revision),
+                   sync_status = excluded.sync_status,
                    last_synced_at = excluded.last_synced_at",
-                params![entity_id, revision, synced_at],
+                params![entity_id, revision, synced_at, next_status],
             )
             .map_err(|e| e.to_string())?;
     }
@@ -550,6 +580,37 @@ fn save_remote_document_without_enqueue(
     Ok(())
 }
 
+fn can_apply_remote_entity(
+    transaction: &Transaction<'_>,
+    entity_type: &str,
+    entity_id: &str,
+    expected_outbox_queued_at: Option<&str>,
+    expected_outbox_change_seq: Option<i64>,
+) -> Result<bool, String> {
+    let pending = transaction
+        .query_row(
+            "SELECT queued_at, change_seq FROM sync_outbox WHERE entity_type = ?1 AND entity_id = ?2",
+            params![entity_type, entity_id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+
+    match pending {
+        None => Ok(true),
+        Some((queued_at, change_seq)) => {
+            if expected_outbox_queued_at.is_none() && expected_outbox_change_seq.is_none() {
+                return Ok(false);
+            }
+            let queued_matches =
+                expected_outbox_queued_at.is_none_or(|expected| expected == queued_at);
+            let seq_matches =
+                expected_outbox_change_seq.is_none_or(|expected| expected == change_seq);
+            Ok(queued_matches && seq_matches)
+        }
+    }
+}
+
 pub(crate) fn apply_remote_batch_in_connection(
     connection: &mut Connection,
     batch: RemoteSyncBatch,
@@ -559,6 +620,9 @@ pub(crate) fn apply_remote_batch_in_connection(
         .map_err(|e| e.to_string())?;
 
     for folder in batch.folders {
+        if !can_apply_remote_entity(&transaction, "folder", &folder.id, None, None)? {
+            continue;
+        }
         if folder.deleted_at.is_some() {
             transaction
                 .execute(
@@ -583,21 +647,24 @@ pub(crate) fn apply_remote_batch_in_connection(
                 "INSERT INTO sync_folders_meta (folder_id, remote_revision, sync_status, last_synced_at)
                  VALUES (?1, ?2, 'synced', ?3)
                  ON CONFLICT(folder_id) DO UPDATE SET
-                   remote_revision = excluded.remote_revision,
+                   remote_revision = MAX(sync_folders_meta.remote_revision, excluded.remote_revision),
                    sync_status = 'synced',
                    last_synced_at = excluded.last_synced_at",
                 params![folder.id, folder.revision, batch.synced_at],
             )
             .map_err(|e| e.to_string())?;
-        transaction
-            .execute(
-                "DELETE FROM sync_outbox WHERE entity_type = 'folder' AND entity_id = ?1",
-                params![folder.id],
-            )
-            .map_err(|e| e.to_string())?;
     }
 
     for item in batch.documents {
+        if !can_apply_remote_entity(
+            &transaction,
+            "document",
+            &item.document.id,
+            item.expected_outbox_queued_at.as_deref(),
+            item.expected_outbox_change_seq,
+        )? {
+            continue;
+        }
         if let Some(deleted_at) = item.deleted_at {
             validate_document(&item.document)?;
             let data = serialize_document(&item.document)?;
@@ -627,19 +694,29 @@ pub(crate) fn apply_remote_batch_in_connection(
                 "INSERT INTO sync_documents_meta (document_id, remote_revision, sync_status, last_synced_at, last_error)
                  VALUES (?1, ?2, 'synced', ?3, NULL)
                  ON CONFLICT(document_id) DO UPDATE SET
-                   remote_revision = excluded.remote_revision,
+                   remote_revision = MAX(sync_documents_meta.remote_revision, excluded.remote_revision),
                    sync_status = 'synced',
                    last_synced_at = excluded.last_synced_at,
                    last_error = NULL",
                 params![item.document.id, item.revision, batch.synced_at],
             )
             .map_err(|e| e.to_string())?;
-        transaction
-            .execute(
-                "DELETE FROM sync_outbox WHERE entity_type = 'document' AND entity_id = ?1",
-                params![item.document.id],
-            )
-            .map_err(|e| e.to_string())?;
+        if item.expected_outbox_queued_at.is_some() || item.expected_outbox_change_seq.is_some() {
+            transaction
+                .execute(
+                    "DELETE FROM sync_outbox
+                     WHERE entity_type = 'document'
+                       AND entity_id = ?1
+                       AND (?2 IS NULL OR queued_at = ?2)
+                       AND (?3 IS NULL OR change_seq = ?3)",
+                    params![
+                        item.document.id,
+                        item.expected_outbox_queued_at.as_deref(),
+                        item.expected_outbox_change_seq
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+        }
     }
 
     // Conflict copies are saved AND enqueued so they sync safely as independent documents.
@@ -738,6 +815,7 @@ pub(crate) fn get_sync_local_state(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn mark_sync_pushed(
     app: AppHandle,
     window: WebviewWindow,
@@ -745,6 +823,8 @@ pub(crate) fn mark_sync_pushed(
     entity_id: String,
     revision: i64,
     synced_at: String,
+    expected_queued_at: Option<String>,
+    expected_change_seq: Option<i64>,
 ) -> Result<(), String> {
     ensure_window(&window, "main")?;
     let mut connection = open_database(&app)?;
@@ -754,6 +834,8 @@ pub(crate) fn mark_sync_pushed(
         &entity_id,
         revision,
         &synced_at,
+        expected_queued_at.as_deref(),
+        expected_change_seq,
     )
 }
 
@@ -848,12 +930,16 @@ mod tests {
         assert_eq!(state.outbox[0].entity_id, "doc-1");
         assert_eq!(state.outbox[0].expected_revision, 0);
 
+        let queued_at = state.outbox[0].queued_at.clone();
+        let change_seq = state.outbox[0].change_seq;
         mark_pushed_in_connection(
             &mut conn,
             "document",
             "doc-1",
             1,
             "2026-12-09T12:00:00.000Z",
+            Some(&queued_at),
+            Some(change_seq),
         )
         .unwrap();
         let after = collect_local_sync_state(
@@ -888,6 +974,8 @@ mod tests {
                     document: remote_doc,
                     revision: 4,
                     deleted_at: None,
+                    expected_outbox_queued_at: None,
+                    expected_outbox_change_seq: None,
                 }],
                 conflict_copies: vec![conflict_copy],
                 synced_at: "2026-12-09T12:05:00.000Z".into(),
@@ -967,5 +1055,179 @@ mod tests {
         assert_eq!(sync_state.outbox.len(), 2); // folder f1 + document legacy-a
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn apply_remote_batch_preserves_document_with_pending_local_outbox_edit() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        prepare_database(&conn).unwrap();
+
+        let local_doc = test_support_document("doc-live", "Versão Local Mais Nova");
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        save_document_in_transaction(&tx, &local_doc).unwrap();
+        tx.commit().unwrap();
+
+        let stale_remote_doc = test_support_document("doc-live", "Versão Remota Antiga");
+        apply_remote_batch_in_connection(
+            &mut conn,
+            RemoteSyncBatch {
+                folders: vec![],
+                documents: vec![RemoteSyncDocument {
+                    document: stale_remote_doc,
+                    revision: 2,
+                    deleted_at: None,
+                    expected_outbox_queued_at: None,
+                    expected_outbox_change_seq: None,
+                }],
+                conflict_copies: vec![],
+                synced_at: "2026-12-09T12:10:00.000Z".into(),
+            },
+        )
+        .unwrap();
+
+        let library = library::library_state_from_connection(&conn).unwrap();
+        assert_eq!(library.documents.len(), 1);
+        assert_eq!(library.documents[0].title, "Versão Local Mais Nova");
+
+        let state = collect_local_sync_state(&conn, None, None).unwrap();
+        assert_eq!(state.outbox.len(), 1);
+        assert_eq!(state.outbox[0].entity_id, "doc-live");
+    }
+
+    #[test]
+    fn mark_pushed_preserves_outbox_when_newer_edit_arrives_mid_push() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        prepare_database(&conn).unwrap();
+
+        let doc_v1 = test_support_document("doc-live", "Captura 1");
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        save_document_in_transaction(&tx, &doc_v1).unwrap();
+        tx.commit().unwrap();
+
+        let before_push = collect_local_sync_state(&conn, None, None).unwrap();
+        assert_eq!(before_push.outbox.len(), 1);
+        let v1_queued_at = before_push.outbox[0].queued_at.clone();
+        let v1_change_seq = before_push.outbox[0].change_seq;
+
+        // Simulate a newer capture saved locally while v1 is still uploading (even in the same millisecond!).
+        let doc_v2 = test_support_document("doc-live", "Captura 1 + Captura 2");
+        let tx2 = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        save_document_in_transaction(&tx2, &doc_v2).unwrap();
+        tx2.commit().unwrap();
+
+        // Push for v1 finishes and reports revision 1.
+        mark_pushed_in_connection(
+            &mut conn,
+            "document",
+            "doc-live",
+            1,
+            "2026-12-09T12:05:00.000Z",
+            Some(&v1_queued_at),
+            Some(v1_change_seq),
+        )
+        .unwrap();
+
+        let after_v1_push = collect_local_sync_state(&conn, None, None).unwrap();
+        // Remote revision advances to 1 so the follow-up push uses expected_revision = 1,
+        // while v2 stays safely queued in sync_outbox!
+        assert_eq!(after_v1_push.document_revisions.get("doc-live"), Some(&1));
+        assert_eq!(after_v1_push.outbox.len(), 1);
+        assert_eq!(after_v1_push.outbox[0].expected_revision, 1);
+        assert!(after_v1_push.outbox[0].change_seq > v1_change_seq);
+        assert_eq!(
+            after_v1_push.outbox[0]
+                .document
+                .as_ref()
+                .map(|doc| doc.title.as_str()),
+            Some("Captura 1 + Captura 2")
+        );
+    }
+
+    #[test]
+    fn apply_remote_batch_allows_conflict_overwrite_only_when_no_newer_edit_arrived() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        prepare_database(&conn).unwrap();
+
+        let doc_v1 = test_support_document("doc-conflict", "Edit 1 local");
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        save_document_in_transaction(&tx, &doc_v1).unwrap();
+        tx.commit().unwrap();
+
+        let snap_v1 = collect_local_sync_state(&conn, None, None).unwrap();
+        let v1_queued_at = snap_v1.outbox[0].queued_at.clone();
+        let v1_change_seq = snap_v1.outbox[0].change_seq;
+
+        // A newer Edit 2 arrives before the conflict batch is applied!
+        let doc_v2 = test_support_document("doc-conflict", "Edit 2 local mais novo");
+        let tx2 = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        save_document_in_transaction(&tx2, &doc_v2).unwrap();
+        tx2.commit().unwrap();
+
+        let server_doc = test_support_document("doc-conflict", "Versão do servidor");
+        apply_remote_batch_in_connection(
+            &mut conn,
+            RemoteSyncBatch {
+                folders: vec![],
+                documents: vec![RemoteSyncDocument {
+                    document: server_doc.clone(),
+                    revision: 3,
+                    deleted_at: None,
+                    expected_outbox_queued_at: Some(v1_queued_at),
+                    expected_outbox_change_seq: Some(v1_change_seq),
+                }],
+                conflict_copies: vec![],
+                synced_at: "2026-12-09T12:15:00.000Z".into(),
+            },
+        )
+        .unwrap();
+
+        // Must preserve Edit 2 because change_seq advanced!
+        let library = library::library_state_from_connection(&conn).unwrap();
+        assert_eq!(library.documents[0].title, "Edit 2 local mais novo");
+
+        // Now apply conflict resolution matching the current Edit 2 token -> allowed!
+        let snap_v2 = collect_local_sync_state(&conn, None, None).unwrap();
+        let v2_queued_at = snap_v2.outbox[0].queued_at.clone();
+        let v2_change_seq = snap_v2.outbox[0].change_seq;
+        apply_remote_batch_in_connection(
+            &mut conn,
+            RemoteSyncBatch {
+                folders: vec![],
+                documents: vec![RemoteSyncDocument {
+                    document: server_doc,
+                    revision: 3,
+                    deleted_at: None,
+                    expected_outbox_queued_at: Some(v2_queued_at),
+                    expected_outbox_change_seq: Some(v2_change_seq),
+                }],
+                conflict_copies: vec![test_support_document(
+                    "doc-conflict-copy",
+                    "Edit 2 local mais novo (Cópia de conflito)",
+                )],
+                synced_at: "2026-12-09T12:16:00.000Z".into(),
+            },
+        )
+        .unwrap();
+
+        let library_after = library::library_state_from_connection(&conn).unwrap();
+        assert_eq!(library_after.documents.len(), 2);
+        assert!(library_after
+            .documents
+            .iter()
+            .any(|doc| doc.id == "doc-conflict" && doc.title == "Versão do servidor"));
+        assert!(library_after
+            .documents
+            .iter()
+            .any(|doc| doc.id == "doc-conflict-copy"));
     }
 }

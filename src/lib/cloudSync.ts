@@ -16,6 +16,7 @@ export type SyncOutboxItem = {
   entityId: string
   operation: 'upsert' | 'trash' | 'restore' | 'delete'
   queuedAt: string
+  changeSeq?: number
   retryCount: number
   lastError: string | null
   expectedRevision: number
@@ -52,6 +53,8 @@ export type RemoteSyncDocument = {
   document: SummaryDocument
   revision: number
   deletedAt: string | null
+  expectedOutboxQueuedAt?: string
+  expectedOutboxChangeSeq?: number
 }
 
 export type RemoteSyncBatch = {
@@ -77,6 +80,8 @@ export type CloudSyncLocalAdapter = {
     entityId: string,
     revision: number,
     syncedAt: string,
+    expectedQueuedAt?: string,
+    expectedChangeSeq?: number,
   ) => Promise<void>
   markError: (
     entityType: 'document' | 'folder',
@@ -276,8 +281,15 @@ export function createCloudSyncController(options: {
     const syncTimestamp = now()
     let latestLibrary: LibraryState | undefined
     const detectedConflicts: CloudSyncConflict[] = [...snapshot.conflicts]
-    const conflictRemoteDocs: RemoteSyncDocument[] = []
-    const conflictCopiesToSave: SummaryDocument[] = []
+    const knownDocRevisions: Record<string, number> = { ...initialState.documentRevisions }
+    const knownFolderRevisions: Record<string, number> = { ...initialState.folderRevisions }
+    const pendingConflictResolutions: Array<{
+      item: SyncOutboxItem
+      localDocument: SummaryDocument
+      serverRevision: number
+      serverDocument: SummaryDocument | null
+      serverDeletedAt: string | null
+    }> = []
     let hadError: string | null = null
 
     const pushDocumentWithAssets = async (
@@ -308,12 +320,30 @@ export function createCloudSyncController(options: {
             deletedAt: isDelete ? syncTimestamp : null,
             expectedRevision: item.expectedRevision,
           })
-          await options.local.markPushed('folder', item.entityId, result.revision, syncTimestamp)
+          knownFolderRevisions[item.entityId] = Math.max(
+            knownFolderRevisions[item.entityId] ?? 0,
+            result.revision,
+          )
+          await options.local.markPushed(
+            'folder',
+            item.entityId,
+            result.revision,
+            syncTimestamp,
+            item.queuedAt,
+            item.changeSeq,
+          )
           continue
         }
 
         if (!item.document) {
-          await options.local.markPushed('document', item.entityId, item.expectedRevision, syncTimestamp)
+          await options.local.markPushed(
+            'document',
+            item.entityId,
+            item.expectedRevision,
+            syncTimestamp,
+            item.queuedAt,
+            item.changeSeq,
+          )
           continue
         }
 
@@ -325,39 +355,25 @@ export function createCloudSyncController(options: {
         )
 
         if (upsertResult.status === 'ok') {
-          await options.local.markPushed('document', item.entityId, upsertResult.revision, syncTimestamp)
+          knownDocRevisions[item.entityId] = Math.max(
+            knownDocRevisions[item.entityId] ?? 0,
+            upsertResult.revision,
+          )
+          await options.local.markPushed(
+            'document',
+            item.entityId,
+            upsertResult.revision,
+            syncTimestamp,
+            item.queuedAt,
+            item.changeSeq,
+          )
         } else {
-          // Optimistic concurrency conflict: preserve BOTH server version and local copy!
-          const copyId = createId()
-          const copyTitle = formatConflictTitle(item.document.title, syncTimestamp)
-          const conflictCopy: SummaryDocument = {
-            ...item.document,
-            id: copyId,
-            title: copyTitle,
-            updatedAt: syncTimestamp,
-          }
-          conflictCopiesToSave.push(conflictCopy)
-          if (upsertResult.serverDocument) {
-            const hydratedServerBlocks = await hydrateDocumentAssets(
-              upsertResult.serverDocument.blocks,
-              async (hash) => {
-                const downloaded = await options.remote.downloadAsset(userId, hash)
-                return downloaded ? encodeBytesToDataUrl(downloaded.bytes, downloaded.mimeType) : null
-              },
-            )
-            conflictRemoteDocs.push({
-              document: { ...upsertResult.serverDocument, blocks: hydratedServerBlocks },
-              revision: upsertResult.serverRevision,
-              deletedAt: upsertResult.serverDeletedAt,
-            })
-          }
-          detectedConflicts.push({
-            id: `${item.entityId}:${copyId}`,
-            originalDocumentId: item.entityId,
-            originalTitle: upsertResult.serverDocument?.title ?? item.document.title,
-            conflictCopyId: copyId,
-            conflictCopyTitle: copyTitle,
-            detectedAt: syncTimestamp,
+          pendingConflictResolutions.push({
+            item,
+            localDocument: item.document,
+            serverRevision: upsertResult.serverRevision,
+            serverDocument: upsertResult.serverDocument,
+            serverDeletedAt: upsertResult.serverDeletedAt,
           })
         }
       } catch (error) {
@@ -366,15 +382,89 @@ export function createCloudSyncController(options: {
       }
     }
 
-    // 2. Pull remote changes from other computers
+    // 2. Pull remote changes from other computers (never overwriting pending local edits or self-echoes)
     try {
       const pulled = await options.remote.pullChanges(initialState.lastPullAt)
-      const hydratedRemoteDocs: RemoteSyncDocument[] = []
-      const conflictServerIds = new Set(conflictRemoteDocs.map((doc) => doc.document.id))
+      const postPushState = await options.local.getLocalState()
 
+      for (const [docId, rev] of Object.entries(postPushState.documentRevisions)) {
+        knownDocRevisions[docId] = Math.max(knownDocRevisions[docId] ?? 0, rev)
+      }
+      for (const [folderId, rev] of Object.entries(postPushState.folderRevisions)) {
+        knownFolderRevisions[folderId] = Math.max(knownFolderRevisions[folderId] ?? 0, rev)
+      }
+
+      const livePendingDocs = new Map<string, SyncOutboxItem>()
+      const livePendingFolders = new Map<string, SyncOutboxItem>()
+      for (const entry of postPushState.outbox) {
+        if (entry.entityType === 'document') {
+          livePendingDocs.set(entry.entityId, entry)
+        } else if (entry.entityType === 'folder') {
+          livePendingFolders.set(entry.entityId, entry)
+        }
+      }
+
+      const conflictRemoteDocs: RemoteSyncDocument[] = []
+      const conflictCopiesToSave: SummaryDocument[] = []
+
+      for (const conflict of pendingConflictResolutions) {
+        const liveOutbox = livePendingDocs.get(conflict.item.entityId)
+        const outboxAdvanced =
+          liveOutbox !== undefined &&
+          (liveOutbox.queuedAt !== conflict.item.queuedAt ||
+            (conflict.item.changeSeq !== undefined &&
+              liveOutbox.changeSeq !== conflict.item.changeSeq))
+        // If the user kept capturing into this document while the conflicted push was in flight,
+        // skip overwriting it now and let the follow-up sync preserve all latest captures cleanly.
+        if (outboxAdvanced) continue
+
+        const copyId = createId()
+        const copyTitle = formatConflictTitle(conflict.localDocument.title, syncTimestamp)
+        const conflictCopy: SummaryDocument = {
+          ...conflict.localDocument,
+          id: copyId,
+          title: copyTitle,
+          updatedAt: syncTimestamp,
+        }
+        conflictCopiesToSave.push(conflictCopy)
+        if (conflict.serverDocument) {
+          const hydratedServerBlocks = await hydrateDocumentAssets(
+            conflict.serverDocument.blocks,
+            async (hash) => {
+              const downloaded = await options.remote.downloadAsset(userId, hash)
+              return downloaded ? encodeBytesToDataUrl(downloaded.bytes, downloaded.mimeType) : null
+            },
+          )
+          conflictRemoteDocs.push({
+            document: { ...conflict.serverDocument, blocks: hydratedServerBlocks },
+            revision: conflict.serverRevision,
+            deletedAt: conflict.serverDeletedAt,
+            expectedOutboxQueuedAt: conflict.item.queuedAt,
+            expectedOutboxChangeSeq: conflict.item.changeSeq,
+          })
+        }
+        detectedConflicts.push({
+          id: `${conflict.item.entityId}:${copyId}`,
+          originalDocumentId: conflict.item.entityId,
+          originalTitle: conflict.serverDocument?.title ?? conflict.localDocument.title,
+          conflictCopyId: copyId,
+          conflictCopyTitle: copyTitle,
+          detectedAt: syncTimestamp,
+        })
+      }
+
+      const conflictServerIds = new Set(conflictRemoteDocs.map((doc) => doc.document.id))
+      const filteredRemoteFolders = pulled.folders.filter((folder) => {
+        if (livePendingFolders.has(folder.id)) return false
+        const knownRev = knownFolderRevisions[folder.id] ?? 0
+        return folder.revision > knownRev
+      })
+
+      const hydratedRemoteDocs: RemoteSyncDocument[] = []
       for (const remoteDoc of pulled.documents) {
         if (conflictServerIds.has(remoteDoc.document.id)) continue
-        const localKnownRev = initialState.documentRevisions[remoteDoc.document.id] ?? 0
+        if (livePendingDocs.has(remoteDoc.document.id)) continue
+        const localKnownRev = knownDocRevisions[remoteDoc.document.id] ?? 0
         if (remoteDoc.revision <= localKnownRev) continue
         const hydratedBlocks = await hydrateDocumentAssets(
           remoteDoc.document.blocks,
@@ -390,9 +480,13 @@ export function createCloudSyncController(options: {
       }
 
       const combinedDocs = [...conflictRemoteDocs, ...hydratedRemoteDocs]
-      if (pulled.folders.length > 0 || combinedDocs.length > 0 || conflictCopiesToSave.length > 0) {
+      if (
+        filteredRemoteFolders.length > 0 ||
+        combinedDocs.length > 0 ||
+        conflictCopiesToSave.length > 0
+      ) {
         latestLibrary = await options.local.applyRemoteBatch({
-          folders: pulled.folders,
+          folders: filteredRemoteFolders,
           documents: combinedDocs,
           conflictCopies: conflictCopiesToSave,
           syncedAt: syncTimestamp,
@@ -514,9 +608,16 @@ export function createTauriCloudSyncLocalAdapter(): CloudSyncLocalAdapter {
       }
       return invoke<LocalSyncState>('get_sync_local_state')
     },
-    async markPushed(entityType, entityId, revision, syncedAt) {
+    async markPushed(entityType, entityId, revision, syncedAt, expectedQueuedAt, expectedChangeSeq) {
       if (!isTauri()) return
-      await invoke('mark_sync_pushed', { entityType, entityId, revision, syncedAt })
+      await invoke('mark_sync_pushed', {
+        entityType,
+        entityId,
+        revision,
+        syncedAt,
+        expectedQueuedAt: expectedQueuedAt ?? null,
+        expectedChangeSeq: expectedChangeSeq ?? null,
+      })
     },
     async markError(entityType, entityId, errorMessage) {
       if (!isTauri()) return
