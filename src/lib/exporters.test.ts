@@ -96,6 +96,59 @@ describe('PDF export', () => {
     expect(extracted).toContain('Este trecho ainda cabe no mesmo parágrafo')
   })
 
+  it('exports structured tables, blockquotes, and ordered lists cleanly to PDF', async () => {
+    const document: SummaryDocument = {
+      id: 'pdf-rich',
+      title: 'Resumo Rico PDF',
+      createdAt: '2026-12-26T10:00:00.000Z',
+      updatedAt: '2026-12-26T10:00:00.000Z',
+      blocks: [
+        {
+          id: 't1',
+          kind: 'text',
+          content: 'Prazos Processuais',
+          isTopic: true,
+          createdAt: '2026-12-26T10:00:01.000Z',
+          items: [
+            {
+              id: 'tbl',
+              kind: 'text',
+              content: 'Recurso Prazo Apelação 15 dias',
+              html: '<table><thead><tr><th>Recurso</th><th>Prazo</th></tr></thead><tbody><tr><td>Apelação</td><td>15 dias úteis</td></tr></tbody></table>',
+              createdAt: '2026-12-26T10:00:02.000Z',
+            },
+            {
+              id: 'q1',
+              kind: 'text',
+              content: 'Súmula vinculante aplicável',
+              html: '<blockquote>Súmula vinculante aplicável</blockquote>',
+              createdAt: '2026-12-26T10:00:03.000Z',
+            },
+            {
+              id: 'ol',
+              kind: 'text',
+              content: 'Interpor recurso Aguardar juízo',
+              html: '<ol><li>Interpor recurso</li><li>Aguardar juízo</li></ol>',
+              createdAt: '2026-12-26T10:00:04.000Z',
+            },
+          ],
+        },
+      ],
+    }
+
+    const bytes = await createPdfBytes(document)
+    const parsed = await getDocument({ data: bytes.slice() }).promise
+    const page = await parsed.getPage(1)
+    const content = await page.getTextContent()
+    const extracted = content.items.map((item) => ('str' in item ? item.str : '')).join(' ')
+
+    expect(extracted).toContain('Apelação')
+    expect(extracted).toContain('15 dias úteis')
+    expect(extracted).toContain('Súmula vinculante aplicável')
+    expect(extracted).toContain('1.')
+    expect(extracted).toContain('Interpor recurso')
+  })
+
   it('distributes words across the full line width when justifying paragraphs', () => {
     const widths: Record<string, number> = {
       ' ': 4,

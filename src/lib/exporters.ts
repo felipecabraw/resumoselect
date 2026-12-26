@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   HeadingLevel,
   HighlightColor,
@@ -7,7 +8,13 @@ import {
   PageOrientation,
   Packer,
   Paragraph,
+  ShadingType,
+  Table,
+  TableCell,
+  TableRow,
   TextRun,
+  UnderlineType,
+  WidthType,
 } from 'docx'
 import DOMPurify from 'dompurify'
 import { jsPDF } from 'jspdf'
@@ -166,17 +173,128 @@ function sanitizedHtml(html: string) {
       'font',
       'i',
       'li',
+      'mark',
       'ol',
       'p',
+      's',
       'span',
       'strong',
       'sub',
       'sup',
+      'table',
+      'tbody',
+      'td',
+      'th',
+      'thead',
+      'tr',
       'u',
       'ul',
     ],
-    ALLOWED_ATTR: ['color', 'style'],
+    ALLOWED_ATTR: ['color', 'colspan', 'data-color', 'rowspan', 'style'],
   })
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+}
+
+function stripTagsToText(html: string): string {
+  return decodeHtmlEntities(
+    html
+      .replace(/<br\s*\/?>/giu, '\n')
+      .replace(/<\/(?:p|div|li|tr|blockquote)>/giu, '\n')
+      .replace(/<[^>]+>/gu, ''),
+  )
+    .replace(/\u00a0/gu, ' ')
+    .replace(/[ \t]+\n/gu, '\n')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim()
+}
+
+type ParsedRichBlock =
+  | { kind: 'table'; rows: Array<{ isHeader: boolean; cells: string[] }> }
+  | { kind: 'blockquote'; text: string; html: string }
+  | { kind: 'ordered-list'; items: Array<{ text: string; html: string }> }
+  | { kind: 'bullet-list'; items: Array<{ text: string; html: string }> }
+  | { kind: 'paragraph'; text: string; html: string; align?: 'left' | 'center' | 'right' | 'justify' }
+
+function extractAlignment(html?: string): 'left' | 'center' | 'right' | 'justify' | undefined {
+  if (!html) return undefined
+  const match = html.match(/text-align\s*:\s*(left|center|right|justify)/iu)
+  const val = match?.[1]?.toLowerCase()
+  if (val === 'left' || val === 'center' || val === 'right' || val === 'justify') return val
+  return undefined
+}
+
+function parseRichHtmlBlock(html: string | undefined, fallbackText: string): ParsedRichBlock {
+  const trimmed = html?.trim() ?? ''
+  if (!trimmed) {
+    return { kind: 'paragraph', text: fallbackText, html: '' }
+  }
+
+  if (/^<table\b/iu.test(trimmed)) {
+    const rows: Array<{ isHeader: boolean; cells: string[] }> = []
+    const trMatches = trimmed.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/giu)
+    for (const trMatch of trMatches) {
+      const trInner = trMatch[1] ?? ''
+      const cellMatches = [...trInner.matchAll(/<(th|td)\b[^>]*>([\s\S]*?)<\/\1>/giu)]
+      if (!cellMatches.length) continue
+      const isHeader = cellMatches.every((m) => m[1]?.toLowerCase() === 'th')
+      const cells = cellMatches.map((m) => stripTagsToText(m[2] ?? ''))
+      rows.push({ isHeader, cells })
+    }
+    if (rows.length > 0) return { kind: 'table', rows }
+  }
+
+  if (/^<blockquote\b/iu.test(trimmed)) {
+    return {
+      kind: 'blockquote',
+      text: stripTagsToText(trimmed) || fallbackText,
+      html: trimmed,
+    }
+  }
+
+  if (/^<ol\b/iu.test(trimmed)) {
+    const items = [...trimmed.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/giu)]
+      .map((m) => ({
+        html: (m[1] ?? '').trim(),
+        text: stripTagsToText(m[1] ?? ''),
+      }))
+      .filter((item) => item.text.length > 0)
+    if (items.length > 0) return { kind: 'ordered-list', items }
+  }
+
+  if (/^<ul\b/iu.test(trimmed)) {
+    const items = [...trimmed.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/giu)]
+      .map((m) => ({
+        html: (m[1] ?? '').trim(),
+        text: stripTagsToText(m[1] ?? ''),
+      }))
+      .filter((item) => item.text.length > 0)
+    if (items.length > 0) return { kind: 'bullet-list', items }
+  }
+
+  return {
+    kind: 'paragraph',
+    text: fallbackText,
+    html: trimmed,
+    align: extractAlignment(trimmed),
+  }
+}
+
+function docxAlignmentFor(
+  align?: 'left' | 'center' | 'right' | 'justify',
+): (typeof AlignmentType)[keyof typeof AlignmentType] {
+  if (align === 'center') return AlignmentType.CENTER
+  if (align === 'right') return AlignmentType.RIGHT
+  if (align === 'left') return AlignmentType.LEFT
+  return AlignmentType.JUSTIFIED
 }
 
 function normalizeDocxColor(color: string | null) {
@@ -208,20 +326,37 @@ function normalizeDocxHighlight(color: string | null) {
 type DocxRunStyle = {
   bold?: boolean
   italics?: boolean
+  underline?: boolean
+  strike?: boolean
+  font?: string
   color?: string
   highlight?: (typeof HighlightColor)[keyof typeof HighlightColor]
 }
 
-function inheritedRunStyle(element: Element, parent: DocxRunStyle) {
+function normalizeDocxFont(fontFamily: string | null): string | undefined {
+  if (!fontFamily) return undefined
+  const first = fontFamily.split(',')[0]?.replace(/['"]/gu, '').trim()
+  return first || undefined
+}
+
+function inheritedRunStyle(element: Element, parent: DocxRunStyle): DocxRunStyle {
   const tag = element.tagName.toLowerCase()
   const style = (element as HTMLElement).style
   const weight = style.fontWeight
   const color = normalizeDocxColor(style.color || element.getAttribute('color'))
-  const highlight = normalizeDocxHighlight(style.backgroundColor)
+  const rawBg = style.backgroundColor || element.getAttribute('data-color')
+  const highlight =
+    tag === 'mark'
+      ? (rawBg ? normalizeDocxHighlight(rawBg) : HighlightColor.YELLOW)
+      : normalizeDocxHighlight(rawBg)
+  const font = normalizeDocxFont(style.fontFamily)
 
   return {
     bold: parent.bold || tag === 'b' || tag === 'strong' || Number.parseInt(weight, 10) >= 600 || weight === 'bold',
     italics: parent.italics || tag === 'i' || tag === 'em' || style.fontStyle === 'italic',
+    underline: parent.underline || tag === 'u' || style.textDecoration.includes('underline'),
+    strike: parent.strike || tag === 's' || style.textDecoration.includes('line-through'),
+    font: font ?? parent.font,
     color: color ?? parent.color,
     highlight: highlight ?? parent.highlight,
   }
@@ -230,7 +365,21 @@ function inheritedRunStyle(element: Element, parent: DocxRunStyle) {
 function nodeToRuns(node: Node, style: DocxRunStyle): TextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent?.replace(/[\s\u00a0]+/gu, ' ') ?? ''
-    return text ? [new TextRun({ text, bold: style.bold, italics: style.italics, color: style.color, highlight: style.highlight, size: 23, font: 'Aptos' })] : []
+    return text
+      ? [
+          new TextRun({
+            text,
+            bold: style.bold,
+            italics: style.italics,
+            underline: style.underline ? { type: UnderlineType.SINGLE } : undefined,
+            strike: style.strike,
+            color: style.color,
+            highlight: style.highlight,
+            size: 23,
+            font: style.font ?? 'Aptos',
+          }),
+        ]
+      : []
   }
 
   if (!(node instanceof Element)) return []
@@ -239,8 +388,155 @@ function nodeToRuns(node: Node, style: DocxRunStyle): TextRun[] {
   const nextStyle = inheritedRunStyle(node, style)
   const runs = Array.from(node.childNodes).flatMap((child) => nodeToRuns(child, nextStyle))
   return ['blockquote', 'div', 'li', 'ol', 'p', 'ul'].includes(node.tagName.toLowerCase())
-    ? [...runs, new TextRun({ text: ' ', size: 23, font: 'Aptos' })]
+    ? [...runs, new TextRun({ text: ' ', size: 23, font: nextStyle.font ?? 'Aptos' })]
     : runs
+}
+
+function htmlToDocxRuns(html: string | undefined, fallbackText: string, baseStyle: DocxRunStyle = {}): TextRun[] {
+  if (html && typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser()
+    const parsed = parser.parseFromString(sanitizedHtml(html), 'text/html')
+    const runs = Array.from(parsed.body.childNodes).flatMap((node) => nodeToRuns(node, baseStyle))
+    if (runs.length > 0) return runs
+  }
+  return [
+    new TextRun({
+      text: normalizeTextFlow(fallbackText),
+      bold: baseStyle.bold,
+      italics: baseStyle.italics,
+      underline: baseStyle.underline ? { type: UnderlineType.SINGLE } : undefined,
+      strike: baseStyle.strike,
+      color: baseStyle.color ?? '25302E',
+      highlight: baseStyle.highlight,
+      size: 23,
+      font: baseStyle.font ?? 'Aptos',
+    }),
+  ]
+}
+
+function createDocxTable(rows: Array<{ isHeader: boolean; cells: string[] }>): Table {
+  const columnCount = Math.max(1, ...rows.map((r) => r.cells.length))
+  const cellBorder = { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' }
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: rows.map(
+      (row) =>
+        new TableRow({
+          tableHeader: row.isHeader,
+          children: Array.from({ length: columnCount }, (_, index) => {
+            const value = row.cells[index] ?? ''
+            return new TableCell({
+              shading: row.isHeader
+                ? { type: ShadingType.CLEAR, color: 'auto', fill: 'E8F5F1' }
+                : undefined,
+              borders: {
+                top: cellBorder,
+                bottom: cellBorder,
+                left: cellBorder,
+                right: cellBorder,
+              },
+              margins: { top: 80, bottom: 80, left: 120, right: 120 },
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: value,
+                      bold: row.isHeader,
+                      size: 21,
+                      color: row.isHeader ? '17201F' : '25302E',
+                      font: 'Aptos',
+                    }),
+                  ],
+                  spacing: { before: 0, after: 0, line: 280 },
+                }),
+              ],
+            })
+          }),
+        }),
+    ),
+  })
+}
+
+function richBlockToDocxElements(
+  html: string | undefined,
+  fallbackText: string,
+  options: { asTopicBullet: boolean },
+): Array<Paragraph | Table> {
+  const parsed = parseRichHtmlBlock(html, fallbackText)
+
+  if (parsed.kind === 'table') {
+    return [
+      createDocxTable(parsed.rows),
+      new Paragraph({ children: [], spacing: { before: 0, after: 120 } }),
+    ]
+  }
+
+  if (parsed.kind === 'blockquote') {
+    return [
+      new Paragraph({
+        children: htmlToDocxRuns(parsed.html, parsed.text, { italics: true, color: '334155' }),
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: options.asTopicBullet ? 720 : 420, right: 240 },
+        shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F4FAF8' },
+        border: {
+          left: { color: '0F8A7B', size: 18, space: 10, style: BorderStyle.SINGLE },
+        },
+        spacing: { before: 80, after: 120, line: 330 },
+      }),
+    ]
+  }
+
+  if (parsed.kind === 'ordered-list') {
+    return parsed.items.map(
+      (item, index) =>
+        new Paragraph({
+          children: [
+            new TextRun({ text: `${index + 1}. `, bold: true, size: 23, color: '0F8A7B', font: 'Aptos' }),
+            ...htmlToDocxRuns(item.html, item.text),
+          ],
+          alignment: AlignmentType.JUSTIFIED,
+          indent: { left: options.asTopicBullet ? 840 : 540, hanging: 300 },
+          spacing: { before: 0, after: 80, line: 330 },
+        }),
+    )
+  }
+
+  if (parsed.kind === 'bullet-list') {
+    return parsed.items.map(
+      (item) =>
+        new Paragraph({
+          children: htmlToDocxRuns(item.html, item.text),
+          bullet: { level: 0 },
+          alignment: AlignmentType.JUSTIFIED,
+          indent: { left: 720, hanging: 360 },
+          spacing: { before: 0, after: 80, line: 330 },
+        }),
+    )
+  }
+
+  if (options.asTopicBullet) {
+    return [
+      new Paragraph({
+        children: htmlToDocxRuns(parsed.html, parsed.text),
+        bullet: { level: 0 },
+        alignment: docxAlignmentFor(parsed.align),
+        spacing: { before: 0, after: 80, line: 330 },
+        indent: { left: 720, hanging: 360 },
+      }),
+    ]
+  }
+
+  if (!parsed.html) {
+    return createPlainTextParagraphs(parsed.text)
+  }
+
+  return [
+    new Paragraph({
+      children: htmlToDocxRuns(parsed.html, parsed.text),
+      alignment: docxAlignmentFor(parsed.align),
+      spacing: { before: 120, after: 220, line: 330 },
+    }),
+  ]
 }
 
 function topicLabel(topicNumber: number, topicStyle: TopicStyle = 'numeric') {
@@ -326,11 +622,11 @@ function createPlainTextParagraphs(text: string) {
 }
 
 async function createTopicContentParagraphs(items: NonNullable<Extract<CaptureBlock, { kind: 'text' }>['items']>) {
-  const paragraphs: Paragraph[] = []
+  const elements: Array<Paragraph | Table> = []
   for (const item of items) {
     if (item.kind === 'image') {
       const prepared = await prepareImageForExport(item)
-      paragraphs.push(new Paragraph({
+      elements.push(new Paragraph({
         children: [new ImageRun({
           data: await dataUrlToArrayBuffer(prepared.src),
           type: 'png',
@@ -341,7 +637,7 @@ async function createTopicContentParagraphs(items: NonNullable<Extract<CaptureBl
         indent: { left: 420 },
       }))
       if (item.caption?.trim()) {
-        paragraphs.push(new Paragraph({
+        elements.push(new Paragraph({
           children: [new TextRun({ text: item.caption.trim(), italics: true, size: 19, color: '66736F', font: 'Aptos' })],
           alignment: AlignmentType.CENTER,
           spacing: { after: 120 },
@@ -350,28 +646,13 @@ async function createTopicContentParagraphs(items: NonNullable<Extract<CaptureBl
       }
       continue
     }
-    let children: TextRun[] = []
-    if (item.html) {
-      const parser = new DOMParser()
-      const parsed = parser.parseFromString(sanitizedHtml(item.html), 'text/html')
-      children = Array.from(parsed.body.childNodes).flatMap((node) => nodeToRuns(node, {}))
-    }
-    if (children.length === 0) {
-      children = [new TextRun({ text: normalizeTextFlow(item.content), size: 23, color: '25302E', font: 'Aptos' })]
-    }
-    paragraphs.push(new Paragraph({
-      children,
-      bullet: { level: 0 },
-      alignment: AlignmentType.JUSTIFIED,
-      spacing: { before: 0, after: 80, line: 330 },
-      indent: { left: 720, hanging: 360 },
-    }))
+    elements.push(...richBlockToDocxElements(item.html, item.content, { asTopicBullet: true }))
   }
-  return paragraphs
+  return elements
 }
 
 export async function createDocxBytes(document: SummaryDocument, topicStyle: TopicStyle = 'numeric') {
-  const children: Paragraph[] = [
+  const children: Array<Paragraph | Table> = [
     new Paragraph({
       children: [
         new TextRun({
@@ -421,7 +702,7 @@ export async function createDocxBytes(document: SummaryDocument, topicStyle: Top
         continue
       }
 
-      children.push(...createPlainTextParagraphs(block.content))
+      children.push(...richBlockToDocxElements(block.html, block.content, { asTopicBullet: false }))
       continue
     }
 
@@ -693,6 +974,127 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
     addText('Nenhum conteúdo capturado.', { style: 'italic', color: [102, 115, 111] })
   }
 
+  const addBlockquote = (value: string, indent = 0) => {
+    const size = 10.8
+    const lineHeight = 16
+    const boxX = pdfMargin + indent
+    const boxWidth = contentWidth - indent
+    const textX = boxX + 14
+    const textWidth = boxWidth - 22
+    pdf.setFont('NotoSans', 'italic')
+    pdf.setFontSize(size)
+    const lines = textLines(value).flatMap((p) => pdf.splitTextToSize(p || ' ', textWidth) as string[])
+    const boxHeight = Math.max(28, lines.length * lineHeight + 14)
+    ensureSpace(boxHeight + 10)
+    pdf.setFillColor(244, 250, 248)
+    pdf.roundedRect(boxX, cursorY, boxWidth, boxHeight, 4, 4, 'F')
+    pdf.setFillColor(15, 138, 123)
+    pdf.rect(boxX, cursorY, 3.5, boxHeight, 'F')
+    pdf.setTextColor(51, 65, 85)
+    lines.forEach((line, index) => {
+      pdf.text(line, textX, cursorY + 14 + index * lineHeight)
+    })
+    cursorY += boxHeight + 10
+  }
+
+  const addOrderedList = (items: Array<{ text: string; html: string }>, indent = 16) => {
+    const size = 11.2
+    const lineHeight = 16.4
+    const numX = pdfMargin + indent
+    const textX = numX + 20
+    const textWidth = contentWidth - indent - 26
+    items.forEach((entry, itemIndex) => {
+      const appearance = pdfTextAppearance(entry.html)
+      pdf.setFont('NotoSans', appearance.style ?? 'normal')
+      pdf.setFontSize(size)
+      const [red, green, blue] = appearance.color ?? [37, 48, 46]
+      const lines = pdf.splitTextToSize(normalizeTextFlow(entry.text) || ' ', textWidth) as string[]
+      lines.forEach((line, lineIndex) => {
+        ensureSpace(lineHeight)
+        if (lineIndex === 0) {
+          pdf.setFont('NotoSans', 'bold')
+          pdf.setTextColor(15, 138, 123)
+          pdf.text(`${itemIndex + 1}.`, numX, cursorY)
+          pdf.setFont('NotoSans', appearance.style ?? 'normal')
+          pdf.setTextColor(red, green, blue)
+        }
+        const justify = lineIndex < lines.length - 1 && line.trim().includes(' ')
+        drawTextLine(line, textX, cursorY, textWidth, justify)
+        cursorY += lineHeight
+      })
+      cursorY += 4
+    })
+    cursorY += 4
+  }
+
+  const addPdfTable = (rows: Array<{ isHeader: boolean; cells: string[] }>, indent = 0) => {
+    const colCount = Math.max(1, ...rows.map((r) => r.cells.length))
+    const tableX = pdfMargin + indent
+    const tableWidth = contentWidth - indent
+    const colWidth = tableWidth / colCount
+    const cellPadX = 6
+    const cellPadY = 6
+    const lineHeight = 13.5
+
+    for (const row of rows) {
+      pdf.setFont('NotoSans', row.isHeader ? 'bold' : 'normal')
+      pdf.setFontSize(9.8)
+      const wrappedCells = Array.from({ length: colCount }, (_, colIdx) => {
+        const text = row.cells[colIdx] ?? ''
+        return pdf.splitTextToSize(text || ' ', Math.max(24, colWidth - cellPadX * 2)) as string[]
+      })
+      const maxLines = Math.max(1, ...wrappedCells.map((lines) => lines.length))
+      const rowHeight = maxLines * lineHeight + cellPadY * 2
+      ensureSpace(rowHeight + 4)
+
+      for (let colIdx = 0; colIdx < colCount; colIdx += 1) {
+        const x = tableX + colIdx * colWidth
+        pdf.setDrawColor(203, 213, 225)
+        if (row.isHeader) {
+          pdf.setFillColor(232, 245, 241)
+          pdf.rect(x, cursorY, colWidth, rowHeight, 'FD')
+          pdf.setTextColor(23, 32, 31)
+        } else {
+          pdf.rect(x, cursorY, colWidth, rowHeight, 'S')
+          pdf.setTextColor(37, 48, 46)
+        }
+        const cellLines = wrappedCells[colIdx] ?? []
+        cellLines.forEach((line, lineIdx) => {
+          pdf.text(line, x + cellPadX, cursorY + cellPadY + 9 + lineIdx * lineHeight)
+        })
+      }
+      cursorY += rowHeight
+    }
+    cursorY += 10
+  }
+
+  const addRichPdfItem = (html: string | undefined, content: string, asTopicBullet: boolean) => {
+    const parsed = parseRichHtmlBlock(html, content)
+    if (parsed.kind === 'table') {
+      addPdfTable(parsed.rows, asTopicBullet ? 16 : 0)
+      return
+    }
+    if (parsed.kind === 'blockquote') {
+      addBlockquote(parsed.text, asTopicBullet ? 16 : 0)
+      return
+    }
+    if (parsed.kind === 'ordered-list') {
+      addOrderedList(parsed.items, asTopicBullet ? 18 : 12)
+      return
+    }
+    if (parsed.kind === 'bullet-list') {
+      for (const item of parsed.items) {
+        addBulletText(item.text, pdfTextAppearance(item.html))
+      }
+      return
+    }
+    if (asTopicBullet) {
+      addBulletText(parsed.text, pdfTextAppearance(parsed.html))
+    } else {
+      addText(parsed.text, { ...pdfTextAppearance(parsed.html), after: 12, justify: parsed.align !== 'left' && parsed.align !== 'center' && parsed.align !== 'right' })
+    }
+  }
+
   let topicCount = 0
   for (const block of document.blocks) {
     if (block.kind === 'image') {
@@ -700,7 +1102,7 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
       continue
     }
     if (!block.isTopic) {
-      addText(block.content, { ...pdfTextAppearance(block.html), after: 12, justify: true })
+      addRichPdfItem(block.html, block.content, false)
       continue
     }
 
@@ -709,7 +1111,7 @@ export async function createPdfBytes(document: SummaryDocument, topicStyle: Topi
     addTopicHeading(topicCount, block.content, topicAppearance)
     for (const item of block.items ?? []) {
       if (item.kind === 'image') await addImage(item, 24)
-      else addBulletText(item.content, pdfTextAppearance(item.html))
+      else addRichPdfItem(item.html, item.content, true)
     }
     cursorY += 8
   }

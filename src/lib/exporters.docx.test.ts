@@ -63,4 +63,57 @@ describe('DOCX export', () => {
     expect(xml).not.toContain('<w:br')
     expect(Object.keys(zip.files).some((path) => path.startsWith('word/media/'))).toBe(true)
   })
+
+  it('exports native Word tables, blockquotes, ordered lists, underline, and highlights cleanly', async () => {
+    const document: SummaryDocument = {
+      id: 'docx-rich-test',
+      title: 'Resumo Avançado',
+      createdAt: '2026-12-26T10:00:00.000Z',
+      updatedAt: '2026-12-26T10:00:00.000Z',
+      blocks: [
+        {
+          id: 'topic-1',
+          kind: 'text',
+          content: 'Remédios Constitucionais',
+          isTopic: true,
+          createdAt: '2026-12-26T10:00:01.000Z',
+          items: [
+            {
+              id: 'tbl-1',
+              kind: 'text',
+              content: 'Remédio Objeto MS Direito líquido',
+              html: '<table><thead><tr><th>Remédio</th><th>Objeto</th></tr></thead><tbody><tr><td>MS</td><td>Direito líquido e certo</td></tr></tbody></table>',
+              createdAt: '2026-12-26T10:00:02.000Z',
+            },
+            {
+              id: 'quote-1',
+              kind: 'text',
+              content: 'Art. 5º, LXIX da CF/88',
+              html: '<blockquote><p><u>Art. 5º, LXIX</u> da <mark data-color="#fef08a">CF/88</mark></p></blockquote>',
+              createdAt: '2026-12-26T10:00:03.000Z',
+            },
+            {
+              id: 'ol-1',
+              kind: 'text',
+              content: 'Primeiro passo Segundo passo',
+              html: '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>',
+              createdAt: '2026-12-26T10:00:04.000Z',
+            },
+          ],
+        },
+      ],
+    }
+
+    const bytes = await createDocxBytes(document)
+    const zip = await JSZip.loadAsync(bytes)
+    const xml = await zip.file('word/document.xml')?.async('string')
+
+    expect(xml).toContain('<w:tbl>')
+    expect(xml).toContain('Direito líquido e certo')
+    expect(xml).toContain('w:fill="F4FAF8"')
+    expect(xml).toContain('<w:u w:val="single"/>')
+    expect(xml).toContain('<w:highlight w:val="yellow"/>')
+    expect(xml).toContain('1. ')
+    expect(xml).toContain('2. ')
+  })
 })
