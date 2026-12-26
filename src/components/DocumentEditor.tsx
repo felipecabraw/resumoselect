@@ -21,7 +21,7 @@ import {
   TextT,
   Trash,
 } from '@phosphor-icons/react'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 
 import type { CaptureBlock, SummaryDocument, TopicContentItem } from '../types'
@@ -126,10 +126,41 @@ export function DocumentEditor({
     documentId: null,
     blockIds: [],
   })
-  const mergeSelection =
-    mergeSelectionState.documentId === (document?.id ?? null)
-      ? mergeSelectionState.blockIds
-      : []
+  const mergeSelection = useMemo(
+    () =>
+      mergeSelectionState.documentId === (document?.id ?? null)
+        ? mergeSelectionState.blockIds
+        : [],
+    [document?.id, mergeSelectionState.blockIds, mergeSelectionState.documentId],
+  )
+
+  const mergeSelectionRef = useRef(mergeSelection)
+  useEffect(() => {
+    mergeSelectionRef.current = mergeSelection
+  }, [mergeSelection])
+
+  const handleMergeSelection = useCallback(
+    (blockId: string) => {
+      if (!document) return
+      const activeIds = mergeSelectionRef.current
+      if (activeIds.includes(blockId)) {
+        if (activeIds.length >= 2 && onMergeBlocks(activeIds)) {
+          setMergeSelectionState({ documentId: document.id, blockIds: [] })
+        } else if (activeIds.length === 1) {
+          setMergeSelectionState({ documentId: document.id, blockIds: [] })
+        }
+        return
+      }
+      setMergeSelectionState((current) => ({
+        documentId: document.id,
+        blockIds: [
+          ...(current.documentId === document.id ? current.blockIds : []),
+          blockId,
+        ],
+      }))
+    },
+    [document, onMergeBlocks],
+  )
 
   const navigateMatch = useCallback((direction: -1 | 1 = 1) => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
@@ -289,23 +320,7 @@ export function DocumentEditor({
                     onImageLoad={scrollToLatestBlock}
                     mergeSelected={mergeSelection.includes(block.id)}
                     mergeSelectionCount={mergeSelection.length}
-                    onMergeSelection={(blockId) => {
-                      if (mergeSelection.includes(blockId)) {
-                        if (mergeSelection.length >= 2 && onMergeBlocks(mergeSelection)) {
-                          setMergeSelectionState({ documentId: document.id, blockIds: [] })
-                        } else if (mergeSelection.length === 1) {
-                          setMergeSelectionState({ documentId: document.id, blockIds: [] })
-                        }
-                        return
-                      }
-                      setMergeSelectionState((current) => ({
-                        documentId: document.id,
-                        blockIds: [
-                          ...(current.documentId === document.id ? current.blockIds : []),
-                          blockId,
-                        ],
-                      }))
-                    }}
+                    onMergeSelection={handleMergeSelection}
                     onMoveBlock={onMoveBlock}
                     onUpdateBlock={onUpdateBlock}
                     onUpdateTopicItem={onUpdateTopicItem}
@@ -358,7 +373,7 @@ type BlockProps = {
   onRecognizeImage: (blockId: string, itemId: string | undefined, src: string) => void
 }
 
-function CaptureBlockView({
+const CaptureBlockView = memo(function CaptureBlockView({
   block,
   readOnly,
   index,
@@ -557,7 +572,7 @@ function CaptureBlockView({
       )}
     </article>
   )
-}
+})
 
 function topicTone(topicNumber: number) {
   return ((topicNumber - 1) % 4) + 1

@@ -17,15 +17,9 @@ import { CloudSyncDialog } from './components/CloudSyncDialog'
 import { PixSupportDialog } from './components/PixSupportDialog'
 import { AnnouncementsDialog } from './components/AnnouncementsDialog'
 import { GlobalSearchDialog } from './components/GlobalSearchDialog'
-import {
-  BUILTIN_RELEASE_ANNOUNCEMENTS,
-  countUnreadAnnouncements,
-  fetchPublishedAnnouncements,
-  mergeAnnouncements,
-  readSeenAnnouncementIds,
-  writeSeenAnnouncementIds,
-  type AnnouncementItem,
-} from './lib/announcements'
+import { useAnnouncements } from './hooks/useAnnouncements'
+import { useAppUpdater, type UpdateNotice as AppUpdateNotice } from './hooks/useAppUpdater'
+import { useThemePreference } from './hooks/useThemePreference'
 import {
   openExternalSupportUrl,
   SUPPORT_EMAIL,
@@ -100,13 +94,7 @@ import {
   saveLocalDocuments,
   saveLocalPreferences,
 } from './lib/storage'
-import {
-  checkForAppUpdate,
-  type AvailableUpdate,
-  type UpdateProgress,
-  type UpdateStatus,
-} from './lib/updater'
-import { prepareForUpdate } from './lib/updateSafety'
+import type { AvailableUpdate, UpdateProgress } from './lib/updater'
 import { automaticBackupDelayMs, formatAutomaticBackupTimestamp, runAutomaticBackupCycle } from './lib/automaticBackup'
 import type { AppPreferences, CaptureBlock, SaveState, ShortcutAction, ShortcutSettings, SummaryDocument, TopicContentItem } from './types'
 import './index.css'
@@ -167,11 +155,6 @@ type DeletedOperation =
 type EditorHistory = {
   past: SummaryDocument[]
   future: SummaryDocument[]
-}
-type UpdateNotice = {
-  tone: 'success' | 'info' | 'error'
-  title: string
-  message: string
 }
 
 const FREE_MIT_CAPABILITIES = capabilitiesFor('launch_free')
@@ -241,11 +224,6 @@ function App() {
   const [previewTheme, setPreviewTheme] = useState<AppPreferences['theme'] | null>(null)
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false)
   const [infoDialog, setInfoDialog] = useState<'about' | 'help' | 'legal' | null>(null)
-  const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null)
-  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false)
-  const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('idle')
-  const [updateNotice, setUpdateNotice] = useState<UpdateNotice | null>(null)
   const [selectedItem, setSelectedItem] = useState<{ blockId: string; itemId?: string } | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [editorHistoryState, setEditorHistoryState] = useState({ canUndo: false, canRedo: false })
@@ -256,7 +234,6 @@ function App() {
   const [history, setHistory] = useState<SummaryDocument[] | null>(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const [historyDocumentId, setHistoryDocumentId] = useState<string | null>(null)
-  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
   const [isTrashOpen, setIsTrashOpen] = useState(false)
   const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false)
@@ -264,40 +241,8 @@ function App() {
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isPixSupportOpen, setIsPixSupportOpen] = useState(false)
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false)
-  const [isAnnouncementsOpen, setIsAnnouncementsOpen] = useState(false)
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() =>
-    mergeAnnouncements([], BUILTIN_RELEASE_ANNOUNCEMENTS),
-  )
-  const [announcementsLoading, setAnnouncementsLoading] = useState(false)
-  const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<Set<string>>(() =>
-    readSeenAnnouncementIds(),
-  )
-  const [openingUnreadIds, setOpeningUnreadIds] = useState<Set<string>>(() => new Set())
-
-  const refreshAnnouncements = useCallback(async () => {
-    setAnnouncementsLoading(true)
-    try {
-      const remote = await fetchPublishedAnnouncements(30)
-      setAnnouncements(mergeAnnouncements(remote, BUILTIN_RELEASE_ANNOUNCEMENTS))
-    } finally {
-      setAnnouncementsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    void fetchPublishedAnnouncements(30).then((remote) => {
-      if (active) setAnnouncements(mergeAnnouncements(remote, BUILTIN_RELEASE_ANNOUNCEMENTS))
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const unreadAnnouncementsCount = useMemo(
-    () => countUnreadAnnouncements(announcements, seenAnnouncementIds),
-    [announcements, seenAnnouncementIds],
-  )
+  const announcementsHook = useAnnouncements()
+  const { isDark } = useThemePreference(preferences.theme, previewTheme)
 
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
@@ -310,17 +255,6 @@ function App() {
     return () => window.removeEventListener('keydown', onGlobalKeyDown)
   }, [])
 
-  const openAnnouncements = useCallback(() => {
-    const unread = new Set(
-      announcements.filter((item) => !seenAnnouncementIds.has(item.id)).map((item) => item.id),
-    )
-    setOpeningUnreadIds(unread)
-    setIsAnnouncementsOpen(true)
-    const nextSeen = new Set([...seenAnnouncementIds, ...announcements.map((item) => item.id)])
-    setSeenAnnouncementIds(nextSeen)
-    writeSeenAnnouncementIds(nextSeen)
-    void refreshAnnouncements()
-  }, [announcements, refreshAnnouncements, seenAnnouncementIds])
   const openPixSupport = useCallback((origin: 'menu' | 'header' | 'sidebar') => {
     setIsPixSupportOpen(true)
     void trackDesktopEvent('pix_button_click', { origin })
@@ -502,35 +436,11 @@ function App() {
     setStatus(`${ids.length} resumo(s) local(is) copiado(s) para sua conta e sincronizados.`)
   }, [applyLibraryState, runCloudSync])
 
-  const installUpdate = useCallback(async (update: AvailableUpdate) => {
-    setIsInstallingUpdate(true)
-    setUpdateStatus('downloading')
-    setUpdateProgress({ phase: 'started', downloadedBytes: 0 })
-
-    try {
-      await prepareForUpdate({
-        hasDocuments: documentsRef.current.length > 0,
-        flush: flushPendingDocuments,
-        backup: () => runRecoverySnapshotBackup(documentsRef.current, foldersRef.current),
-      })
-      await update.install((progress) => {
-        setUpdateProgress(progress)
-        if (progress.phase === 'finished') setUpdateStatus('ready')
-      })
-      setUpdateStatus('ready')
-      setIsInstallingUpdate(false)
-    } catch {
-      setIsInstallingUpdate(false)
-      setUpdateStatus('error')
-      setUpdateProgress(null)
-      setUpdateNotice({
-        tone: 'error',
-        title: 'Atualização não concluída',
-        message: 'O aplicativo permanece aberto. Tente novamente pelo botão de atualização.',
-      })
-      setIsUpdateDialogOpen(true)
-    }
-  }, [flushPendingDocuments])
+  const updater = useAppUpdater({
+    documentsRef,
+    foldersRef,
+    flushPendingDocuments,
+  })
 
   const activeDocument = useMemo(
     () => documents.find((document) => document.id === activeId) ?? null,
@@ -731,52 +641,6 @@ function App() {
     preferences.shortcutsEnabled,
   ])
 
-  const checkUpdates = useCallback(async (silent = false) => {
-    if (!silent) setUpdateNotice(null)
-    setUpdateStatus('checking')
-    try {
-      const update = await checkForAppUpdate()
-      setAvailableUpdate(update)
-      if (!update) {
-        setUpdateStatus('idle')
-      }
-      if (update) {
-        setUpdateStatus('available')
-        setUpdateNotice({
-          tone: 'info',
-          title: 'Atualização disponível',
-          message: `A versão ${update.version} está pronta. Abra o controle de atualização para escolher quando baixar.`,
-        })
-      } else if (!silent) {
-        setUpdateNotice({
-          tone: 'success',
-          title: 'Aplicativo atualizado',
-          message: 'Você já está usando a versão mais recente.',
-        })
-      }
-    } catch {
-      setUpdateStatus('error')
-      if (!silent) {
-        setUpdateNotice({
-          tone: 'error',
-          title: 'Não foi possível verificar',
-          message: 'Confira sua conexão e tente novamente.',
-        })
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!updateNotice) return
-    const timer = window.setTimeout(() => setUpdateNotice(null), 5600)
-    return () => window.clearTimeout(timer)
-  }, [updateNotice])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void checkUpdates(true) }, 2500)
-    return () => window.clearTimeout(timer)
-  }, [checkUpdates])
-
   useEffect(() => {
     if (!isHydrated) return
     if (!documents.length) {
@@ -855,19 +719,6 @@ function App() {
     }, delay)
     return () => window.clearTimeout(timer)
   }, [flushPendingDocuments, isHydrated, preferences.autoBackupEnabled, preferences.autoBackupIntervalHours, preferences.lastAutoBackupAt])
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const applyTheme = () => {
-      const selectedTheme = previewTheme ?? preferences.theme
-      const resolved = selectedTheme === 'system' ? (media.matches ? 'dark' : 'light') : selectedTheme
-      document.documentElement.dataset.theme = resolved
-      document.documentElement.dataset.themePreference = selectedTheme
-    }
-    applyTheme()
-    media.addEventListener('change', applyTheme)
-    return () => media.removeEventListener('change', applyTheme)
-  }, [preferences.theme, previewTheme])
 
   const updateDocument = useCallback((id: string, updater: (document: SummaryDocument) => SummaryDocument) => {
     if (libraryMutationRef.current) {
@@ -2009,12 +1860,12 @@ function App() {
       {isDriveOpen && <DriveDialog onClose={() => setIsDriveOpen(false)} prepareFile={prepareDriveFile} />}
       <PixSupportDialog open={isPixSupportOpen} onClose={() => setIsPixSupportOpen(false)} />
       <AnnouncementsDialog
-        open={isAnnouncementsOpen}
-        items={announcements}
-        unreadIds={openingUnreadIds}
-        loading={announcementsLoading}
-        onRefresh={() => { void refreshAnnouncements() }}
-        onClose={() => setIsAnnouncementsOpen(false)}
+        open={announcementsHook.isOpen}
+        items={announcementsHook.items}
+        unreadIds={announcementsHook.openingUnreadIds}
+        loading={announcementsHook.loading}
+        onRefresh={() => { void announcementsHook.refresh() }}
+        onClose={announcementsHook.close}
       />
       <GlobalSearchDialog
         open={isGlobalSearchOpen}
@@ -2102,16 +1953,12 @@ function App() {
         quickControls={{
           showSidebar: preferences.showSidebar,
           showInspector: preferences.showInspector,
-          isDark:
-            preferences.theme === 'dark'
-            || (preferences.theme === 'system'
-              && typeof window !== 'undefined'
-              && window.matchMedia?.('(prefers-color-scheme: dark)').matches),
+          isDark,
           isSignedIn: Boolean(commercialAccess.userId),
-          unreadAnnouncementsCount,
+          unreadAnnouncementsCount: announcementsHook.unreadCount,
           onOpenAccount: () => setIsAccessOpen(true),
           onOpenPixSupport: () => openPixSupport('header'),
-          onOpenAnnouncements: openAnnouncements,
+          onOpenAnnouncements: announcementsHook.open,
           onToggleSidebar: () =>
             setPreferences((current) => ({ ...current, showSidebar: !current.showSidebar })),
           onToggleInspector: () =>
@@ -2172,10 +2019,10 @@ function App() {
         onRename={handleRenameDocument}
         onSelect={handleSelectDocument}
         readOnly={!commercialAccess.capabilities.edit}
-        onCheckUpdate={() => { void checkUpdates() }}
-        onOpenUpdate={() => setIsUpdateDialogOpen(true)}
-        updateStatus={updateStatus}
-        updateVersion={availableUpdate?.version ?? null}
+        onCheckUpdate={() => { void updater.checkUpdates() }}
+        onOpenUpdate={() => updater.setIsUpdateDialogOpen(true)}
+        updateStatus={updater.updateStatus}
+        updateVersion={updater.availableUpdate?.version ?? null}
         cloudSync={cloudSyncSnapshot}
         onOpenCloudSync={() => setIsCloudSyncOpen(true)}
         onOpenAccount={() => setIsAccessOpen(true)}
@@ -2312,7 +2159,7 @@ function App() {
       )}
       </div>
 
-      {updateNotice && <UpdateNotice notice={updateNotice} onClose={() => setUpdateNotice(null)} />}
+      {updater.updateNotice && <UpdateNotice notice={updater.updateNotice} onClose={() => updater.setUpdateNotice(null)} />}
       {infoDialog && <InfoDialog kind={infoDialog} onClose={() => setInfoDialog(null)} />}
       {deletedSnapshot && (
         <div className="undo-toast" role="status" aria-live="polite">
@@ -2352,27 +2199,15 @@ function App() {
         />
       )}
       {isNewDocumentOpen && <NewDocumentDialog onClose={() => setIsNewDocumentOpen(false)} onCreate={(template) => { void handleCreateDocument(template) }} />}
-      {availableUpdate && isUpdateDialogOpen && (
+      {updater.availableUpdate && updater.isUpdateDialogOpen && (
         <UpdateDialog
-          update={availableUpdate}
-          progress={updateProgress}
-          installing={isInstallingUpdate}
-          ready={updateStatus === 'ready'}
-          onClose={() => { if (!isInstallingUpdate) setIsUpdateDialogOpen(false) }}
-          onInstall={() => { void installUpdate(availableUpdate) }}
-          onRestart={async () => {
-            try {
-              await flushPendingDocuments()
-              await availableUpdate.restart()
-            } catch (error) {
-              setUpdateStatus('error')
-              setUpdateNotice({
-                tone: 'error',
-                title: 'Não foi possível reiniciar',
-                message: errorMessage(error, 'Tente reiniciar o aplicativo novamente.'),
-              })
-            }
-          }}
+          update={updater.availableUpdate}
+          progress={updater.updateProgress}
+          installing={updater.isInstallingUpdate}
+          ready={updater.updateStatus === 'ready'}
+          onClose={() => { if (!updater.isInstallingUpdate) updater.setIsUpdateDialogOpen(false) }}
+          onInstall={() => { if (updater.availableUpdate) void updater.installUpdate(updater.availableUpdate) }}
+          onRestart={() => { if (updater.availableUpdate) void updater.restartUpdate(updater.availableUpdate) }}
         />
       )}
     </div>
@@ -2381,7 +2216,7 @@ function App() {
 
 export default App
 
-function UpdateNotice({ notice, onClose }: { notice: UpdateNotice; onClose: () => void }) {
+function UpdateNotice({ notice, onClose }: { notice: AppUpdateNotice; onClose: () => void }) {
   const Icon = notice.tone === 'error'
     ? CircleAlert
     : CheckCircle2

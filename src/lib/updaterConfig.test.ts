@@ -88,10 +88,12 @@ describe('signed updater configuration', () => {
   })
 
   it('requires explicit user confirmation before installing a startup update', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/App.tsx'), 'utf8')
+    const appSource = await readFile(resolve(process.cwd(), 'src/App.tsx'), 'utf8')
+    const hookSource = await readFile(resolve(process.cwd(), 'src/hooks/useAppUpdater.ts'), 'utf8')
+    const combined = `${appSource}\n${hookSource}`
 
-    expect(source).toContain("setUpdateStatus('available')")
-    expect(source).toContain('Atualização disponível')
-    expect(source).not.toContain('await installUpdate(update, true)')
+    expect(combined).toContain("setUpdateStatus('available')")
+    expect(combined).toContain('Atualização disponível')
+    expect(combined).not.toContain('await installUpdate(update, true)')
   })
 })
