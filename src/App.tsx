@@ -16,6 +16,7 @@ import { DriveDialog } from './components/DriveDialog'
 import { CloudSyncDialog } from './components/CloudSyncDialog'
 import { PixSupportDialog } from './components/PixSupportDialog'
 import { AnnouncementsDialog } from './components/AnnouncementsDialog'
+import { GlobalSearchDialog } from './components/GlobalSearchDialog'
 import {
   BUILTIN_RELEASE_ANNOUNCEMENTS,
   countUnreadAnnouncements,
@@ -262,6 +263,7 @@ function App() {
   const [commercialAccess, setCommercialAccess] = useState(FREE_DEFAULT_ACCESS)
   const [isAccessOpen, setIsAccessOpen] = useState(false)
   const [isPixSupportOpen, setIsPixSupportOpen] = useState(false)
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false)
   const [isAnnouncementsOpen, setIsAnnouncementsOpen] = useState(false)
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() =>
     mergeAnnouncements([], BUILTIN_RELEASE_ANNOUNCEMENTS),
@@ -296,6 +298,17 @@ function App() {
     () => countUnreadAnnouncements(announcements, seenAnnouncementIds),
     [announcements, seenAnnouncementIds],
   )
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setIsGlobalSearchOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onGlobalKeyDown)
+    return () => window.removeEventListener('keydown', onGlobalKeyDown)
+  }, [])
 
   const openAnnouncements = useCallback(() => {
     const unread = new Set(
@@ -1948,6 +1961,7 @@ function App() {
       { label: 'Mover item para baixo', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleMoveTopicItem(selectedItem.blockId, selectedItem.itemId, 1); else handleMoveBlock(selectedItem.blockId, 1) }, disabled: !selectedItem || !commercialAccess.capabilities.edit },
       { label: 'Excluir item selecionado', onSelect: () => { if (!selectedItem) return; if (selectedItem.itemId) handleDeleteTopicItem(selectedItem.blockId, selectedItem.itemId); else handleDeleteBlock(selectedItem.blockId); setSelectedItem(null) }, disabled: !selectedItem || !commercialAccess.capabilities.delete },
       { label: 'Localizar no documento', onSelect: () => document.querySelector<HTMLTextAreaElement>('.paper-scroll textarea')?.focus(), disabled: !activeDocument },
+      { label: 'Busca global na biblioteca (Ctrl + K)', onSelect: () => setIsGlobalSearchOpen(true), disabled: documents.length === 0 },
     ]},
     { label: 'Ferramentas', actions: [
       { label: 'Capturar texto', onSelect: () => { void handleCaptureText() }, disabled: !activeDocument || !commercialAccess.capabilities.capture },
@@ -2001,6 +2015,16 @@ function App() {
         loading={announcementsLoading}
         onRefresh={() => { void refreshAnnouncements() }}
         onClose={() => setIsAnnouncementsOpen(false)}
+      />
+      <GlobalSearchDialog
+        open={isGlobalSearchOpen}
+        documents={documents}
+        folders={folders}
+        onSelectDocument={(id) => {
+          setActiveId(id)
+          setSelectedItem(null)
+        }}
+        onClose={() => setIsGlobalSearchOpen(false)}
       />
       <CloudSyncDialog
         open={isCloudSyncOpen}
@@ -2201,6 +2225,48 @@ function App() {
           readOnly={!commercialAccess.capabilities.edit}
           onSelectItem={(blockId, itemId) => setSelectedItem({ blockId, itemId })}
           onCreateDocument={() => commercialAccess.capabilities.create ? setIsNewDocumentOpen(true) : setIsAccessOpen(true)}
+          onCreateGuidedSample={() => {
+            const now = new Date().toISOString()
+            const sampleDoc: SummaryDocument = {
+              id: uuid(),
+              title: 'Guia Rápido — Meu Primeiro Resumo',
+              folderId: null,
+              createdAt: now,
+              updatedAt: now,
+              blocks: [
+                {
+                  id: uuid(),
+                  kind: 'text',
+                  isTopic: true,
+                  content: 'Como capturar em 3 segundos',
+                  html: '<strong>Como capturar em 3 segundos</strong>',
+                  createdAt: now,
+                  items: [
+                    {
+                      id: uuid(),
+                      kind: 'text',
+                      content: 'Selecione qualquer trecho em um PDF ou navegador e aperte Alt + A (ou o clique da rodinha do mouse) para trazer direto para este tópico.',
+                      createdAt: now,
+                    },
+                    {
+                      id: uuid(),
+                      kind: 'text',
+                      content: 'Use Alt + S para recortar quadros e tabelas como imagem, Alt + Q para abrir um novo tópico e Ctrl + K para buscar em toda a biblioteca.',
+                      createdAt: now,
+                    },
+                  ],
+                },
+              ],
+            }
+            setDocuments((current) => {
+              const next = [sampleDoc, ...current]
+              documentsRef.current = next
+              return next
+            })
+            setActiveId(sampleDoc.id)
+            setSaveState('saving')
+            setStatus('Resumo guiado criado! Experimente selecionar um trecho em qualquer janela e apertar Alt + A.')
+          }}
           onCaptureText={() => { void handleCaptureText() }}
           onCaptureImage={handleCaptureImage}
           onCreateTopic={() => { void handleCreateTopic() }}

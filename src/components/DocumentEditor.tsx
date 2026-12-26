@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowsMerge,
+  BookOpen,
   CaretLeft,
   CaretRight,
   DotsSixVertical,
@@ -12,7 +13,9 @@ import {
   Image as ImageIcon,
   MagnifyingGlass,
   Palette,
+  PencilSimple,
   Scan,
+  Sparkle,
   TextB,
   TextItalic,
   TextT,
@@ -55,6 +58,7 @@ type Props = {
   onUpdateImage: (blockId: string, itemId: string | undefined, patch: { src?: string; width?: number; height?: number; caption?: string; displayScale?: number; rotation?: 0 | 90 | 180 | 270 }) => void
   onRecognizeImage: (blockId: string, itemId: string | undefined, src: string) => void
   onCreateDocument: () => void
+  onCreateGuidedSample?: () => void
   onCaptureText: () => void
   onCaptureImage: () => void
   onCreateTopic: () => void
@@ -103,6 +107,7 @@ export function DocumentEditor({
   readOnly,
   onSelectItem,
   onCreateDocument,
+  onCreateGuidedSample,
   onCaptureText,
   onCaptureImage,
   onCreateTopic,
@@ -116,6 +121,7 @@ export function DocumentEditor({
   const lastDocumentIdRef = useRef<string | null>(null)
   const [search, setSearch] = useState('')
   const [matchIndex, setMatchIndex] = useState(0)
+  const [isReviewMode, setIsReviewMode] = useState(false)
   const [mergeSelectionState, setMergeSelectionState] = useState<{ documentId: string | null; blockIds: string[] }>({
     documentId: null,
     blockIds: [],
@@ -187,7 +193,19 @@ export function DocumentEditor({
             <li><span>2</span><div><strong>Capture o que importa</strong><small>Use Alt + A para texto ou Alt + S para uma área da tela.</small></div></li>
             <li><span>3</span><div><strong>Exporte quando estiver pronto</strong><small>Revise e salve seu material em DOCX ou PDF.</small></div></li>
           </ol>
-          <button className="onboarding-primary" onClick={onCreateDocument}>Criar meu primeiro resumo</button>
+          <div className="empty-onboarding-actions">
+            <button className="onboarding-primary" onClick={onCreateDocument}>Criar meu primeiro resumo</button>
+            {onCreateGuidedSample && (
+              <button
+                type="button"
+                className="onboarding-secondary"
+                onClick={onCreateGuidedSample}
+              >
+                <Sparkle aria-hidden="true" size={15} weight="duotone" />
+                Testar com resumo guiado (15s)
+              </button>
+            )}
+          </div>
         </div>
       </main>
     )
@@ -195,19 +213,40 @@ export function DocumentEditor({
 
   return (
     <main className="workspace">
-      <section className="paper" aria-label="Prévia do documento">
+      <section className={`paper ${isReviewMode ? 'is-review-mode' : ''}`} aria-label="Prévia do documento">
         <header className="paper-header">
-          <div><p>Resumo em andamento</p><h1>{document.title}</h1></div>
-          <div className="document-search">
-            <MagnifyingGlass aria-hidden="true" size={15} weight="bold" />
-            <input aria-label="Localizar no documento" placeholder="Localizar" value={search} onChange={(event) => { setSearch(event.target.value); setMatchIndex(-1) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateMatch(event.shiftKey ? -1 : 1) } }} />
-            <button onClick={() => navigateMatch(-1)} aria-label="Ocorrência anterior"><CaretLeft aria-hidden="true" size={15} weight="bold" /></button>
-            <button onClick={() => navigateMatch(1)} aria-label="Próxima ocorrência"><CaretRight aria-hidden="true" size={15} weight="bold" /></button>
+          <div><p>{isReviewMode ? 'Modo revisão · Leitura limpa' : 'Resumo em andamento'}</p><h1>{document.title}</h1></div>
+          <div className="paper-header-tools">
+            <button
+              type="button"
+              className={`review-mode-toggle ${isReviewMode ? 'is-active' : ''}`}
+              aria-pressed={isReviewMode}
+              title={isReviewMode ? 'Voltar ao modo de edição' : 'Ativar modo revisão (leitura limpa)'}
+              onClick={() => setIsReviewMode((current) => !current)}
+            >
+              {isReviewMode ? (
+                <>
+                  <PencilSimple aria-hidden="true" size={14} weight="bold" />
+                  Editar
+                </>
+              ) : (
+                <>
+                  <BookOpen aria-hidden="true" size={14} weight="duotone" />
+                  Modo revisão
+                </>
+              )}
+            </button>
+            <div className="document-search">
+              <MagnifyingGlass aria-hidden="true" size={15} weight="bold" />
+              <input aria-label="Localizar no documento" placeholder="Localizar" value={search} onChange={(event) => { setSearch(event.target.value); setMatchIndex(-1) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); navigateMatch(event.shiftKey ? -1 : 1) } }} />
+              <button onClick={() => navigateMatch(-1)} aria-label="Ocorrência anterior"><CaretLeft aria-hidden="true" size={15} weight="bold" /></button>
+              <button onClick={() => navigateMatch(1)} aria-label="Próxima ocorrência"><CaretRight aria-hidden="true" size={15} weight="bold" /></button>
+            </div>
           </div>
         </header>
 
         <div className="paper-scroll" aria-label="Conteúdo do resumo" ref={scrollContainerRef}>
-          <fieldset className="block-list" disabled={readOnly}>
+          <fieldset className="block-list" disabled={readOnly || isReviewMode}>
             {document.blocks.length === 0 ? (
               <div className="paper-empty">
                 <TextT aria-hidden="true" size={34} weight="duotone" />
@@ -234,7 +273,7 @@ export function DocumentEditor({
                 return (
                   <CaptureBlockView
                     block={block}
-                    readOnly={readOnly}
+                    readOnly={readOnly || isReviewMode}
                     index={index}
                     isFirst={index === 0}
                     isLast={index === document.blocks.length - 1}

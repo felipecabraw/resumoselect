@@ -130,6 +130,12 @@ export type CloudSyncConflict = {
   detectedAt: string
 }
 
+export type CloudSyncProgress = {
+  phase: 'push' | 'pull'
+  completed: number
+  total: number
+}
+
 export type CloudSyncSnapshot = {
   status: CloudSyncStatus
   accountId: string | null
@@ -138,6 +144,7 @@ export type CloudSyncSnapshot = {
   lastError: string | null
   conflicts: CloudSyncConflict[]
   legacyDocuments: LegacyDocumentSummary[]
+  progress?: CloudSyncProgress | null
 }
 
 export type CloudSyncController = {
@@ -156,6 +163,7 @@ export const INITIAL_CLOUD_SYNC_SNAPSHOT: CloudSyncSnapshot = {
   lastError: null,
   conflicts: [],
   legacyDocuments: [],
+  progress: null,
 }
 
 export function cloudSyncLabel(snapshot: CloudSyncSnapshot): string {
@@ -163,6 +171,12 @@ export function cloudSyncLabel(snapshot: CloudSyncSnapshot): string {
     case 'local_only':
       return 'Somente local'
     case 'syncing':
+      if (snapshot.progress?.phase === 'push' && snapshot.progress.total > 0) {
+        return `Enviando ${Math.min(snapshot.progress.completed + 1, snapshot.progress.total)} de ${snapshot.progress.total}…`
+      }
+      if (snapshot.progress?.phase === 'pull') {
+        return 'Atualizando da nuvem…'
+      }
       return 'Sincronizando…'
     case 'synced':
       return 'Sincronizado'
@@ -275,6 +289,10 @@ export function createCloudSyncController(options: {
       pendingCount: initialState.outbox.length,
       lastError: null,
       legacyDocuments: initialState.legacyDocuments,
+      progress:
+        initialState.outbox.length > 0
+          ? { phase: 'push', completed: 0, total: initialState.outbox.length }
+          : { phase: 'pull', completed: 0, total: 0 },
     })
 
     const userId = initialState.accountId
@@ -309,7 +327,12 @@ export function createCloudSyncController(options: {
     }
 
     // 1. Push local outbox (folders first, then documents)
-    for (const item of initialState.outbox) {
+    for (const [index, item] of initialState.outbox.entries()) {
+      emit({
+        ...snapshot,
+        status: 'syncing',
+        progress: { phase: 'push', completed: index, total: initialState.outbox.length },
+      })
       try {
         if (item.entityType === 'folder') {
           const isDelete = item.operation === 'delete' || !item.folder
@@ -384,6 +407,11 @@ export function createCloudSyncController(options: {
 
     // 2. Pull remote changes from other computers (never overwriting pending local edits or self-echoes)
     try {
+      emit({
+        ...snapshot,
+        status: 'syncing',
+        progress: { phase: 'pull', completed: 0, total: 0 },
+      })
       const pulled = await options.remote.pullChanges(initialState.lastPullAt)
       const postPushState = await options.local.getLocalState()
 
@@ -528,6 +556,7 @@ export function createCloudSyncController(options: {
       lastError: hadError,
       conflicts: detectedConflicts,
       legacyDocuments: finalState.legacyDocuments,
+      progress: null,
     })
 
     return { snapshot, library: latestLibrary }
