@@ -110,7 +110,7 @@ describe('LandingPage', () => {
     act(() => { root.render(<LandingPage />) })
 
     const headerLogin = container.querySelector('a[href="#/entrar"]')
-    const heroSignup = container.querySelector('a[href="#/criar-conta"]')
+    const heroSignup = container.querySelector('.rs-hero a[href="#/criar-conta"]')
     expect(headerLogin?.textContent).toContain('Área do aluno')
     expect(heroSignup?.textContent).toContain('Área do aluno')
   })
@@ -131,5 +131,31 @@ describe('LandingPage', () => {
     expect(freemium?.textContent).toContain('de concurseiro para concurseiro')
     expect(freemium?.querySelectorAll('.rs-pro-card')).toHaveLength(6)
     expect(freemium?.querySelectorAll('.rs-pro-mockup')).toHaveLength(6)
+  })
+
+  it('toggles the mobile-first navigation drawer cleanly for smaller viewports', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const toggle = container.querySelector<HTMLButtonElement>('.rs-mobile-toggle')
+    const drawer = container.querySelector<HTMLDivElement>('#rs-mobile-menu')
+    expect(toggle).not.toBeNull()
+    expect(drawer).not.toBeNull()
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(drawer?.classList.contains('is-open')).toBe(false)
+
+    act(() => { toggle?.click() })
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(drawer?.classList.contains('is-open')).toBe(true)
+    expect(drawer?.textContent).toContain('Versão Pro')
+    expect(drawer?.textContent).toContain('Baixar grátis para Windows')
+
+    const proLink = drawer?.querySelector<HTMLAnchorElement>('a[href="#freemium"]')
+    act(() => { proLink?.click() })
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(drawer?.classList.contains('is-open')).toBe(false)
   })
 })

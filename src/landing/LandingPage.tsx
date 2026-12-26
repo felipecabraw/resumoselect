@@ -8,12 +8,14 @@ import {
   GithubLogo,
   Heart,
   InstagramLogo,
+  List,
   PlayCircle,
   SpeakerHigh,
   UserCircle,
+  X,
   XLogo,
 } from '@phosphor-icons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 
 import {
@@ -197,14 +199,68 @@ const previewTabs = [
 ]
 
 export function LandingPage() {
+  const landingRef = useRef<HTMLDivElement | null>(null)
+  const [activePreview, setActivePreview] = useState(previewTabs[0]!)
+  const [playingSound, setPlayingSound] = useState<string | null>(null)
+  const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | null>(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [isScrolled, setIsScrolled] = useState(false)
+
   useEffect(() => {
     if (window.location.hash === '#aula') document.getElementById('aula')?.scrollIntoView()
     void trackWebEvent('web_page_view', { path: window.location.pathname || '/' })
   }, [])
 
-  const [activePreview, setActivePreview] = useState(previewTabs[0]!)
-  const [playingSound, setPlayingSound] = useState<string | null>(null)
-  const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | null>(null)
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 12)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mobileMenuOpen])
+
+  useEffect(() => {
+    const root = landingRef.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    const targets = [...root.querySelectorAll<HTMLElement>('[data-reveal]')]
+    if (!targets.length) return
+
+    root.classList.add('rs-reveal-ready')
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          entry.target.classList.add('is-visible')
+          observer.unobserve(entry.target)
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+    )
+
+    for (const target of targets) {
+      const rect = target.getBoundingClientRect()
+      if (rect.top < window.innerHeight * 0.95) {
+        target.classList.add('is-visible')
+      } else {
+        observer.observe(target)
+      }
+    }
+
+    return () => {
+      observer.disconnect()
+      root.classList.remove('rs-reveal-ready')
+    }
+  }, [])
 
   const handlePlaySound = (label: string, play: () => Promise<void>) => {
     setPlayingSound(label)
@@ -229,10 +285,10 @@ export function LandingPage() {
   }
 
   return (
-    <div className="rs-landing">
-      <header className="rs-header">
+    <div className="rs-landing" ref={landingRef}>
+      <header className={`rs-header ${isScrolled ? 'is-scrolled' : ''} ${mobileMenuOpen ? 'is-menu-open' : ''}`}>
         <div className="rs-container rs-header-inner">
-          <a className="rs-brand" href="#topo">
+          <a className="rs-brand" href="#topo" onClick={() => setMobileMenuOpen(false)}>
             <img src="/app-icon.png" alt="" width={28} height={28} />
             <span>ResumoSelect</span>
           </a>
@@ -246,16 +302,20 @@ export function LandingPage() {
           </nav>
 
           <div className="rs-header-actions">
-            <a className="rs-link-subtle" href={REPO_URL} target="_blank" rel="noreferrer">
+            <a className="rs-link-subtle rs-header-github" href={REPO_URL} target="_blank" rel="noreferrer">
               <GithubLogo aria-hidden="true" size={16} />
               GitHub
             </a>
-            <a className="rs-btn-secondary rs-btn-student" href="#/entrar">
+            <a
+              className="rs-btn-secondary rs-btn-student"
+              href="#/entrar"
+              onClick={() => setMobileMenuOpen(false)}
+            >
               <UserCircle aria-hidden="true" size={17} weight="duotone" />
-              Área do aluno
+              <span>Área do aluno</span>
             </a>
             <a
-              className="rs-btn-primary"
+              className="rs-btn-primary rs-header-download"
               href={DOWNLOAD_URL}
               target="_blank"
               rel="noreferrer"
@@ -264,6 +324,80 @@ export function LandingPage() {
               <DownloadSimple aria-hidden="true" size={16} weight="bold" />
               Baixar grátis
             </a>
+            <button
+              type="button"
+              className="rs-mobile-toggle"
+              aria-label={mobileMenuOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="rs-mobile-menu"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              {mobileMenuOpen ? (
+                <X aria-hidden="true" size={20} weight="bold" />
+              ) : (
+                <List aria-hidden="true" size={20} weight="bold" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="rs-mobile-menu"
+          className={`rs-mobile-drawer ${mobileMenuOpen ? 'is-open' : ''}`}
+          aria-hidden={!mobileMenuOpen}
+        >
+          <div className="rs-container rs-mobile-drawer-inner">
+            <nav className="rs-mobile-nav" aria-label="Navegação mobile">
+              {navigation.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <span>{item.label}</span>
+                  <ArrowRight aria-hidden="true" size={15} />
+                </a>
+              ))}
+            </nav>
+            <div className="rs-mobile-drawer-actions">
+              <a
+                className="rs-btn-primary rs-btn-lg"
+                href={DOWNLOAD_URL}
+                target="_blank"
+                rel="noreferrer"
+                tabIndex={mobileMenuOpen ? 0 : -1}
+                onClick={() => {
+                  setMobileMenuOpen(false)
+                  void trackWebEvent('web_download_click', { placement: 'mobile_menu' })
+                }}
+              >
+                <DownloadSimple aria-hidden="true" size={17} weight="bold" />
+                Baixar grátis para Windows
+              </a>
+              <div className="rs-mobile-drawer-row">
+                <a
+                  className="rs-btn-secondary"
+                  href="#/criar-conta"
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <UserCircle aria-hidden="true" size={16} weight="duotone" />
+                  Criar conta
+                </a>
+                <a
+                  className="rs-btn-secondary"
+                  href={REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <GithubLogo aria-hidden="true" size={16} />
+                  GitHub (MIT)
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -323,14 +457,19 @@ export function LandingPage() {
                 ))}
               </div>
               <figure className="rs-preview-frame">
-                <img src={activePreview.src} alt={activePreview.alt} />
+                <img
+                  key={activePreview.id}
+                  className="rs-preview-img"
+                  src={activePreview.src}
+                  alt={activePreview.alt}
+                />
               </figure>
             </div>
           </div>
         </section>
 
         <section id="aula" className="rs-section rs-lesson" aria-labelledby="lesson-title">
-          <div className="rs-container">
+          <div className="rs-container" data-reveal="">
             <div className="rs-section-head">
               <h2 id="lesson-title">Como usar o ResumoSelect</h2>
               <p>Veja como selecionar trechos de um PDF e organizar seu resumo. Use a tela cheia para acompanhar as duas janelas.</p>
@@ -350,7 +489,7 @@ export function LandingPage() {
 
         <section id="como-funciona" className="rs-section">
           <div className="rs-container">
-            <div className="rs-section-head">
+            <div className="rs-section-head" data-reveal="">
               <h2>Como funciona no dia a dia</h2>
               <p>
                 Menos alternância entre janelas, mais foco na leitura. Três passos diretos da
@@ -359,8 +498,12 @@ export function LandingPage() {
             </div>
 
             <ol className="rs-steps">
-              {workflowSteps.map((step) => (
-                <li key={step.number}>
+              {workflowSteps.map((step, index) => (
+                <li
+                  key={step.number}
+                  data-reveal=""
+                  style={{ '--reveal-delay': `${index * 70}ms` } as React.CSSProperties}
+                >
                   <span className="rs-step-num">{step.number}</span>
                   <h3>{step.title}</h3>
                   <p>{step.body}</p>
@@ -368,7 +511,7 @@ export function LandingPage() {
               ))}
             </ol>
 
-            <div className="rs-sound-panel">
+            <div className="rs-sound-panel" data-reveal="">
               <div className="rs-sound-copy">
                 <h3>Confirmação sonora discreta</h3>
                 <p>
@@ -405,7 +548,7 @@ export function LandingPage() {
 
         <section id="recursos" className="rs-section rs-section-tinted">
           <div className="rs-container">
-            <div className="rs-section-head">
+            <div className="rs-section-head" data-reveal="">
               <h2>Recursos pensados para quem estuda de verdade</h2>
               <p>
                 Tudo incluído gratuitamente na mesma instalação, sem versões travadas ou recursos
@@ -414,8 +557,13 @@ export function LandingPage() {
             </div>
 
             <dl className="rs-capabilities-grid">
-              {capabilities.map((item) => (
-                <div key={item.title} className="rs-capability-item">
+              {capabilities.map((item, index) => (
+                <div
+                  key={item.title}
+                  className="rs-capability-item"
+                  data-reveal=""
+                  style={{ '--reveal-delay': `${(index % 2) * 60}ms` } as React.CSSProperties}
+                >
                   <dt>{item.title}</dt>
                   <dd>{item.description}</dd>
                 </div>
@@ -426,7 +574,7 @@ export function LandingPage() {
 
         <section id="depoimentos" className="rs-section">
           <div className="rs-container">
-            <div className="rs-section-head">
+            <div className="rs-section-head" data-reveal="">
               <h2>Exemplos de uso por rotina de estudo</h2>
               <p>
                 Cenários reais para os quais a ferramenta foi construída — sem depoimentos
@@ -435,8 +583,13 @@ export function LandingPage() {
             </div>
 
             <div className="rs-routines-grid">
-              {studyRoutines.map((routine) => (
-                <article key={routine.title} className="landing-testimonial-slide rs-routine-item">
+              {studyRoutines.map((routine, index) => (
+                <article
+                  key={routine.title}
+                  className="landing-testimonial-slide rs-routine-item"
+                  data-reveal=""
+                  style={{ '--reveal-delay': `${(index % 3) * 60}ms` } as React.CSSProperties}
+                >
                   <h3>{routine.title}</h3>
                   <p>{routine.body}</p>
                 </article>
@@ -449,7 +602,7 @@ export function LandingPage() {
 
         <section id="apoiar" className="rs-section rs-section-support">
           <div className="rs-container">
-            <div className="rs-pix-box">
+            <div className="rs-pix-box" data-reveal="">
               <div className="rs-pix-copy">
                 <p className="rs-pix-tag">
                   <Heart aria-hidden="true" size={15} weight="fill" />
@@ -524,7 +677,7 @@ export function LandingPage() {
         </section>
 
         <section id="contato" className="rs-section rs-section-tinted" aria-labelledby="contato-title">
-          <div className="rs-container rs-contact-grid">
+          <div className="rs-container rs-contact-grid" data-reveal="">
             <div className="rs-contact-copy">
               <p className="rs-hero-note">Canais oficiais e suporte</p>
               <h2 id="contato-title">Contato e suporte do ResumoSelect</h2>

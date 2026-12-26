@@ -279,7 +279,7 @@ export function FreemiumSection() {
   return (
     <section id="freemium" className="rs-section rs-section-freemium" aria-labelledby="freemium-title">
       <div className="rs-container">
-        <div className="rs-freemium-intro">
+        <div className="rs-freemium-intro" data-reveal="">
           <div className="rs-freemium-badges">
             <span className="rs-freemium-pill rs-freemium-pill--soon">
               <Sparkle aria-hidden="true" size={14} weight="fill" />
@@ -306,7 +306,7 @@ export function FreemiumSection() {
           </p>
         </div>
 
-        <div className="rs-tier-compare" aria-label="Comparativo entre Gratuito para sempre e Freemium Pro">
+        <div className="rs-tier-compare" aria-label="Comparativo entre Gratuito para sempre e Freemium Pro" data-reveal="">
           <article className="rs-tier-card rs-tier-card--free">
             <div className="rs-tier-head">
               <span className="rs-tier-label">Gratuito para sempre · Licença MIT</span>
@@ -377,8 +377,13 @@ export function FreemiumSection() {
         </div>
 
         <div className="rs-pro-grid">
-          {proFeatures.map((feature) => (
-            <article key={feature.id} className="rs-pro-card">
+          {proFeatures.map((feature, index) => (
+            <article
+              key={feature.id}
+              className="rs-pro-card"
+              data-reveal=""
+              style={{ '--reveal-delay': `${(index % 2) * 80}ms` } as React.CSSProperties}
+            >
               <FeatureIllustration id={feature.id} />
               <div className="rs-pro-card-body">
                 <div className="rs-pro-card-kicker">
@@ -395,7 +400,7 @@ export function FreemiumSection() {
           ))}
         </div>
 
-        <div className="rs-freemium-manifesto">
+        <div className="rs-freemium-manifesto" data-reveal="">
           <div className="rs-freemium-manifesto-copy">
             <span className="rs-freemium-manifesto-kicker">De concurseiro para concurseiro</span>
             <h3>
