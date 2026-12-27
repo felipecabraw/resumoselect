@@ -10,6 +10,7 @@ import {
   InstagramLogo,
   List,
   PlayCircle,
+  ShareNetwork,
   SpeakerHigh,
   UserCircle,
   X,
@@ -202,7 +203,7 @@ export function LandingPage() {
   const landingRef = useRef<HTMLDivElement | null>(null)
   const [activePreview, setActivePreview] = useState(previewTabs[0]!)
   const [playingSound, setPlayingSound] = useState<string | null>(null)
-  const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | null>(null)
+  const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | 'share' | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
 
@@ -281,6 +282,28 @@ export function LandingPage() {
       }, 2500)
     } catch {
       setCopiedKind(null)
+    }
+  }
+
+  const handleShareSite = async () => {
+    const shareUrl = 'https://resumoselect.vercel.app/'
+    const sharePayload = {
+      title: 'ResumoSelect — Do PDF ao seu resumo no Windows',
+      text: 'Selecione trechos com Alt + A, organize por tópicos sem sair da leitura e exporte em Word ou PDF. Gratuito para Windows.',
+      url: shareUrl,
+    }
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share(sharePayload)
+        return
+      }
+      await navigator.clipboard?.writeText(shareUrl)
+      setCopiedKind('share')
+      window.setTimeout(() => {
+        setCopiedKind((current) => (current === 'share' ? null : current))
+      }, 2500)
+    } catch {
+      // User cancelled native share sheet or clipboard unavailable
     }
   }
 
@@ -430,6 +453,24 @@ export function LandingPage() {
                   <PlayCircle aria-hidden="true" size={21} weight="fill" />
                   Assistir à aula (6 min)
                 </a>
+                <button
+                  type="button"
+                  className="rs-btn-secondary rs-btn-lg"
+                  onClick={() => { void handleShareSite() }}
+                  aria-label="Compartilhar o link do ResumoSelect"
+                >
+                  {copiedKind === 'share' ? (
+                    <>
+                      <Check aria-hidden="true" size={18} weight="bold" />
+                      Link copiado!
+                    </>
+                  ) : (
+                    <>
+                      <ShareNetwork aria-hidden="true" size={18} weight="bold" />
+                      Compartilhar
+                    </>
+                  )}
+                </button>
               </div>
 
               <p className="rs-hero-facts">
