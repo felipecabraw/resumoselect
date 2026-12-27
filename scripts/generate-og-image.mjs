@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
@@ -593,14 +593,20 @@ export async function generateOgImage() {
       clip: { x: 0, y: 0, width: 1200, height: 630 },
     })
 
-    const outputPath = resolve(root, 'public/landing/resumoselect-og.jpg')
-    await sharp(pngBuffer)
+    const baselineJpeg = await sharp(pngBuffer)
       .resize(1200, 630, { kernel: 'lanczos3' })
-      .jpeg({ quality: 92, mozjpeg: true, progressive: true })
-      .toFile(outputPath)
+      .jpeg({ quality: 90, progressive: false })
+      .toBuffer()
 
-    const meta = await sharp(outputPath).metadata()
-    console.log(`Generated ${outputPath} (${meta.width}x${meta.height}, ${meta.size} bytes)`)
+    const sharePath = resolve(root, 'public/landing/resumoselect-share-v2.jpg')
+    const legacyPath = resolve(root, 'public/landing/resumoselect-og.jpg')
+    writeFileSync(sharePath, baselineJpeg)
+    writeFileSync(legacyPath, baselineJpeg)
+
+    const meta = await sharp(sharePath).metadata()
+    console.log(
+      `Generated ${sharePath} & ${legacyPath} (${meta.width}x${meta.height}, progressive=${meta.isProgressive}, ${baselineJpeg.length} bytes)`,
+    )
   } finally {
     await browser.close()
   }
