@@ -147,16 +147,12 @@ const recentNews: NewsItem[] = [
     title: 'Confirmação ao marcar "Revisado"',
     description: 'Registra data, hora e agenda a próxima revisão espaçada automaticamente.',
   },
-  {
-    title: 'Checkout Stripe',
-    description: 'Fluxo de assinatura preparado no app; cobrança em produção em ativação final.',
-  },
 ]
 
 const inProgressNews: NewsItem[] = [
   {
-    title: 'Ativação da cobrança Stripe em produção',
-    description: 'Etapa final antes do lançamento oficial do Freemium Pro (mensal e anual).',
+    title: 'Lançamento oficial do Freemium Pro',
+    description: 'Etapa final antes de liberar a assinatura Pro (mensal e anual) ao público.',
   },
   {
     title: 'Sincronização em nuvem dos dados de estudo',
@@ -217,9 +213,8 @@ export function FreemiumSection() {
               <span>Lançamento em breve</span>
             </div>
             <p>
-              <strong>A versão Freemium Pro será lançada em breve.</strong> O checkout Stripe está
-              em ativação final — <strong>ainda não estamos cobrando nada</strong>. Crie sua conta
-              gratuita para ser avisado primeiro.
+              <strong>A versão Freemium Pro será lançada em breve.</strong> Ainda não estamos
+              cobrando nada. Crie sua conta gratuita para ser avisado primeiro.
             </p>
           </div>
 
@@ -227,7 +222,7 @@ export function FreemiumSection() {
             <div className="rs-freemium-badges">
               <span className="rs-freemium-pill rs-freemium-pill--soon">
                 <Sparkle aria-hidden="true" size={14} weight="fill" />
-                Checkout Stripe em ativação · Em breve
+                Freemium Pro · Lançamento em breve
               </span>
               <span className="rs-freemium-pill rs-freemium-pill--community">
                 300+ estudantes ativos na aplicação
@@ -405,8 +400,8 @@ export function FreemiumSection() {
               <p className="rs-tier-note">
                 <CreditCard aria-hidden="true" size={16} weight="duotone" />
                 <span>
-                  Lançamento em breve via <strong>Stripe</strong> (cartão mensal; cartão ou Pix no
-                  anual). <strong>Ainda não estamos cobrando</strong>.
+                  Lançamento em breve, com assinatura mensal ou anual (cartão ou Pix).{' '}
+                  <strong>Ainda não estamos cobrando</strong>.
                 </span>
               </p>
               <a className="rs-btn-primary rs-tier-action" href="#/criar-conta">
@@ -472,7 +467,7 @@ export function FreemiumSection() {
             <h3>Para onde vai o valor</h3>
             <ul>
               <li>
-                <strong>Nuvem e banco de dados (Supabase)</strong>
+                <strong>VPN e banco de dados</strong>
                 <span>Contas, sincronização e avisos.</span>
               </li>
               <li>

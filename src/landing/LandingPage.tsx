@@ -160,7 +160,7 @@ const faqs = [
   {
     question: 'Quando lança o Freemium Pro? Já estão cobrando?',
     answer:
-      'O Freemium Pro será lançado em breve. O pagamento será via Stripe (cartão mensal ou cartão/Pix anual), mas ainda não estamos cobrando nada. Avisaremos na Área do aluno e no aplicativo assim que liberar.',
+      'O Freemium Pro será lançado em breve, com planos mensal e anual por valor simbólico (cartão ou Pix). Ainda não estamos cobrando nada. Avisaremos na Área do aluno e no aplicativo assim que liberar.',
   },
   {
     question: 'Preciso criar conta para usar?',

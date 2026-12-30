@@ -129,9 +129,9 @@ describe('LandingPage', () => {
     expect(freemium?.textContent).toContain('100% gratuito e de código aberto para sempre')
     expect(freemium?.textContent).toContain('300+ estudantes ativos')
     expect(freemium?.textContent).toContain('Lançamento em breve')
-    expect(freemium?.textContent).toContain('Checkout Stripe em ativação')
     expect(freemium?.textContent).toContain('mensal ou anual por preço simbólico')
     expect(freemium?.textContent?.toLowerCase()).toContain('de concurseiro para concurseiro')
+    expect(container.textContent).not.toMatch(/Stripe/i)
 
     const tabs = [...(freemium?.querySelectorAll<HTMLButtonElement>('.rs-pro-tab') ?? [])]
     expect(tabs).toHaveLength(4)
@@ -162,10 +162,10 @@ describe('LandingPage', () => {
     expect(free?.textContent).toContain('100% gratuito e open-source (Licença MIT)')
     expect(free?.textContent).toContain('OCR local')
     expect(pro?.textContent).toContain('Recursos Freemium Pro (código fechado, pagos)')
-    expect(pro?.textContent).toContain('Stripe')
     expect(pro?.textContent).toContain('Pix')
     expect(pro?.textContent?.toLowerCase()).toContain('ainda não estamos cobrando')
     expect(container.textContent).not.toContain('Mercado Pago')
+    expect(container.textContent).not.toMatch(/Stripe/i)
   })
 
   it('explains why the Freemium exists and lists recent news and work in progress', () => {
@@ -178,17 +178,17 @@ describe('LandingPage', () => {
     const why = container.querySelector('#por-que-freemium')
     expect(why?.textContent).toContain('Por que criamos o Freemium?')
     expect(why?.textContent).toContain('não foi suficiente')
-    expect(why?.textContent).toContain('Supabase')
+    expect(why?.textContent).toContain('VPN e banco de dados')
     expect(container.textContent).toContain(
       'Gostou da aplicação? Desbloqueie os recursos Freemium por um valor simbólico e ajude nosso projeto a continuar crescendo!',
     )
 
     const news = container.querySelector('#novidades')
     expect(news?.textContent).toContain('Novidades e em desenvolvimento')
-    expect(news?.querySelectorAll('.rs-news-card--done li')).toHaveLength(6)
+    expect(news?.querySelectorAll('.rs-news-card--done li')).toHaveLength(5)
     expect(news?.querySelectorAll('.rs-news-card--wip li')).toHaveLength(5)
     expect(news?.textContent).toContain('Gerador de Edital Verticalizado 100% sem IA')
-    expect(news?.textContent).toContain('Ativação da cobrança Stripe em produção')
+    expect(news?.textContent).toContain('Lançamento oficial do Freemium Pro')
   })
 
   it('keeps Pix as a secondary voluntary contribution and the Pro CTA as primary', () => {
