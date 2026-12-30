@@ -545,52 +545,56 @@ export function MetricsDashboard({ userEmail, onSignOut, embedded = false }: Pro
             <div className="rs-table-stack">
               <h3>Versões ativas (telemetria)</h3>
               {metrics && metrics.versions.length > 0 ? (
-                <table className="rs-table">
-                  <thead>
-                    <tr>
-                      <th>Versão</th>
-                      <th>Instalações</th>
-                      <th>Ativos 30d</th>
-                      <th>Participação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {metrics.versions.map((ver) => (
-                      <tr key={ver.version}>
-                        <td><code>v{ver.version}</code></td>
-                        <td>{formatNumber(ver.installations)}</td>
-                        <td>{formatNumber(ver.active_30d)}</td>
-                        <td>{ver.share_pct}%</td>
+                <div className="rs-feed-table-wrap">
+                  <table className="rs-table">
+                    <thead>
+                      <tr>
+                        <th>Versão</th>
+                        <th>Instalações</th>
+                        <th>Ativos 30d</th>
+                        <th>Participação</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {metrics.versions.map((ver) => (
+                        <tr key={ver.version}>
+                          <td><code>v{ver.version}</code></td>
+                          <td>{formatNumber(ver.installations)}</td>
+                          <td>{formatNumber(ver.active_30d)}</td>
+                          <td>{ver.share_pct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="rs-empty-note">Aguardando primeiros heartbeats da v0.6.3+.</p>
               )}
 
               <h3>Downloads por release (GitHub Releases)</h3>
               {github && github.releases.length > 0 ? (
-                <table className="rs-table">
-                  <thead>
-                    <tr>
-                      <th>Release</th>
-                      <th>Direto</th>
-                      <th>Auto-update</th>
-                      <th>Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {github.releases.map((rel) => (
-                      <tr key={rel.tag}>
-                        <td><code>{rel.tag}</code></td>
-                        <td>{formatNumber(rel.directDownloads)}</td>
-                        <td>{formatNumber(rel.updaterDownloads)}</td>
-                        <td><strong>{formatNumber(rel.totalDownloads)}</strong></td>
+                <div className="rs-feed-table-wrap">
+                  <table className="rs-table">
+                    <thead>
+                      <tr>
+                        <th>Release</th>
+                        <th>Direto</th>
+                        <th>Auto-update</th>
+                        <th>Total</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {github.releases.map((rel) => (
+                        <tr key={rel.tag}>
+                          <td><code>{rel.tag}</code></td>
+                          <td>{formatNumber(rel.directDownloads)}</td>
+                          <td>{formatNumber(rel.updaterDownloads)}</td>
+                          <td><strong>{formatNumber(rel.totalDownloads)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="rs-empty-note">Sem dados de releases disponíveis agora.</p>
               )}

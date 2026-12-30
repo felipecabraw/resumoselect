@@ -1,8 +1,16 @@
 .web-portal-shell {
   min-height: 100dvh;
+  width: 100%;
+  overflow-x: clip;
   color: #132522;
   background: #f2f6f4;
   font-family: "Geist", "Satoshi", ui-sans-serif, system-ui, sans-serif;
+}
+
+.web-portal-shell *,
+.web-portal-shell *::before,
+.web-portal-shell *::after {
+  box-sizing: border-box;
 }
 
 
@@ -744,10 +752,25 @@
 }
 
 @media (max-width: 520px) {
-  .web-portal-header { min-height: 68px; }
-  .web-portal-header nav a:not(.web-header-account) { display: none; }
+  .web-portal-header {
+    min-height: 68px;
+    padding: 12px 0;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+  .web-portal-header nav {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+  .web-portal-header nav a {
+    white-space: nowrap;
+    font-size: 0.84rem;
+  }
   .web-auth-card,
-  .web-account-content { padding: 20px; border-radius: 18px; }
+  .web-account-content { padding: 18px; border-radius: 16px; }
+  .web-account-lifetime { padding: 16px; }
+  .web-account-lifetime code { overflow-wrap: anywhere; word-break: break-all; }
   .web-checkout-page,
   .web-account-page { padding-top: 24px; }
   .web-checkout-topbar { margin-bottom: 26px; }

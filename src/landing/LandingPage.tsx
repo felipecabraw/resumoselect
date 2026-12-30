@@ -2,15 +2,22 @@ import {
   ArrowRight,
   ArrowSquareOut,
   Check,
+  CloudCheck,
   Copy,
+  Crop,
   DownloadSimple,
   EnvelopeSimple,
+  FileArrowDown,
+  FolderSimple,
   GithubLogo,
   Heart,
   InstagramLogo,
+  Keyboard,
   List,
   PlayCircle,
+  Scan,
   ShareNetwork,
+  Sparkle,
   SpeakerHigh,
   UserCircle,
   X,
@@ -24,7 +31,6 @@ import {
   PIX_COPY_PASTE,
   PIX_KEY,
   PIX_QR_SRC,
-  PIX_SUPPORT_COPY,
   PIX_SUPPORT_HEADING,
 } from '../lib/pixSupport'
 import {
@@ -51,6 +57,7 @@ const navigation = [
   { label: 'Como funciona', href: '#como-funciona' },
   { label: 'Recursos', href: '#recursos' },
   { label: 'Versão Pro', href: '#freemium' },
+  { label: 'Novidades', href: '#novidades' },
   { label: 'Apoiar', href: '#apoiar' },
   { label: 'Perguntas', href: '#perguntas' },
   { label: 'Contato', href: '#contato' },
@@ -59,95 +66,120 @@ const navigation = [
 const workflowSteps = [
   {
     number: '01',
-    title: 'Abra seu material de estudo',
-    body: 'Leia um PDF, apostila, legislação ou assista à aula normalmente. O ResumoSelect fica pronto em segundo plano esperando seus atalhos.',
+    tone: 'emerald',
+    title: 'Estude no seu material',
+    body: 'Abra PDFs, apostilas, lei seca ou videoaulas. O ResumoSelect acompanha em segundo plano.',
   },
   {
     number: '02',
-    title: 'Capture no ritmo da leitura',
-    body: 'Selecione texto (Alt + A ou botão do meio do mouse), recorte tabelas e gráficos da tela (Alt + S) ou abra um novo tópico (Alt + Q) sem trocar de janela.',
+    tone: 'blue',
+    title: 'Capture por atalho global',
+    body: 'Alt + A leva texto, Alt + S recorta telas e Alt + Q cria tópicos sem trocar de janela.',
   },
   {
     number: '03',
-    title: 'Organize, sincronize e exporte',
-    body: 'Agrupe resumos por pasta de matéria, revise com busca sem acentos, sincronize opcionalmente entre computadores e exporte em Word (DOCX) ou PDF.',
+    tone: 'amber',
+    title: 'Revise e exporte pronto',
+    body: 'Organize por matéria, sincronize se quiser e exporte limpo em Word (DOCX) ou PDF.',
   },
-]
+] as const
 
 const capabilities = [
   {
-    title: 'Captura de texto por atalho global',
-    description: 'Leva o trecho selecionado direto para o resumo, corrigindo quebras de linha e hifenização de PDFs automaticamente.',
+    tone: 'emerald',
+    icon: Keyboard,
+    title: 'Captura de texto por atalho',
+    description: 'Envie trechos direto para o resumo já sem quebras de linha nem hifens de PDF.',
   },
   {
-    title: 'Recorte de tela e edição de imagens',
-    description: 'Capture quadros, esquemas e slides, depois recorte, gire, redimensione e adicione legendas dentro do próprio documento.',
+    tone: 'blue',
+    icon: Crop,
+    title: 'Recorte e edição de imagens',
+    description: 'Capture quadros e slides, recorte, gire e adicione legendas no próprio documento.',
   },
   {
+    tone: 'amber',
+    icon: Scan,
     title: 'OCR local em português',
-    description: 'Transforme imagens capturadas em texto editável diretamente no seu computador, sem enviar o conteúdo para terceiros.',
+    description: 'Converta imagens em texto editável offline, sem enviar seus arquivos para terceiros.',
   },
   {
-    title: 'Biblioteca por matéria e tópicos',
-    description: 'Organize resumos em pastas, mova ou exclua em lote, use busca sem acentos e mantenha o histórico de revisões e lixeira.',
+    tone: 'violet',
+    icon: FolderSimple,
+    title: 'Biblioteca por matéria',
+    description: 'Pastas por disciplina, busca sem acentos, ações em lote, histórico e lixeira.',
   },
   {
-    title: 'Sincronização opcional na nuvem',
-    description: 'Trabalhe 100% offline em SQLite local ou entre com sua conta gratuita para manter pastas, resumos e imagens sincronizados entre computadores.',
+    tone: 'cyan',
+    icon: CloudCheck,
+    title: 'Offline ou nuvem opcional',
+    description: 'Salvo em SQLite local por padrão, com sincronização gratuita quando você quiser.',
   },
   {
-    title: 'Exportação limpa e arquivo portátil',
-    description: 'Exporte em Word (DOCX), PDF pesquisável ou no formato portátil .resumoselect, além de importar arquivos DOCX existentes.',
+    tone: 'rose',
+    icon: FileArrowDown,
+    title: 'Exportação Word, PDF e portátil',
+    description: 'Exporte em DOCX, PDF pesquisável ou .resumoselect e importe arquivos DOCX.',
   },
-]
+] as const
 
 const studyRoutines = [
   {
+    tone: 'emerald',
     title: 'Organização de leituras extensas',
-    body: 'Ao ler doutrina ou PDFs longos, cada trecho relevante entra no tópico certo por atalho, evitando dezenas de janelas de copiar e colar.',
+    body: 'Transforme PDFs longos em tópicos limpos por atalho, sem alternar janelas.',
   },
   {
+    tone: 'blue',
     title: 'Revisão antes da prova',
-    body: 'Com pastas por disciplina e busca instantânea sem acentos, você localiza conceitos, artigos e imagens capturadas em segundos.',
+    body: 'Encontre conceitos, artigos e quadros capturados em segundos pela busca sem acentos.',
   },
   {
+    tone: 'amber',
     title: 'Doutrina, lei e observações',
-    body: 'Combine trechos de lei seca, quadros sinóticos capturados como imagem e anotações próprias em um único documento contínuo.',
+    body: 'Junte lei seca, esquemas em imagem e notas próprias no mesmo resumo contínuo.',
   },
   {
+    tone: 'violet',
     title: 'Estudo em dois computadores',
-    body: 'Comece o resumo no desktop de casa, continue no notebook usando a sincronização opcional ou exporte um arquivo portátil .resumoselect.',
+    body: 'Continue no notebook pela nuvem gratuita ou leve o arquivo portátil .resumoselect.',
   },
   {
+    tone: 'rose',
     title: 'Material pronto para imprimir',
-    body: 'Finalize em DOCX editável para ajustes no Word ou gere um PDF paginado para ler no tablet e imprimir.',
+    body: 'Exporte em DOCX editável ou PDF paginado para revisar no tablet e imprimir.',
   },
-]
+] as const
 
 const faqs = [
   {
     question: 'O ResumoSelect é realmente gratuito?',
     answer:
-      'Sim. O principal recurso da aplicação — criar, capturar, organizar e exportar seus resumos — é e continuará sendo 100% gratuito e de código aberto sob a Licença MIT para sempre. Em breve lançaremos também a versão Freemium Pro opcional, com assinatura mensal ou anual por preço simbólico para ajudar nos custos de infraestrutura e liberar módulos extras avançados de estudo.',
+      'Sim. O núcleo de resumos (capturar, organizar, OCR local e exportar) é 100% gratuito, ilimitado e open-source sob Licença MIT para sempre. Os módulos extras do Freemium Pro são opcionais e serão pagos por assinatura simbólica quando lançados.',
+  },
+  {
+    question: 'Quando lança o Freemium Pro? Já estão cobrando?',
+    answer:
+      'O Freemium Pro será lançado em breve. O pagamento será via Stripe (cartão mensal ou cartão/Pix anual), mas ainda não estamos cobrando nada. Avisaremos na Área do aluno e no aplicativo assim que liberar.',
   },
   {
     question: 'Preciso criar conta para usar?',
     answer:
-      'Não. Todos os recursos de captura, edição, OCR local, pastas, backups e exportação funcionam offline sem conta. O login é totalmente opcional e serve apenas para sincronizar sua biblioteca entre computadores.',
+      'Não. Captura, edição, OCR local, pastas e exportação funcionam 100% offline sem conta. O login é opcional para sincronizar entre computadores ou acompanhar o lançamento Pro.',
   },
   {
     question: 'Para que servem os sons de captura?',
     answer:
-      'Cada ação importante emite uma confirmação sonora curta para avisar que o texto, a imagem ou o tópico entrou no resumo sem precisar olhar para a janela do aplicativo. Eles podem ser pausados junto com os atalhos.',
+      'São quatro confirmações sonoras curtas que avisam que o texto, a imagem ou o tópico entrou no resumo sem você precisar sair do PDF ou da aula.',
   },
   {
     question: 'Meus resumos ficam no meu computador?',
     answer:
-      'Sim. Seus documentos, imagens, histórico e lixeira são salvos localmente em SQLite. Se você optar por ativar a sincronização na nuvem, os dados ficam restritos à sua conta com controle de acesso por usuário.',
+      'Sim. Tudo fica salvo localmente em SQLite. Se você ativar a sincronização opcional, seus dados ficam isolados na sua conta.',
   },
   {
     question: 'Em quais sistemas funciona?',
-    answer: 'A versão desktop atual é compilada para Windows 10 e Windows 11 (64 bits).',
+    answer: 'Windows 10 e Windows 11 (64 bits).',
   },
 ]
 
@@ -155,25 +187,25 @@ const soundShortcuts = [
   {
     label: 'Capturar texto',
     keys: ['Alt', 'A'],
-    hint: 'Confirma a entrada de um trecho de texto no resumo.',
+    hint: 'Envia o trecho selecionado para o resumo.',
     play: playTextCapturedSound,
   },
   {
     label: 'Capturar imagem',
     keys: ['Alt', 'S'],
-    hint: 'Confirma o recorte de uma área da tela.',
+    hint: 'Recorta uma área da tela para o resumo.',
     play: playImageCapturedSound,
   },
   {
     label: 'Abrir novo tópico',
     keys: ['Alt', 'Q'],
-    hint: 'Sinaliza a abertura de um novo tópico de organização.',
+    hint: 'Cria um novo tópico de organização.',
     play: playTopicCapturedSound,
   },
   {
     label: 'Desfazer captura',
     keys: ['Alt', 'Z'],
-    hint: 'Confirma a remoção do último item capturado.',
+    hint: 'Remove o último item capturado.',
     play: playUndoSound,
   },
 ]
@@ -181,27 +213,30 @@ const soundShortcuts = [
 const previewTabs = [
   {
     id: 'constitucional',
+    tone: 'emerald',
     label: 'Direito Constitucional',
     src: '/landing/resumoselect-constitucional.webp',
     alt: 'Tela do ResumoSelect com resumo de Direito Constitucional organizado em tópicos',
   },
   {
     id: 'civil',
+    tone: 'blue',
     label: 'Direito Civil',
     src: '/landing/resumoselect-direito-civil.webp',
     alt: 'Tela do ResumoSelect com resumo de Direito Civil e formatação',
   },
   {
     id: 'penal',
+    tone: 'violet',
     label: 'Direito Penal',
     src: '/landing/resumoselect-penal.webp',
     alt: 'Tela do ResumoSelect com resumo de Direito Penal e capturas',
   },
-]
+] as const
 
 export function LandingPage() {
   const landingRef = useRef<HTMLDivElement | null>(null)
-  const [activePreview, setActivePreview] = useState(previewTabs[0]!)
+  const [activePreview, setActivePreview] = useState<(typeof previewTabs)[number]>(previewTabs[0])
   const [playingSound, setPlayingSound] = useState<string | null>(null)
   const [copiedKind, setCopiedKind] = useState<'key' | 'brcode' | 'share' | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -309,6 +344,23 @@ export function LandingPage() {
 
   return (
     <div className="rs-landing" ref={landingRef}>
+      <div className="rs-top-announcement">
+        <div className="rs-container rs-top-announcement-inner">
+          <span className="rs-announcement-tag">
+            <Sparkle aria-hidden="true" size={13} weight="fill" />
+            Em breve
+          </span>
+          <span>
+            A versão <strong>Freemium Pro</strong> (Mentor, Estúdio PDF/Word, Extrator de Grifos e
+            Flashcards Anki) será lançada em breve. Resumos seguem 100% grátis.
+          </span>
+          <a href="#freemium">
+            Ver prévia real
+            <ArrowRight aria-hidden="true" size={13} weight="bold" />
+          </a>
+        </div>
+      </div>
+
       <header className={`rs-header ${isScrolled ? 'is-scrolled' : ''} ${mobileMenuOpen ? 'is-menu-open' : ''}`}>
         <div className="rs-container rs-header-inner">
           <a className="rs-brand" href="#topo" onClick={() => setMobileMenuOpen(false)}>
@@ -429,12 +481,23 @@ export function LandingPage() {
         <section className="rs-hero">
           <div className="rs-container rs-hero-grid">
             <div className="rs-hero-copy">
-              <p className="rs-hero-note">Gratuito para Windows · Código aberto (Licença MIT)</p>
-              <h1>Construa seus resumos enquanto lê, sem sair do PDF ou da aula.</h1>
+              <div className="rs-hero-pills">
+                <span className="rs-hero-badge rs-hero-badge--mit">
+                  Gratuito · Windows · Licença MIT
+                </span>
+                <a className="rs-hero-badge rs-hero-badge--soon" href="#freemium">
+                  <Sparkle aria-hidden="true" size={13} weight="fill" />
+                  Freemium Pro em breve
+                </a>
+              </div>
+
+              <h1>
+                Resuma enquanto lê, <span>sem sair do PDF ou da aula.</span>
+              </h1>
+
               <p className="rs-hero-lead">
-                Selecione texto, recorte gráficos da tela e organize tudo em tópicos por atalho
-                global. Funciona offline no seu computador, sincroniza entre máquinas quando você
-                quiser e exporta direto para Word e PDF.
+                Capture trechos com <kbd>Alt + A</kbd>, recorte quadros da tela e exporte em Word
+                ou PDF. Offline no computador, com nuvem gratuita quando quiser.
               </p>
 
               <div className="rs-hero-cta">
@@ -446,27 +509,39 @@ export function LandingPage() {
                   onClick={() => { void trackWebEvent('web_download_click', { placement: 'hero' }) }}
                 >
                   <DownloadSimple aria-hidden="true" size={18} weight="bold" />
-                  Baixar para Windows
+                  Baixar grátis para Windows
                   <ArrowRight aria-hidden="true" size={16} />
                 </a>
-                <a className="rs-btn-secondary rs-btn-lg" href="#aula">
-                  <PlayCircle aria-hidden="true" size={21} weight="fill" />
-                  Assistir à aula (6 min)
+                <a className="rs-btn-pro rs-btn-lg" href="#freemium">
+                  <Sparkle aria-hidden="true" size={16} weight="fill" />
+                  Ver prévia do Pro
                 </a>
+              </div>
+
+              <div className="rs-hero-secondary-row">
+                <a className="rs-hero-mini-link" href="#aula">
+                  <PlayCircle aria-hidden="true" size={18} weight="fill" />
+                  Aula rápida (6 min)
+                </a>
+                <span aria-hidden="true">·</span>
+                <a className="rs-hero-student-link" href="#/criar-conta">
+                  Criar conta na Área do aluno
+                </a>
+                <span aria-hidden="true">·</span>
                 <button
                   type="button"
-                  className="rs-btn-secondary rs-btn-lg"
+                  className="rs-hero-share-btn"
                   onClick={() => { void handleShareSite() }}
                   aria-label="Compartilhar o link do ResumoSelect"
                 >
                   {copiedKind === 'share' ? (
                     <>
-                      <Check aria-hidden="true" size={18} weight="bold" />
-                      Link copiado!
+                      <Check aria-hidden="true" size={15} weight="bold" />
+                      Link copiado
                     </>
                   ) : (
                     <>
-                      <ShareNetwork aria-hidden="true" size={18} weight="bold" />
+                      <ShareNetwork aria-hidden="true" size={15} weight="bold" />
                       Compartilhar
                     </>
                   )}
@@ -474,11 +549,8 @@ export function LandingPage() {
               </div>
 
               <p className="rs-hero-facts">
-                Windows 10 e 11 · Sem planos ou assinaturas · Mantido por <strong>{AUTHOR_HANDLE}</strong>
-                {' · '}
-                <a className="rs-hero-student-link" href="#/criar-conta">
-                  Criar conta na Área do aluno
-                </a>
+                Windows 10 e 11 · Núcleo de resumos gratuito para sempre · Mantido por{' '}
+                <strong>{AUTHOR_HANDLE}</strong>
               </p>
             </div>
 
@@ -490,14 +562,24 @@ export function LandingPage() {
                     type="button"
                     role="tab"
                     aria-selected={activePreview.id === tab.id}
-                    className={activePreview.id === tab.id ? 'is-active' : ''}
+                    className={`rs-preview-tab rs-preview-tab--${tab.tone} ${activePreview.id === tab.id ? 'is-active' : ''}`}
                     onClick={() => setActivePreview(tab)}
                   >
+                    <span className="rs-tab-dot" aria-hidden="true" />
                     {tab.label}
                   </button>
                 ))}
               </div>
               <figure className="rs-preview-frame">
+                <div className="rs-window-bar rs-window-bar--light" aria-hidden="true">
+                  <span className="rs-win-dots">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span className="rs-win-title">ResumoSelect · {activePreview.label}</span>
+                  <span className="rs-win-tag rs-win-tag--mit">Grátis (MIT)</span>
+                </div>
                 <img
                   key={activePreview.id}
                   className="rs-preview-img"
@@ -509,39 +591,18 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section id="aula" className="rs-section rs-lesson" aria-labelledby="lesson-title">
-          <div className="rs-container" data-reveal="">
-            <div className="rs-section-head">
-              <h2 id="lesson-title">Como usar o ResumoSelect</h2>
-              <p>Veja como selecionar trechos de um PDF e organizar seu resumo. Use a tela cheia para acompanhar as duas janelas.</p>
-            </div>
-            <video
-              controls
-              playsInline
-              preload="none"
-              poster="/aula.jpg"
-              src="/como-usar.mp4"
-              aria-labelledby="lesson-title"
-              onPlay={() => { void trackWebEvent('web_video_play') }}
-            />
-            <a className="rs-link-subtle" href="/como-usar.mp4">Abrir vídeo diretamente (MP4 · 6 min)</a>
-          </div>
-        </section>
-
         <section id="como-funciona" className="rs-section">
           <div className="rs-container">
             <div className="rs-section-head" data-reveal="">
-              <h2>Como funciona no dia a dia</h2>
-              <p>
-                Menos alternância entre janelas, mais foco na leitura. Três passos diretos da
-                pesquisa até o material revisado.
-              </p>
+              <h2>Do PDF ao resumo em 3 passos</h2>
+              <p>Menos troca de janela, mais ritmo de leitura.</p>
             </div>
 
             <ol className="rs-steps">
               {workflowSteps.map((step, index) => (
                 <li
                   key={step.number}
+                  className={`rs-step-card rs-step-card--${step.tone}`}
                   data-reveal=""
                   style={{ '--reveal-delay': `${index * 70}ms` } as React.CSSProperties}
                 >
@@ -556,8 +617,8 @@ export function LandingPage() {
               <div className="rs-sound-copy">
                 <h3>Confirmação sonora discreta</h3>
                 <p>
-                  O aplicativo usa quatro confirmações sonoras curtas para avisar cada captura sem
-                  interromper sua leitura. Clique nos atalhos para ouvir.
+                  O aplicativo usa quatro confirmações sonoras curtas para confirmar cada captura
+                  sem tirar seu foco. Clique para ouvir.
                 </p>
               </div>
               <div className="rs-sound-list">
@@ -590,26 +651,50 @@ export function LandingPage() {
         <section id="recursos" className="rs-section rs-section-tinted">
           <div className="rs-container">
             <div className="rs-section-head" data-reveal="">
-              <h2>Recursos pensados para quem estuda de verdade</h2>
-              <p>
-                Tudo incluído gratuitamente na mesma instalação, sem versões travadas ou recursos
-                escondidos atrás de assinatura.
-              </p>
+              <h2>Núcleo gratuito para quem estuda de verdade</h2>
+              <p>Tudo abaixo é gratuito, ilimitado e open-source sob Licença MIT.</p>
             </div>
 
             <dl className="rs-capabilities-grid">
-              {capabilities.map((item, index) => (
-                <div
-                  key={item.title}
-                  className="rs-capability-item"
-                  data-reveal=""
-                  style={{ '--reveal-delay': `${(index % 2) * 60}ms` } as React.CSSProperties}
-                >
-                  <dt>{item.title}</dt>
-                  <dd>{item.description}</dd>
-                </div>
-              ))}
+              {capabilities.map((item, index) => {
+                const Icon = item.icon
+                return (
+                  <div
+                    key={item.title}
+                    className={`rs-capability-item rs-capability-item--${item.tone}`}
+                    data-reveal=""
+                    style={{ '--reveal-delay': `${(index % 3) * 50}ms` } as React.CSSProperties}
+                  >
+                    <span className="rs-capability-icon" aria-hidden="true">
+                      <Icon size={20} weight="duotone" />
+                    </span>
+                    <dt>{item.title}</dt>
+                    <dd>{item.description}</dd>
+                  </div>
+                )
+              })}
             </dl>
+          </div>
+        </section>
+
+        <FreemiumSection />
+
+        <section id="aula" className="rs-section rs-lesson" aria-labelledby="lesson-title">
+          <div className="rs-container" data-reveal="">
+            <div className="rs-section-head">
+              <h2 id="lesson-title">Veja o ResumoSelect na prática (6 min)</h2>
+              <p>Captura de trechos direto do PDF e organização do resumo em tempo real.</p>
+            </div>
+            <video
+              controls
+              playsInline
+              preload="none"
+              poster="/aula.jpg"
+              src="/como-usar.mp4"
+              aria-labelledby="lesson-title"
+              onPlay={() => { void trackWebEvent('web_video_play') }}
+            />
+            <a className="rs-link-subtle" href="/como-usar.mp4">Abrir vídeo diretamente (MP4 · 6 min)</a>
           </div>
         </section>
 
@@ -617,19 +702,16 @@ export function LandingPage() {
           <div className="rs-container">
             <div className="rs-section-head" data-reveal="">
               <h2>Exemplos de uso por rotina de estudo</h2>
-              <p>
-                Cenários reais para os quais a ferramenta foi construída — sem depoimentos
-                inventados.
-              </p>
+              <p>Cenários reais para os quais o app foi construído.</p>
             </div>
 
             <div className="rs-routines-grid">
               {studyRoutines.map((routine, index) => (
                 <article
                   key={routine.title}
-                  className="landing-testimonial-slide rs-routine-item"
+                  className={`landing-testimonial-slide rs-routine-item rs-routine-item--${routine.tone}`}
                   data-reveal=""
-                  style={{ '--reveal-delay': `${(index % 3) * 60}ms` } as React.CSSProperties}
+                  style={{ '--reveal-delay': `${(index % 3) * 50}ms` } as React.CSSProperties}
                 >
                   <h3>{routine.title}</h3>
                   <p>{routine.body}</p>
@@ -639,18 +721,20 @@ export function LandingPage() {
           </div>
         </section>
 
-        <FreemiumSection />
-
         <section id="apoiar" className="rs-section rs-section-support">
           <div className="rs-container">
             <div className="rs-pix-box" data-reveal="">
               <div className="rs-pix-copy">
                 <p className="rs-pix-tag">
                   <Heart aria-hidden="true" size={15} weight="fill" />
-                  Projeto gratuito · Licença MIT
+                  Contribuição voluntária · Núcleo sob Licença MIT
                 </p>
                 <h2>{PIX_SUPPORT_HEADING}</h2>
-                <p>{PIX_SUPPORT_COPY}</p>
+                <p>
+                  O Pix é uma contribuição voluntária para apoiar correções e atualizações do núcleo
+                  gratuito. Ele não desbloqueia os recursos Pro — para isso,{' '}
+                  <a className="rs-inline-link" href="#freemium">conheça o Freemium Pro</a>.
+                </p>
 
                 <div className="rs-pix-key-box">
                   <span>Chave Pix (aleatória)</span>
@@ -690,8 +774,8 @@ export function LandingPage() {
                   <img
                     src={PIX_QR_SRC}
                     alt="QR Code Pix para apoiar o ResumoSelect"
-                    width={212}
-                    height={212}
+                    width={196}
+                    height={196}
                   />
                 </div>
                 <small>Escaneie com o app do seu banco</small>
@@ -720,11 +804,11 @@ export function LandingPage() {
         <section id="contato" className="rs-section rs-section-tinted" aria-labelledby="contato-title">
           <div className="rs-container rs-contact-grid" data-reveal="">
             <div className="rs-contact-copy">
-              <p className="rs-hero-note">Canais oficiais e suporte</p>
+              <p className="rs-contact-eyebrow">Canais oficiais e suporte</p>
               <h2 id="contato-title">Contato e suporte do ResumoSelect</h2>
               <p>
-                Dúvidas, sugestões ou encontrou algum bug? Fale diretamente com o criador pelos
-                canais oficiais, envie um e-mail de suporte ou abra um ticket no GitHub.
+                Dúvidas, sugestões ou encontrou algum bug? Fale com o criador ou abra um ticket no
+                GitHub.
               </p>
               <div className="rs-contact-actions">
                 <a className="rs-btn-primary" href={SUPPORT_MAILTO_URL}>
@@ -774,7 +858,7 @@ export function LandingPage() {
       <footer className="rs-footer">
         <div className="rs-container rs-footer-inner">
           <div>
-            <strong>ResumoSelect</strong> · Gratuito sob Licença MIT · Desenvolvido por{' '}
+            <strong>ResumoSelect</strong> · Núcleo gratuito (Licença MIT) · Freemium Pro em breve ·{' '}
             <a
               className="rs-footer-handle"
               href="https://www.instagram.com/servidor_ia_br/"
@@ -782,27 +866,13 @@ export function LandingPage() {
               rel="noreferrer"
             >
               {AUTHOR_HANDLE}
-            </a>{' '}
-            (
-            <a
-              className="rs-footer-handle"
-              href="https://www.instagram.com/felipecabraw/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              @felipecabraw
             </a>
-            )
           </div>
           <div className="rs-footer-links">
-            <a href={SUPPORT_MAILTO_URL}>{SUPPORT_EMAIL}</a>
-            <a href="https://x.com/felipecabraw" target="_blank" rel="noreferrer">
-              X (@felipecabraw)
-            </a>
             <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+            <a href={SUPPORT_MAILTO_URL}>{SUPPORT_EMAIL}</a>
             <a href="/privacidade">Privacidade</a>
             <a href="/termos">Termos</a>
-            <a href="#apoiar">Apoiar via Pix</a>
           </div>
         </div>
       </footer>
@@ -811,7 +881,13 @@ export function LandingPage() {
 }
 
 function ContactIcon({ id }: { id: ContactChannel['id'] }) {
-  if (id === 'x-creator') return <XLogo size={18} weight="bold" />
-  if (id === 'email-support') return <EnvelopeSimple size={18} weight="duotone" />
-  return <InstagramLogo size={18} weight="duotone" />
+  switch (id) {
+    case 'instagram-creator':
+    case 'instagram-project':
+      return <InstagramLogo size={18} weight="duotone" />
+    case 'x-creator':
+      return <XLogo size={18} weight="bold" />
+    case 'email-support':
+      return <EnvelopeSimple size={18} weight="duotone" />
+  }
 }

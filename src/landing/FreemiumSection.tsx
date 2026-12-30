@@ -1,431 +1,539 @@
 import {
   ArrowRight,
   BookOpenText,
+  Brain,
   CalendarCheck,
-  ChartLineUp,
   CheckCircle,
+  Clock,
+  CreditCard,
+  GithubLogo,
+  Hammer,
+  HandHeart,
   HighlighterCircle,
+  LockSimple,
+  LockSimpleOpen,
+  Megaphone,
   Sparkle,
   Timer,
   UserCircle,
   Waveform,
 } from '@phosphor-icons/react'
+import { useState } from 'react'
 
-type ProFeatureShowcase = {
-  id: string
+type ProShowcaseTab = {
+  id: 'mentor' | 'studio' | 'highlighter' | 'flashcards'
+  tone: 'emerald' | 'blue' | 'amber' | 'violet'
+  shortLabel: string
   badge: string
   title: string
   summary: string
-  studentExample: string
+  highlights: string[]
+  screenshotSrc: string
+  screenshotAlt: string
 }
 
-const proFeatures: ProFeatureShowcase[] = [
+const PRO_SHOWCASE_TABS: ProShowcaseTab[] = [
   {
-    id: 'doc-studio',
-    badge: 'Leitura + Escrita',
-    title: 'Estúdio de Leitura (PDF e Word lado a lado + Editor avançado)',
+    id: 'mentor',
+    tone: 'emerald',
+    shortLabel: 'Mentor & Edital',
+    badge: 'Planejamento & Revisões',
+    title: 'Mega Dashboard, Edital Verticalizado e Ciclo de Estudos',
     summary:
-      'Abra sua apostila PDF ou documento Word na metade esquerda da tela enquanto constrói um caderno completo na direita, com formatação nível Word (alinhamento justificado, escolha de fontes, tabelas, cores e listas).',
-    studentExample:
-      'Você lê uma aula de 80 páginas em PDF e monta tabelas comparativas de prazos e súmulas na hora, sem alternar janelas nem precisar refazer o layout no Word depois.',
+      'Acompanhe horas líquidas, revisões espaçadas (1·7·15·30d), contagem para a prova e edital colorido por matéria em um só painel.',
+    highlights: [
+      'Sessões por Doutrina, Lei Seca, Questões e Jurisprudência',
+      'Metas diária e semanal travadas com confirmação',
+      'Raio-X automático de taxa de acerto por disciplina',
+    ],
+    screenshotSrc: '/landing/pro-mentor-real.webp',
+    screenshotAlt:
+      'Tela real do Mentor de Estudos do ResumoSelect Pro com Mega Dashboard, horas líquidas, revisões e Raio-X por matéria',
+  },
+  {
+    id: 'studio',
+    tone: 'blue',
+    shortLabel: 'Estúdio PDF & Word',
+    badge: 'Leitura + Escrita',
+    title: 'PDF ou Word na esquerda, editor rico nível Word na direita',
+    summary:
+      'Leia e grife sua apostila enquanto monta o caderno ao lado com fontes, alinhamento, tabelas, cores e salvamento automático.',
+    highlights: [
+      'Tela dividida ajustável (Só Leitor, Dividido ou Só Editor)',
+      'Grifos coloridos direto no leitor com envio em 1 clique',
+      'Sincronizado em tempo real com exportação DOCX e PDF',
+    ],
+    screenshotSrc: '/landing/pro-studio-real.webp',
+    screenshotAlt:
+      'Tela real do Estúdio PDF & Word do ResumoSelect Pro com apostila grifada à esquerda e editor rico à direita',
   },
   {
     id: 'highlighter',
+    tone: 'amber',
+    shortLabel: 'Extrator de Grifos',
     badge: 'Economia de horas',
-    title: 'Extrator automático de grifos de PDF e DOCX',
+    title: 'Transforme PDFs e DOCX já grifados em resumo pronto',
     summary:
-      'Importe automaticamente todos os trechos já grifados em apostilas, livros em PDF e documentos Word — preservando cores de destaque e referência de página em um clique.',
-    studentExample:
-      'Já grifou toda a lei seca ou uma doutrina inteira nos últimos meses? Em segundos, todos os seus grifos viram um resumo organizado por cor e assunto, sem redigitar uma linha.',
+      'Arraste apostilas já marcadas e extraia todos os grifos por cor e seção — 100% offline no seu computador.',
+    highlights: [
+      'Filtro instantâneo por cor (só amarelo ou todas as cores)',
+      'Agrupamento automático em tópicos por título e página',
+      'Cria um novo resumo ou envia direto ao resumo aberto',
+    ],
+    screenshotSrc: '/landing/pro-highlighter-real.webp',
+    screenshotAlt:
+      'Tela real do Extrator de Grifos do ResumoSelect Pro mostrando trechos amarelos e verdes extraídos de um arquivo DOCX',
   },
   {
-    id: 'pomodoro',
-    badge: 'Foco mensurável',
-    title: 'Pomodoro integrado e controle de tempo líquido',
+    id: 'flashcards',
+    tone: 'violet',
+    shortLabel: 'IA & Flashcards Anki',
+    badge: 'Memória ativa',
+    title: 'Flashcards estilo Anki (SM-2) e IA Coach dos seus resumos',
     summary:
-      'Cronômetro de foco e pausas acoplado ao topo do aplicativo, registrando automaticamente suas horas líquidas por matéria sem depender de planilhas ou apps externos.',
-    studentExample:
-      'Você inicia um bloco de 50 minutos em Direito Penal; ao concluir, o tempo já entra automaticamente na sua meta semanal enquanto seu resumo cresce.',
-  },
-  {
-    id: 'focus-audio',
-    badge: 'Concentração offline',
-    title: 'Áudio Foco científico (100% offline e sem anúncios)',
-    summary:
-      'Gerador nativo de paisagens sonoras e frequências para estudo profundo (Ruído Marrom, Ruído Rosa, Chuva Suave e ondas Alpha/Beta) tocando direto no aplicativo.',
-    studentExample:
-      'Estudando em um ambiente barulhento? Ative Ruído Marrom + Chuva com um clique sem precisar abrir YouTube ou se distrair com recomendações.',
-  },
-  {
-    id: 'mentor',
-    badge: 'Memória de longo prazo',
-    title: 'Mentor de Revisões espaçadas e contagem para a prova',
-    summary:
-      'Agendamento inteligente de revisões (24h, 7 dias, 15 dias e 30 dias), contagem regressiva para a data do seu concurso e fila diária do que revisar primeiro.',
-    studentExample:
-      'Finalizou o resumo de Atos Administrativos hoje? O Mentor programa suas revisões futuras e avisa exatamente quando voltar ao tema antes da curva de esquecimento.',
-  },
-  {
-    id: 'ai-coach',
-    badge: 'Diagnóstico semanal',
-    title: 'Relatório inteligente de desempenho e constância',
-    summary:
-      'Cruza sua produção de resumos, horas líquidas e disciplinas estudadas para mostrar pontos fortes, ritmo da semana e matérias que ficaram esquecidas.',
-    studentExample:
-      'No domingo você enxerga em 10 segundos que dedicou 60% da semana a Constitucional e deixou Tributário parado há 11 dias — corrigindo a rota a tempo.',
+      'Baralhos organizados por matéria com repetição espaçada SM-2, tutor contextual (@resumo e @mentor) e diagnóstico semanal.',
+    highlights: [
+      'Algoritmo Anki SM-2 com 4 níveis (Errei, Difícil, Bom, Fácil)',
+      'Geração de cartões direto dos seus resumos e PDFs',
+      'Diagnóstico semanal das matérias que precisam de atenção',
+    ],
+    screenshotSrc: '/landing/pro-flashcards-real.webp',
+    screenshotAlt:
+      'Tela real da aba IA de Estudos e Flashcards Anki SM-2 do ResumoSelect Pro com baralhos por matéria e avaliação de revisão',
   },
 ]
 
-function FeatureIllustration({ id }: { id: string }) {
-  switch (id) {
-    case 'doc-studio':
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--split" aria-hidden="true">
-          <div className="rs-mock-pane">
-            <div className="rs-mock-bar">
-              <span>Aula_04_Constitucional.pdf</span>
-              <small>Pág. 18</small>
-            </div>
-            <div className="rs-mock-lines">
-              <span className="w-90" />
-              <span className="w-100 is-highlight" />
-              <span className="w-75 is-highlight" />
-              <span className="w-85" />
-            </div>
-          </div>
-          <div className="rs-mock-pane rs-mock-pane--editor">
-            <div className="rs-mock-toolbar">
-              <b>B</b>
-              <i>I</i>
-              <span>Justif.</span>
-              <span>Tabela</span>
-            </div>
-            <div className="rs-mock-table">
-              <div>
-                <strong>Remédio</strong>
-                <strong>Objeto</strong>
-              </div>
-              <div>
-                <span>MS</span>
-                <span>Direito líquido e certo</span>
-              </div>
-              <div>
-                <span>HC</span>
-                <span>Locomoção</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )
+const PRO_HEADER_EXTRAS = [
+  {
+    id: 'pomodoro',
+    tone: 'emerald' as const,
+    title: 'Pomodoro integrado',
+    description: 'Ciclos 25/5, 50/10 ou 90/15 no topo do app, somando horas líquidas por matéria.',
+    icon: Timer,
+  },
+  {
+    id: 'focus-audio',
+    tone: 'violet' as const,
+    title: 'Áudio Foco 100% offline',
+    description: 'Ruído Marrom, Ruído Rosa, chuva e ondas de concentração direto no app, sem anúncios.',
+    icon: Waveform,
+  },
+]
 
-    case 'highlighter':
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--extract" aria-hidden="true">
-          <div className="rs-mock-source">
-            <div className="rs-mock-file-chip">
-              <HighlighterCircle size={14} weight="fill" />
-              <span>Lei_8112_grifada.pdf</span>
-            </div>
-            <div className="rs-mock-hl is-yellow">Art. 37 — Legalidade e eficiência</div>
-            <div className="rs-mock-hl is-green">Súmula 473 — Autotutela</div>
-          </div>
-          <div className="rs-mock-arrow">→</div>
-          <div className="rs-mock-output">
-            <div className="rs-mock-out-row">
-              <span className="rs-dot is-yellow" />
-              <span>2 blocos · Pág. 12</span>
-            </div>
-            <div className="rs-mock-out-row">
-              <span className="rs-dot is-green" />
-              <span>1 bloco · Pág. 19</span>
-            </div>
-            <div className="rs-mock-pill-ok">Pronto no resumo</div>
-          </div>
-        </div>
-      )
-
-    case 'pomodoro':
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--pomodoro" aria-hidden="true">
-          <div className="rs-mock-pomo-top">
-            <span className="rs-mock-pomo-badge">
-              <Timer size={13} weight="fill" />
-              Foco ativo
-            </span>
-            <small>Ciclo 3 de 4</small>
-          </div>
-          <div className="rs-mock-pomo-time">42:15</div>
-          <div className="rs-mock-progress">
-            <span style={{ width: '74%' }} />
-          </div>
-          <div className="rs-mock-pomo-foot">
-            <span>Direito Penal</span>
-            <strong>2h 30min líquidos hoje</strong>
-          </div>
-        </div>
-      )
-
-    case 'focus-audio':
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--audio" aria-hidden="true">
-          <div className="rs-mock-audio-head">
-            <span>
-              <Waveform size={14} weight="bold" />
-              Áudio Foco
-            </span>
-            <small>100% offline</small>
-          </div>
-          <div className="rs-mock-slider-row">
-            <span>Ruído Marrom</span>
-            <div className="rs-mock-slider">
-              <span style={{ width: '70%' }} />
-            </div>
-          </div>
-          <div className="rs-mock-slider-row">
-            <span>Chuva Suave</span>
-            <div className="rs-mock-slider">
-              <span style={{ width: '42%' }} />
-            </div>
-          </div>
-          <div className="rs-mock-waves">
-            <i style={{ height: '10px' }} />
-            <i style={{ height: '18px' }} />
-            <i style={{ height: '13px' }} />
-            <i style={{ height: '22px' }} />
-            <i style={{ height: '15px' }} />
-            <i style={{ height: '20px' }} />
-            <i style={{ height: '11px' }} />
-            <i style={{ height: '16px' }} />
-          </div>
-        </div>
-      )
-
-    case 'mentor':
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--mentor" aria-hidden="true">
-          <div className="rs-mock-mentor-head">
-            <span>
-              <CalendarCheck size={14} weight="fill" />
-              Revisões programadas
-            </span>
-            <strong>48 dias p/ prova</strong>
-          </div>
-          <div className="rs-mock-timeline">
-            <span className="is-done">24h ✓</span>
-            <span className="is-done">7d ✓</span>
-            <span className="is-today">15d · Hoje</span>
-            <span>30d</span>
-          </div>
-          <div className="rs-mock-mentor-task">Atos Administrativos · 14 blocos para revisar</div>
-        </div>
-      )
-
-    default:
-      return (
-        <div className="rs-pro-mockup rs-pro-mockup--coach" aria-hidden="true">
-          <div className="rs-mock-coach-head">
-            <span>
-              <ChartLineUp size={14} weight="bold" />
-              Equilíbrio da semana
-            </span>
-            <small>14h 15min</small>
-          </div>
-          <div className="rs-mock-bars">
-            <div className="rs-mock-bar-row">
-              <span>Constitucional</span>
-              <div>
-                <i style={{ width: '88%' }} />
-              </div>
-              <b>5h20</b>
-            </div>
-            <div className="rs-mock-bar-row">
-              <span>Administrativo</span>
-              <div>
-                <i style={{ width: '68%' }} />
-              </div>
-              <b>4h10</b>
-            </div>
-            <div className="rs-mock-bar-row is-warn">
-              <span>Tributário</span>
-              <div>
-                <i style={{ width: '18%' }} />
-              </div>
-              <b>0h45</b>
-            </div>
-          </div>
-        </div>
-      )
-  }
+type NewsItem = {
+  title: string
+  description: string
 }
 
-function FeatureIcon({ id }: { id: string }) {
+const recentNews: NewsItem[] = [
+  {
+    title: 'Gerador de Edital Verticalizado 100% sem IA',
+    description:
+      'Reconhece matérias em MAIÚSCULAS, separa tópicos 1, 1.1, 1.2.1 e aplica cor única por disciplina.',
+  },
+  {
+    title: 'Mega Dashboard integrado ao edital',
+    description: 'Horas líquidas, sequência e progresso conectados a cada matéria e assunto.',
+  },
+  {
+    title: 'Card de Sessão de Estudo',
+    description: 'Registre Doutrina, Lei Seca, Questões e Jurisprudência com soma automática.',
+  },
+  {
+    title: 'Metas e data da prova travadas com confirmação',
+    description: 'Proteção contra alterações acidentais na meta diária, semanal e data do concurso.',
+  },
+  {
+    title: 'Confirmação ao marcar "Revisado"',
+    description: 'Registra data, hora e agenda a próxima revisão espaçada automaticamente.',
+  },
+  {
+    title: 'Checkout Stripe',
+    description: 'Fluxo de assinatura preparado no app; cobrança em produção em ativação final.',
+  },
+]
+
+const inProgressNews: NewsItem[] = [
+  {
+    title: 'Ativação da cobrança Stripe em produção',
+    description: 'Etapa final antes do lançamento oficial do Freemium Pro (mensal e anual).',
+  },
+  {
+    title: 'Sincronização em nuvem dos dados de estudo',
+    description: 'Leve metas, sessões, flashcards e revisões entre computadores com segurança.',
+  },
+  {
+    title: 'Relatórios de desempenho por modalidade',
+    description: 'Compare horas e rendimento entre Doutrina, Lei Seca, Questões e Jurisprudência.',
+  },
+  {
+    title: 'Mais fontes e APIs públicas',
+    description: 'Novas fontes de consulta integradas direto ao ambiente de estudo.',
+  },
+  {
+    title: 'Melhorias guiadas pela comunidade',
+    description: 'Priorizamos o que quem estuda todos os dias pede no GitHub e por e-mail.',
+  },
+]
+
+const FREE_FEATURES = [
+  'Captura global de texto, imagem e tópicos por atalho',
+  'OCR local em português, pastas por matéria e busca sem acentos',
+  'Exportação em Word (DOCX), PDF e arquivo portátil .resumoselect',
+  'Uso 100% offline em SQLite local e código aberto (MIT)',
+]
+
+const PRO_FEATURES_SUMMARY = [
+  'Mentor de Estudos, Mega Dashboard e Edital Verticalizado',
+  'Estúdio PDF & Word lado a lado + editor rico nível Word',
+  'Extrator automático de grifos de PDF e DOCX',
+  'IA Coach, Flashcards Anki (SM-2), Pomodoro e Áudio Foco offline',
+]
+
+function TabIcon({ id }: { id: ProShowcaseTab['id'] }) {
   switch (id) {
-    case 'doc-studio':
-      return <BookOpenText aria-hidden="true" size={18} weight="duotone" />
-    case 'highlighter':
-      return <HighlighterCircle aria-hidden="true" size={18} weight="duotone" />
-    case 'pomodoro':
-      return <Timer aria-hidden="true" size={18} weight="duotone" />
-    case 'focus-audio':
-      return <Waveform aria-hidden="true" size={18} weight="duotone" />
     case 'mentor':
-      return <CalendarCheck aria-hidden="true" size={18} weight="duotone" />
-    default:
-      return <ChartLineUp aria-hidden="true" size={18} weight="duotone" />
+      return <CalendarCheck aria-hidden="true" size={17} weight="duotone" />
+    case 'studio':
+      return <BookOpenText aria-hidden="true" size={17} weight="duotone" />
+    case 'highlighter':
+      return <HighlighterCircle aria-hidden="true" size={17} weight="duotone" />
+    case 'flashcards':
+      return <Brain aria-hidden="true" size={17} weight="duotone" />
   }
 }
 
 export function FreemiumSection() {
+  const [activeTabId, setActiveTabId] = useState<ProShowcaseTab['id']>('mentor')
+  const activeTab = PRO_SHOWCASE_TABS.find((tab) => tab.id === activeTabId) ?? PRO_SHOWCASE_TABS[0]!
+
   return (
-    <section id="freemium" className="rs-section rs-section-freemium" aria-labelledby="freemium-title">
-      <div className="rs-container">
-        <div className="rs-freemium-intro" data-reveal="">
-          <div className="rs-freemium-badges">
-            <span className="rs-freemium-pill rs-freemium-pill--soon">
-              <Sparkle aria-hidden="true" size={14} weight="fill" />
-              Lançamento dos recursos pagos em breve
-            </span>
-            <span className="rs-freemium-pill rs-freemium-pill--community">
-              300+ estudantes ativos na aplicação
-            </span>
-          </div>
-
-          <h2 id="freemium-title">
-            Criar resumos continua 100% gratuito e de código aberto para sempre. Conheça a versão
-            Freemium Pro.
-          </h2>
-
-          <p className="rs-freemium-lead">
-            O coração do ResumoSelect — capturar textos e imagens, organizar tópicos, usar OCR local
-            e exportar seus resumos — <strong>permanece 100% gratuito e sob Licença MIT para sempre</strong>.
-            Porém, com o crescimento acelerado para <strong>mais de 300 estudantes ativos</strong> e
-            os custos reais de infraestrutura (nuvem, banco de dados e atualizações assinadas),
-            estamos lançando a versão <strong>Freemium Pro</strong>, com assinatura{' '}
-            <strong>mensal ou anual por preço simbólico</strong> para quem deseja ferramentas extras
-            de alta performance e quer ajudar o projeto a avançar cada vez mais.
-          </p>
-        </div>
-
-        <div className="rs-tier-compare" aria-label="Comparativo entre Gratuito para sempre e Freemium Pro" data-reveal="">
-          <article className="rs-tier-card rs-tier-card--free">
-            <div className="rs-tier-head">
-              <span className="rs-tier-label">Gratuito para sempre · Licença MIT</span>
-              <h3>Fazer resumos (Essencial)</h3>
-              <p>
-                Quem utiliza a aplicação apenas para criar e organizar seus resumos continuará com a
-                função 100% gratuita para sempre.
-              </p>
+    <>
+      <section id="freemium" className="rs-section rs-section-freemium" aria-labelledby="freemium-title">
+        <div className="rs-container">
+          <div className="rs-freemium-launch-banner" role="status" data-reveal="">
+            <div className="rs-launch-banner-pill">
+              <Clock aria-hidden="true" size={15} weight="fill" />
+              <span>Lançamento em breve</span>
             </div>
-            <ul>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Captura global de textos, imagens e tópicos por atalho
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                OCR local em português, pastas por matéria e busca sem acentos
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Exportação limpa em Word (DOCX), PDF e arquivo portátil
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Uso 100% offline em SQLite + código aberto auditável no GitHub
-              </li>
-            </ul>
-          </article>
-
-          <article className="rs-tier-card rs-tier-card--pro">
-            <div className="rs-tier-head">
-              <span className="rs-tier-label rs-tier-label--pro">
-                Em breve · Mensal ou anual por preço simbólico
-              </span>
-              <h3>ResumoSelect Freemium Pro</h3>
-              <p>
-                Para quem deseja otimizar ainda mais a rotina de estudos com módulos avançados — e
-                colaborar diretamente para sustentar a infraestrutura e criar ainda mais recursos.
-              </p>
-            </div>
-            <ul>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Tudo da versão gratuita incluído, sem perder nada
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Estúdio Split View (PDF/Word lado a lado) + Extrator automático de grifos
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Pomodoro com horas líquidas + Áudio Foco científico offline
-              </li>
-              <li>
-                <CheckCircle aria-hidden="true" size={16} weight="fill" />
-                Mentor de revisões espaçadas + Relatório semanal inteligente e muito mais por vir
-              </li>
-            </ul>
-          </article>
-        </div>
-
-        <div className="rs-pro-showcase-head">
-          <h3>O que vem na versão Freemium Pro — e como cada recurso ajuda nos seus estudos</h3>
-          <p>
-            Cada módulo foi desenhado pensando na rotina real de preparação para provas e concursos
-            — e muito mais será criado junto com quem usa a ferramenta todos os dias.
-          </p>
-        </div>
-
-        <div className="rs-pro-grid">
-          {proFeatures.map((feature, index) => (
-            <article
-              key={feature.id}
-              className="rs-pro-card"
-              data-reveal=""
-              style={{ '--reveal-delay': `${(index % 2) * 80}ms` } as React.CSSProperties}
-            >
-              <FeatureIllustration id={feature.id} />
-              <div className="rs-pro-card-body">
-                <div className="rs-pro-card-kicker">
-                  <FeatureIcon id={feature.id} />
-                  <span>{feature.badge}</span>
-                </div>
-                <h4>{feature.title}</h4>
-                <p>{feature.summary}</p>
-                <div className="rs-pro-example">
-                  <strong>Exemplo na prática:</strong> {feature.studentExample}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-
-        <div className="rs-freemium-manifesto" data-reveal="">
-          <div className="rs-freemium-manifesto-copy">
-            <span className="rs-freemium-manifesto-kicker">De concurseiro para concurseiro</span>
-            <h3>
-              Para nós, estudar é motivo de orgulho e nos inspira a melhorar esta solução todos os
-              dias.
-            </h3>
             <p>
-              Construímos o ResumoSelect de concurseiro para concurseiro — de servidor para quem
-              sonha em atingir novos patamares através dos estudos. Quem quiser apenas fazer resumos
-              sempre terá a ferramenta gratuita; quem desejar os recursos extras da versão Freemium
-              Pro poderá colaborar com um valor simbólico mensal ou anual assim que lançarmos.
+              <strong>A versão Freemium Pro será lançada em breve.</strong> O checkout Stripe está
+              em ativação final — <strong>ainda não estamos cobrando nada</strong>. Crie sua conta
+              gratuita para ser avisado primeiro.
             </p>
           </div>
-          <div className="rs-freemium-manifesto-actions">
-            <a className="rs-btn-primary rs-btn-lg" href="#/criar-conta">
-              <UserCircle aria-hidden="true" size={18} weight="duotone" />
-              Criar conta gratuita e acompanhar o lançamento
-              <ArrowRight aria-hidden="true" size={16} />
-            </a>
-            <a className="rs-btn-secondary rs-btn-lg" href="#apoiar">
-              Colaborar via Pix agora
-            </a>
+
+          <div className="rs-freemium-intro" data-reveal="">
+            <div className="rs-freemium-badges">
+              <span className="rs-freemium-pill rs-freemium-pill--soon">
+                <Sparkle aria-hidden="true" size={14} weight="fill" />
+                Checkout Stripe em ativação · Em breve
+              </span>
+              <span className="rs-freemium-pill rs-freemium-pill--community">
+                300+ estudantes ativos na aplicação
+              </span>
+            </div>
+
+            <h2 id="freemium-title">
+              Criar resumos continua 100% gratuito e de código aberto para sempre. Conheça o
+              Freemium Pro que chega em breve.
+            </h2>
+
+            <p className="rs-freemium-lead">
+              Dois blocos transparentes: o <strong>núcleo de resumos gratuito sob Licença MIT</strong>{' '}
+              e os <strong>recursos Freemium Pro de código fechado</strong>, em assinatura{' '}
+              <strong>mensal ou anual por preço simbólico</strong> quando forem lançados.
+            </p>
+          </div>
+
+          {/* Interactive Real-App Showcase ("Degustação real") */}
+          <div className="rs-pro-stage" id="recursos-pro" data-reveal="">
+            <div className="rs-pro-stage-head">
+              <div>
+                <span className="rs-stage-eyebrow">Prévia real do aplicativo desktop</span>
+                <h3>Veja por dentro os recursos novos do Freemium Pro</h3>
+              </div>
+              <span className="rs-stage-status">Prints reais da versão em lançamento</span>
+            </div>
+
+            <div className="rs-pro-tabs" role="tablist" aria-label="Telas reais do ResumoSelect Pro">
+              {PRO_SHOWCASE_TABS.map((tab) => {
+                const isActive = tab.id === activeTab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`rs-pro-tab rs-pro-tab--${tab.tone} ${isActive ? 'is-active' : ''}`}
+                    onClick={() => setActiveTabId(tab.id)}
+                  >
+                    <TabIcon id={tab.id} />
+                    <span>{tab.shortLabel}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className={`rs-pro-stage-grid rs-pro-stage-grid--${activeTab.tone}`}>
+              <figure className="rs-pro-screen-frame">
+                <div className="rs-window-bar" aria-hidden="true">
+                  <span className="rs-win-dots">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span className="rs-win-title">ResumoSelect Pro · {activeTab.shortLabel}</span>
+                  <span className="rs-win-tag">Em breve</span>
+                </div>
+                <img
+                  key={activeTab.id}
+                  className="rs-pro-real-shot"
+                  src={activeTab.screenshotSrc}
+                  alt={activeTab.screenshotAlt}
+                  loading="lazy"
+                />
+              </figure>
+
+              <div className="rs-pro-stage-copy">
+                <span className={`rs-pro-pill-tone rs-pro-pill-tone--${activeTab.tone}`}>
+                  <TabIcon id={activeTab.id} />
+                  {activeTab.badge}
+                </span>
+                <h4>{activeTab.title}</h4>
+                <p>{activeTab.summary}</p>
+                <ul className="rs-pro-highlights">
+                  {activeTab.highlights.map((bullet) => (
+                    <li key={bullet}>
+                      <CheckCircle aria-hidden="true" size={16} weight="fill" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="rs-pro-thumbs" aria-label="Atalhos das telas reais">
+                  {PRO_SHOWCASE_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`rs-pro-thumb ${tab.id === activeTab.id ? 'is-active' : ''}`}
+                      onClick={() => setActiveTabId(tab.id)}
+                    >
+                      <img src={tab.screenshotSrc} alt="" loading="lazy" />
+                      <span>{tab.shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="rs-pro-extras-row">
+              {PRO_HEADER_EXTRAS.map((extra) => {
+                const Icon = extra.icon
+                return (
+                  <div key={extra.id} className={`rs-pro-extra-chip rs-pro-extra-chip--${extra.tone}`}>
+                    <span className="rs-pro-extra-icon" aria-hidden="true">
+                      <Icon size={20} weight="duotone" />
+                    </span>
+                    <div>
+                      <strong>{extra.title}</strong>
+                      <p>{extra.description}</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          <div
+            className="rs-tier-compare"
+            role="group"
+            aria-label="Comparativo entre o núcleo gratuito open-source e os recursos Freemium Pro"
+            data-reveal=""
+          >
+            <article className="rs-tier-card rs-tier-card--free" aria-labelledby="tier-free-title">
+              <div className="rs-tier-head">
+                <span className="rs-tier-label rs-tier-label--free">
+                  <LockSimpleOpen aria-hidden="true" size={15} weight="bold" />
+                  Disponível agora · Licença MIT
+                </span>
+                <h3 id="tier-free-title">100% gratuito e open-source (Licença MIT)</h3>
+                <p>
+                  O recurso de <strong>resumos</strong> é gratuito, ilimitado e MIT para sempre. Sem
+                  conta obrigatória e sem anúncios.
+                </p>
+              </div>
+              <ul>
+                {FREE_FEATURES.map((item) => (
+                  <li key={item}>
+                    <CheckCircle aria-hidden="true" size={16} weight="fill" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <a
+                className="rs-btn-secondary rs-tier-action"
+                href="https://github.com/felipecabraw/resumoselect"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <GithubLogo aria-hidden="true" size={16} />
+                Ver o código no GitHub
+              </a>
+            </article>
+
+            <article className="rs-tier-card rs-tier-card--pro" aria-labelledby="tier-pro-title">
+              <div className="rs-tier-head">
+                <span className="rs-tier-label rs-tier-label--pro">
+                  <LockSimple aria-hidden="true" size={15} weight="bold" />
+                  Lançamento em breve · Assinatura simbólica
+                </span>
+                <h3 id="tier-pro-title">Recursos Freemium Pro (código fechado, pagos)</h3>
+                <p>
+                  Inclui tudo do núcleo gratuito + os módulos avançados de estudo para acelerar sua
+                  preparação.
+                </p>
+              </div>
+              <ul>
+                {PRO_FEATURES_SUMMARY.map((item) => (
+                  <li key={item}>
+                    <CheckCircle aria-hidden="true" size={16} weight="fill" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <p className="rs-tier-note">
+                <CreditCard aria-hidden="true" size={16} weight="duotone" />
+                <span>
+                  Lançamento em breve via <strong>Stripe</strong> (cartão mensal; cartão ou Pix no
+                  anual). <strong>Ainda não estamos cobrando</strong>.
+                </span>
+              </p>
+              <a className="rs-btn-primary rs-tier-action" href="#/criar-conta">
+                <UserCircle aria-hidden="true" size={16} weight="duotone" />
+                Criar conta gratuita e ser avisado
+              </a>
+            </article>
+          </div>
+
+          <div className="rs-freemium-manifesto" data-reveal="">
+            <div className="rs-freemium-manifesto-copy">
+              <span className="rs-freemium-manifesto-kicker">De concurseiro para concurseiro</span>
+              <h3>
+                Gostou da aplicação? Desbloqueie os recursos Freemium por um valor simbólico e ajude
+                nosso projeto a continuar crescendo!
+              </h3>
+              <p>
+                Quem quiser apenas resumir sempre terá a ferramenta grátis; quem quiser os módulos
+                Pro poderá assinar assim que o lançamento abrir.
+              </p>
+            </div>
+            <div className="rs-freemium-manifesto-actions">
+              <a className="rs-btn-primary rs-btn-lg" href="#/criar-conta">
+                <UserCircle aria-hidden="true" size={18} weight="duotone" />
+                Criar conta gratuita
+                <ArrowRight aria-hidden="true" size={16} />
+              </a>
+              <a className="rs-btn-secondary rs-btn-lg" href="#recursos-pro">
+                Conhecer o Freemium Pro
+              </a>
+              <a className="rs-link-subtle rs-manifesto-pix" href="#apoiar">
+                Prefere contribuir de forma voluntária via Pix?
+              </a>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section
+        id="por-que-freemium"
+        className="rs-section rs-section-why"
+        aria-labelledby="why-freemium-title"
+      >
+        <div className="rs-container rs-why-grid" data-reveal="">
+          <div className="rs-why-copy">
+            <span className="rs-why-kicker">
+              <HandHeart aria-hidden="true" size={15} weight="fill" />
+              Transparência
+            </span>
+            <h2 id="why-freemium-title">Por que criamos o Freemium?</h2>
+            <p>
+              Começamos pedindo apenas apoio voluntário via Pix, mas{' '}
+              <strong>o apoio voluntário não foi suficiente para cobrir os custos reais</strong> de
+              manter o projeto no ar.
+            </p>
+            <p>
+              Os módulos extras viram assinatura por <strong>valor simbólico</strong>, enquanto o
+              núcleo de resumos segue <strong>gratuito e MIT</strong> — sem anúncios e sem cortar o
+              que já era livre.
+            </p>
+          </div>
+          <div className="rs-why-costs">
+            <h3>Para onde vai o valor</h3>
+            <ul>
+              <li>
+                <strong>Nuvem e banco de dados (Supabase)</strong>
+                <span>Contas, sincronização e avisos.</span>
+              </li>
+              <li>
+                <strong>Atualizações assinadas</strong>
+                <span>Entrega automática e segura no Windows.</span>
+              </li>
+              <li>
+                <strong>Domínio e hospedagem</strong>
+                <span>Site oficial e Área do aluno.</span>
+              </li>
+              <li>
+                <strong>Desenvolvimento contínuo</strong>
+                <span>Correções, suporte e novos recursos.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="novidades" className="rs-section rs-section-news" aria-labelledby="news-title">
+        <div className="rs-container">
+          <div className="rs-section-head" data-reveal="">
+            <h2 id="news-title">Novidades e em desenvolvimento</h2>
+            <p>O que já chegou ao aplicativo e o que entra no ar no lançamento do Freemium Pro.</p>
+          </div>
+
+          <div className="rs-news-grid" data-reveal="">
+            <article className="rs-news-card rs-news-card--done" aria-labelledby="news-recent-title">
+              <h3 id="news-recent-title">
+                <Megaphone aria-hidden="true" size={18} weight="duotone" />
+                Novidades recentes
+                <span className="rs-news-status">Disponível</span>
+              </h3>
+              <ul>
+                {recentNews.map((item) => (
+                  <li key={item.title}>
+                    <strong>{item.title}</strong>
+                    <span>{item.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+
+            <article className="rs-news-card rs-news-card--wip" aria-labelledby="news-wip-title">
+              <h3 id="news-wip-title">
+                <Hammer aria-hidden="true" size={18} weight="duotone" />
+                Em implementação
+                <span className="rs-news-status rs-news-status--wip">Em breve</span>
+              </h3>
+              <ul>
+                {inProgressNews.map((item) => (
+                  <li key={item.title}>
+                    <strong>{item.title}</strong>
+                    <span>{item.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+    </>
   )
 }

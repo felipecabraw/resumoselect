@@ -15,6 +15,8 @@
   --m-violet: #7c3aed;
 
   min-height: 100vh;
+  width: 100%;
+  overflow-x: clip;
   background: var(--m-bg);
   color: var(--m-ink);
   font-family: "Geist Variable", "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -140,6 +142,7 @@
   color: var(--m-teal);
   font-size: 12.5px;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .rs-metrics-live-dot {
@@ -187,7 +190,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 34px;
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid var(--m-line-strong);
@@ -196,6 +199,7 @@
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -245,6 +249,8 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
+  width: 100%;
 }
 
 .rs-metrics-alert {
@@ -262,12 +268,14 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
+  min-width: 0;
 }
 
 .rs-kpi-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   padding: 16px 18px;
   border-radius: 14px;
   border: 1px solid var(--m-line);
@@ -313,6 +321,7 @@
 
 /* Panels */
 .rs-panel {
+  min-width: 0;
   padding: 20px 22px;
   border-radius: 14px;
   border: 1px solid var(--m-line);
@@ -513,11 +522,15 @@
 }
 
 .rs-feed-table-wrap {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .rs-table {
   width: 100%;
+  min-width: 340px;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -585,6 +598,47 @@
   .rs-kpi-grid,
   .rs-two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .rs-metrics-container {
+    width: calc(100% - 28px);
+  }
+
+  .rs-metrics-main {
+    padding: 16px 0 40px;
+    gap: 14px;
+  }
+
+  .rs-kpi-card {
+    padding: 14px 16px;
+  }
+
+  .rs-panel {
+    padding: 16px;
+  }
+
+  .rs-funnel-meta {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .rs-chart-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .rs-chart-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rs-chart-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 }
 

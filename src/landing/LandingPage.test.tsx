@@ -115,22 +115,95 @@ describe('LandingPage', () => {
     expect(heroSignup?.textContent).toContain('Área do aluno')
   })
 
-  it('presents the upcoming Freemium Pro section while guaranteeing summary creation stays free forever', () => {
+  it('presents the upcoming Freemium Pro section with real desktop screenshots and clear coming-soon highlight', () => {
     container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
     unmount = () => root.unmount()
     act(() => { root.render(<LandingPage />) })
 
+    expect(container.textContent).toContain('será lançada em breve')
+
     const freemium = container.querySelector('#freemium')
     expect(freemium).not.toBeNull()
     expect(freemium?.textContent).toContain('100% gratuito e de código aberto para sempre')
     expect(freemium?.textContent).toContain('300+ estudantes ativos')
-    expect(freemium?.textContent).toContain('Lançamento dos recursos pagos em breve')
+    expect(freemium?.textContent).toContain('Lançamento em breve')
+    expect(freemium?.textContent).toContain('Checkout Stripe em ativação')
     expect(freemium?.textContent).toContain('mensal ou anual por preço simbólico')
-    expect(freemium?.textContent).toContain('de concurseiro para concurseiro')
-    expect(freemium?.querySelectorAll('.rs-pro-card')).toHaveLength(6)
-    expect(freemium?.querySelectorAll('.rs-pro-mockup')).toHaveLength(6)
+    expect(freemium?.textContent?.toLowerCase()).toContain('de concurseiro para concurseiro')
+
+    const tabs = [...(freemium?.querySelectorAll<HTMLButtonElement>('.rs-pro-tab') ?? [])]
+    expect(tabs).toHaveLength(4)
+    expect(freemium?.querySelector<HTMLImageElement>('.rs-pro-real-shot')?.getAttribute('src')).toBe(
+      '/landing/pro-mentor-real.webp',
+    )
+
+    act(() => { tabs[1]?.click() })
+    expect(freemium?.querySelector<HTMLImageElement>('.rs-pro-real-shot')?.getAttribute('src')).toBe(
+      '/landing/pro-studio-real.webp',
+    )
+
+    act(() => { tabs[3]?.click() })
+    expect(freemium?.querySelector<HTMLImageElement>('.rs-pro-real-shot')?.getAttribute('src')).toBe(
+      '/landing/pro-flashcards-real.webp',
+    )
+  })
+
+  it('separates the free MIT core from the closed-source paid Pro features without claiming charges yet', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const free = container.querySelector('.rs-tier-card--free')
+    const pro = container.querySelector('.rs-tier-card--pro')
+    expect(free?.textContent).toContain('100% gratuito e open-source (Licença MIT)')
+    expect(free?.textContent).toContain('OCR local')
+    expect(pro?.textContent).toContain('Recursos Freemium Pro (código fechado, pagos)')
+    expect(pro?.textContent).toContain('Stripe')
+    expect(pro?.textContent).toContain('Pix')
+    expect(pro?.textContent?.toLowerCase()).toContain('ainda não estamos cobrando')
+    expect(container.textContent).not.toContain('Mercado Pago')
+  })
+
+  it('explains why the Freemium exists and lists recent news and work in progress', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const why = container.querySelector('#por-que-freemium')
+    expect(why?.textContent).toContain('Por que criamos o Freemium?')
+    expect(why?.textContent).toContain('não foi suficiente')
+    expect(why?.textContent).toContain('Supabase')
+    expect(container.textContent).toContain(
+      'Gostou da aplicação? Desbloqueie os recursos Freemium por um valor simbólico e ajude nosso projeto a continuar crescendo!',
+    )
+
+    const news = container.querySelector('#novidades')
+    expect(news?.textContent).toContain('Novidades e em desenvolvimento')
+    expect(news?.querySelectorAll('.rs-news-card--done li')).toHaveLength(6)
+    expect(news?.querySelectorAll('.rs-news-card--wip li')).toHaveLength(5)
+    expect(news?.textContent).toContain('Gerador de Edital Verticalizado 100% sem IA')
+    expect(news?.textContent).toContain('Ativação da cobrança Stripe em produção')
+  })
+
+  it('keeps Pix as a secondary voluntary contribution and the Pro CTA as primary', () => {
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+    act(() => { root.render(<LandingPage />) })
+
+    const manifesto = container.querySelector('.rs-freemium-manifesto-actions')
+    const links = [...(manifesto?.querySelectorAll('a') ?? [])]
+    expect(links[0]?.textContent).toContain('Criar conta gratuita')
+    expect(links[1]?.textContent).toContain('Conhecer o Freemium Pro')
+    expect(links[2]?.getAttribute('href')).toBe('#apoiar')
+    expect(container.querySelector('#apoiar')?.textContent).toContain('contribuição voluntária')
   })
 
   it('toggles the mobile-first navigation drawer cleanly for smaller viewports', () => {
