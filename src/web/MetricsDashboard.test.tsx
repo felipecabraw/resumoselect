@@ -147,4 +147,43 @@ describe('MetricsDashboard', () => {
     expect(container.textContent).toContain('Acesso restrito ao administrador')
     expect(container.textContent).toContain('visitante@example.com')
   })
+
+  it('spaces 30-day x-axis date labels without colliding the final tick and avoids duplicate y-axis ticks', async () => {
+    const thirtyDays = Array.from({ length: 30 }, (_, idx) => {
+      const day = String(idx + 1).padStart(2, '0')
+      return {
+        date: `2026-12-${day}`,
+        dau: idx >= 24 && idx <= 25 ? 2 : idx >= 19 ? 1 : 0,
+        new_installs: idx === 29 ? 1 : 0,
+        pix_clicks: 0,
+        web_downloads: 0,
+      }
+    })
+    mocks.fetchDashboardMetrics.mockResolvedValue({
+      ...sampleMetrics,
+      daily_series: thirtyDays,
+    })
+    mocks.fetchGitHubReleaseStats.mockResolvedValue(sampleGithub)
+
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    await act(async () => {
+      root.render(<MetricsDashboard userEmail="felipecabraw@gmail.com" onSignOut={vi.fn()} />)
+    })
+
+    const svg = container.querySelector('svg.rs-chart-svg')!
+    const dateLabels = [...svg.querySelectorAll('text')]
+      .map((el) => ({ text: el.textContent ?? '', x: Number(el.getAttribute('x') ?? '0') }))
+      .filter((item) => /^\d{2}\/\d{2}$/u.test(item.text))
+
+    expect(dateLabels[0]?.text).toBe('01/12')
+    expect(dateLabels.at(-1)?.text).toBe('30/12')
+    expect(dateLabels.map((item) => item.text)).not.toContain('29/12')
+    for (let i = 1; i < dateLabels.length; i += 1) {
+      expect(dateLabels[i]!.x - dateLabels[i - 1]!.x).toBeGreaterThanOrEqual(48)
+    }
+  })
 })

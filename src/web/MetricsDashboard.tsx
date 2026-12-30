@@ -672,13 +672,19 @@ function DailyBarChart({
   const totalVal = values.reduce((sum, n) => sum + n, 0)
   const width = 760
   const height = 210
-  const padX = 28
+  const padLeft = 34
+  const padRight = 24
   const padTop = 18
-  const padBottom = 28
-  const plotW = width - padX * 2
+  const padBottom = 30
+  const plotW = width - padLeft - padRight
   const plotH = height - padTop - padBottom
   const step = plotW / data.length
   const barW = Math.max(4, Math.min(26, step * 0.68))
+  const labelEvery = data.length <= 10 ? 1 : Math.ceil(data.length / 7)
+  const minEndGap = Math.max(2, Math.ceil(labelEvery * 0.65))
+  const yTicks = maxVal <= 1
+    ? [0, 1]
+    : Array.from(new Set([0, Math.round(maxVal / 2), maxVal]))
 
   return (
     <div className="rs-chart-wrap">
@@ -692,21 +698,21 @@ function DailyBarChart({
         role="img"
         aria-label={`Gráfico de ${label}`}
       >
-        {[0, 0.5, 1].map((ratio) => {
+        {yTicks.map((tickVal) => {
+          const ratio = maxVal > 0 ? tickVal / maxVal : 0
           const y = padTop + plotH * (1 - ratio)
-          const tickVal = Math.round(maxVal * ratio)
           return (
-            <g key={ratio}>
+            <g key={tickVal}>
               <line
-                x1={padX}
-                x2={width - padX}
+                x1={padLeft}
+                x2={width - padRight}
                 y1={y}
                 y2={y}
                 stroke="rgba(24, 24, 27, 0.08)"
-                strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                strokeDasharray={tickVal === 0 ? undefined : '3 3'}
               />
-              <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#71717a">
-                {tickVal}
+              <text x={padLeft - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#71717a">
+                {formatNumber(tickVal)}
               </text>
             </g>
           )
@@ -715,9 +721,13 @@ function DailyBarChart({
         {data.map((point, index) => {
           const val = point[metricKey]
           const barH = val > 0 ? Math.max(3, (val / maxVal) * plotH) : 1
-          const x = padX + index * step + (step - barW) / 2
+          const x = padLeft + index * step + (step - barW) / 2
           const y = padTop + plotH - barH
-          const showLabel = data.length <= 14 || index % Math.ceil(data.length / 8) === 0 || index === data.length - 1
+          const lastIndex = data.length - 1
+          const showLabel =
+            index === 0 ||
+            index === lastIndex ||
+            (index % labelEvery === 0 && lastIndex - index >= minEndGap)
           return (
             <g key={point.date}>
               <rect
@@ -734,7 +744,7 @@ function DailyBarChart({
               {showLabel && (
                 <text
                   x={x + barW / 2}
-                  y={height - 8}
+                  y={height - 10}
                   textAnchor="middle"
                   fontSize="10"
                   fill="#71717a"
