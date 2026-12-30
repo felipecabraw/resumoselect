@@ -149,6 +149,11 @@ const studyRoutines = [
     title: 'Material pronto para imprimir',
     body: 'Exporte em DOCX editável ou PDF paginado para revisar no tablet e imprimir.',
   },
+  {
+    tone: 'cyan',
+    title: 'Revisão ativa com IA e Flashcards',
+    body: 'Consulte seus próprios resumos com tutor de IA, receba diagnóstico semanal e revise em flashcards Anki (Pro em breve).',
+  },
 ] as const
 
 const faqs = [

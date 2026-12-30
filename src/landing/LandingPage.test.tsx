@@ -78,10 +78,11 @@ describe('LandingPage', () => {
 
     const section = container.querySelector('#depoimentos')
     expect(section?.textContent).toContain('Exemplos de uso por rotina de estudo')
-    expect(section?.querySelectorAll('.landing-testimonial-slide')).toHaveLength(5)
+    expect(section?.querySelectorAll('.landing-testimonial-slide')).toHaveLength(6)
     expect(section?.textContent).toContain('Organização de leituras extensas')
     expect(section?.textContent).toContain('Revisão antes da prova')
     expect(section?.textContent).toContain('Doutrina, lei e observações')
+    expect(section?.textContent).toContain('Revisão ativa com IA e Flashcards')
   })
 
   it('displays creator social contacts and ResumoSelect support email', () => {

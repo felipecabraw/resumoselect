@@ -1830,6 +1830,7 @@
 .rs-routine-item--amber { border-left-color: var(--rs-amber); }
 .rs-routine-item--violet { border-left-color: var(--rs-violet); }
 .rs-routine-item--rose { border-left-color: var(--rs-rose); }
+.rs-routine-item--cyan { border-left-color: var(--rs-cyan); }
 
 .rs-routine-item h3 {
   margin: 0 0 6px;
