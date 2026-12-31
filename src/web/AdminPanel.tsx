@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Bell,
   ChartBar,
+  ChatCircleText,
   CheckCircle,
+  Crown,
   Eye,
   EyeSlash,
   LockKey,
@@ -28,10 +30,22 @@ import {
   type AnnouncementCategory,
   type AnnouncementItem,
 } from '../lib/announcements'
+import {
+  fetchAdminProGrants,
+  grantAdminProCourtesy,
+  revokeAdminProCourtesy,
+  type AdminProCourtesy,
+  type AdminProSubscriber,
+} from '../lib/proAccess'
+import {
+  fetchAdminSuggestions,
+  SUGGESTION_CATEGORY_LABELS,
+  type StudentSuggestionItem,
+} from '../lib/suggestions'
 import { MetricsDashboard } from './MetricsDashboard'
 import './admin.css'
 
-export type AdminTab = 'metrics' | 'announcements' | 'modules'
+export type AdminTab = 'metrics' | 'announcements' | 'pro_grants' | 'suggestions' | 'modules'
 
 type Props = {
   userEmail: string | null
@@ -75,6 +89,143 @@ export function AdminPanel({
   const [version, setVersion] = useState('')
   const [pinned, setPinned] = useState(false)
   const [published, setPublished] = useState(true)
+
+  // Pro Courtesies & Subscribers tab state
+  const [courtesies, setCourtesies] = useState<AdminProCourtesy[]>([])
+  const [subscribers, setSubscribers] = useState<AdminProSubscriber[]>([])
+  const [loadingGrants, setLoadingGrants] = useState(false)
+  const [grantEmail, setGrantEmail] = useState('')
+  const [grantNotes, setGrantNotes] = useState('')
+  const [grantExpiresDate, setGrantExpiresDate] = useState('')
+  const [grantSaving, setGrantSaving] = useState(false)
+  const [grantBusyEmail, setGrantBusyEmail] = useState<string | null>(null)
+  const [grantFeedback, setGrantFeedback] = useState<string | null>(null)
+  const [grantError, setGrantError] = useState<string | null>(null)
+
+  // Student Suggestions tab state
+  const [suggestions, setSuggestions] = useState<StudentSuggestionItem[]>([])
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false)
+  const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
+
+  const loadSuggestions = useCallback(async () => {
+    if (!isAdmin) return
+    setLoadingSuggestions(true)
+    setSuggestionsError(null)
+    try {
+      const rows = await fetchAdminSuggestions(100)
+      setSuggestions(rows)
+    } catch (cause) {
+      setSuggestionsError(
+        cause instanceof Error ? cause.message : 'Não foi possível carregar as sugestões.',
+      )
+    } finally {
+      setLoadingSuggestions(false)
+    }
+  }, [isAdmin])
+
+  useEffect(() => {
+    if (activeTab !== 'suggestions' || !isAdmin) return
+    let active = true
+    void fetchAdminSuggestions(100)
+      .then((rows) => {
+        if (!active) return
+        setSuggestions(rows)
+        setSuggestionsError(null)
+      })
+      .catch((cause) => {
+        if (!active) return
+        setSuggestionsError(
+          cause instanceof Error ? cause.message : 'Não foi possível carregar as sugestões.',
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [activeTab, isAdmin])
+
+  const loadProGrants = useCallback(async () => {
+    if (!isAdmin) return
+    setLoadingGrants(true)
+    setGrantError(null)
+    try {
+      const payload = await fetchAdminProGrants()
+      setCourtesies(payload.courtesies)
+      setSubscribers(payload.subscribers)
+    } catch (cause) {
+      setGrantError(cause instanceof Error ? cause.message : 'Não foi possível carregar cortesias Pro.')
+    } finally {
+      setLoadingGrants(false)
+    }
+  }, [isAdmin])
+
+  useEffect(() => {
+    if (activeTab !== 'pro_grants' || !isAdmin) return
+    let active = true
+    void fetchAdminProGrants()
+      .then((payload) => {
+        if (!active) return
+        setCourtesies(payload.courtesies)
+        setSubscribers(payload.subscribers)
+        setGrantError(null)
+      })
+      .catch((cause) => {
+        if (!active) return
+        setGrantError(cause instanceof Error ? cause.message : 'Não foi possível carregar cortesias Pro.')
+      })
+    return () => {
+      active = false
+    }
+  }, [activeTab, isAdmin])
+
+  const handleGrantCourtesy = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const cleanEmail = grantEmail.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setGrantError('Digite um e-mail válido.')
+      return
+    }
+    setGrantSaving(true)
+    setGrantError(null)
+    setGrantFeedback(null)
+    try {
+      const expiresIso = grantExpiresDate ? `${grantExpiresDate}T23:59:59Z` : null
+      const saved = await grantAdminProCourtesy({
+        email: cleanEmail,
+        notes: grantNotes.trim() || null,
+        expiresAt: expiresIso,
+      })
+      setCourtesies((current) => [saved, ...current.filter((item) => item.email !== saved.email)])
+      setGrantEmail('')
+      setGrantNotes('')
+      setGrantExpiresDate('')
+      setGrantFeedback(`Cortesia Pro concedida para ${saved.email}.`)
+    } catch (cause) {
+      setGrantError(cause instanceof Error ? cause.message : 'Não foi possível conceder a cortesia.')
+    } finally {
+      setGrantSaving(false)
+    }
+  }
+
+  const handleRevokeCourtesy = async (email: string) => {
+    setGrantBusyEmail(email)
+    setGrantError(null)
+    setGrantFeedback(null)
+    try {
+      await revokeAdminProCourtesy(email)
+      setCourtesies((current) =>
+        current.map((item) =>
+          item.email === email
+            ? { ...item, active: false, revokedAt: new Date().toISOString() }
+            : item,
+        ),
+      )
+      setGrantFeedback(`Cortesia de ${email} revogada.`)
+    } catch (cause) {
+      setGrantError(cause instanceof Error ? cause.message : 'Não foi possível revogar a cortesia.')
+    } finally {
+      setGrantBusyEmail(null)
+    }
+  }
 
   const loadAnnouncements = useCallback(async () => {
     if (!isAdmin) return
@@ -322,6 +473,26 @@ export function AdminPanel({
             >
               <Bell aria-hidden="true" size={16} weight="duotone" />
               Publicar avisos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pro_grants'}
+              className={activeTab === 'pro_grants' ? 'is-active' : ''}
+              onClick={() => setActiveTab('pro_grants')}
+            >
+              <Crown aria-hidden="true" size={16} weight="duotone" />
+              Cortesias &amp; Pro
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'suggestions'}
+              className={activeTab === 'suggestions' ? 'is-active' : ''}
+              onClick={() => setActiveTab('suggestions')}
+            >
+              <ChatCircleText aria-hidden="true" size={16} weight="duotone" />
+              Sugestões
             </button>
             <button
               type="button"
@@ -589,6 +760,217 @@ export function AdminPanel({
           </div>
         )}
 
+        {activeTab === 'pro_grants' && (
+          <div className="rs-admin-announcements-grid">
+            <section className="rs-admin-card" aria-labelledby="admin-courtesy-form-title">
+              <div className="rs-admin-card-head">
+                <div>
+                  <span className="rs-admin-eyebrow">Acesso ResumoSelect Pro</span>
+                  <h1 id="admin-courtesy-form-title">Conceder cortesia Pro por e-mail</h1>
+                  <p>
+                    Libere acesso completo ao ResumoSelect Pro para parceiros, revisores ou alunos
+                    convidados. O desbloqueio vale assim que o usuário entrar com este e-mail no aplicativo.
+                  </p>
+                </div>
+              </div>
+
+              <form className="rs-admin-form" onSubmit={(event) => { void handleGrantCourtesy(event) }}>
+                <label className="rs-admin-field">
+                  <span>E-mail da conta</span>
+                  <input
+                    type="email"
+                    required
+                    placeholder="aluno@exemplo.com"
+                    value={grantEmail}
+                    onChange={(event) => setGrantEmail(event.target.value)}
+                  />
+                </label>
+
+                <div className="rs-admin-field-row">
+                  <label className="rs-admin-field">
+                    <span>Observação interna (opcional)</span>
+                    <input
+                      type="text"
+                      maxLength={400}
+                      placeholder="Ex.: Beta tester, parceiro, sorteio"
+                      value={grantNotes}
+                      onChange={(event) => setGrantNotes(event.target.value)}
+                    />
+                  </label>
+
+                  <label className="rs-admin-field">
+                    <span>Validade (opcional — vazio = vitalícia)</span>
+                    <input
+                      type="date"
+                      value={grantExpiresDate}
+                      onChange={(event) => setGrantExpiresDate(event.target.value)}
+                    />
+                  </label>
+                </div>
+
+                {grantFeedback && (
+                  <p className="rs-admin-feedback" role="status">
+                    <CheckCircle aria-hidden="true" size={16} weight="fill" />
+                    {grantFeedback}
+                  </p>
+                )}
+                {grantError && (
+                  <p className="rs-admin-error" role="alert">
+                    {grantError}
+                  </p>
+                )}
+
+                <div className="rs-admin-form-actions">
+                  <button
+                    type="submit"
+                    className="rs-admin-btn rs-admin-btn--primary"
+                    disabled={grantSaving}
+                  >
+                    <Crown aria-hidden="true" size={16} weight="duotone" />
+                    {grantSaving ? 'Salvando…' : 'Conceder cortesia Pro'}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="rs-admin-card" aria-labelledby="admin-courtesies-list-title">
+              <div className="rs-admin-card-head">
+                <div>
+                  <span className="rs-admin-eyebrow">Gestão de licenças</span>
+                  <h2 id="admin-courtesies-list-title">
+                    Cortesias ({courtesies.length}) · Assinantes pagos ({subscribers.length})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  className="rs-admin-btn rs-admin-btn--secondary"
+                  disabled={loadingGrants}
+                  onClick={() => { void loadProGrants() }}
+                >
+                  {loadingGrants ? 'Carregando…' : 'Atualizar'}
+                </button>
+              </div>
+
+              {courtesies.length === 0 ? (
+                <div className="rs-admin-empty">
+                  <Crown aria-hidden="true" size={24} weight="duotone" />
+                  <p>Nenhuma cortesia manual registrada ainda.</p>
+                </div>
+              ) : (
+                <div className="rs-admin-notice-list">
+                  {courtesies.map((item) => (
+                    <article
+                      key={item.email}
+                      className={`rs-admin-notice-item ${!item.active ? 'is-draft' : ''}`}
+                    >
+                      <header className="rs-admin-notice-head">
+                        <div className="rs-admin-notice-tags">
+                          <span className={`rs-admin-tag ${item.active ? 'rs-admin-tag--novidade' : 'rs-admin-tag--draft'}`}>
+                            {item.active ? 'Ativa' : 'Revogada / Expirada'}
+                          </span>
+                          <span className="rs-admin-tag">
+                            {item.expiresAt
+                              ? `Até ${new Date(item.expiresAt).toLocaleDateString('pt-BR')}`
+                              : 'Vitalícia'}
+                          </span>
+                        </div>
+                        <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+                      </header>
+                      <h3>{item.email}</h3>
+                      {item.notes && <p className="rs-admin-notice-body">{item.notes}</p>}
+                      {item.active && (
+                        <div className="rs-admin-notice-actions">
+                          <button
+                            type="button"
+                            className="is-danger"
+                            disabled={grantBusyEmail === item.email}
+                            onClick={() => { void handleRevokeCourtesy(item.email) }}
+                          >
+                            <Trash aria-hidden="true" size={14} />
+                            Revogar cortesia
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {subscribers.length > 0 && (
+                <div className="rs-admin-builtin-section">
+                  <h3>Assinantes ativos ({subscribers.length})</h3>
+                  <ul>
+                    {subscribers.map((sub) => (
+                      <li key={sub.userId}>
+                        <strong>{sub.email || sub.userId}</strong> — {sub.source} ({sub.state})
+                        {sub.validUntil ? ` · até ${new Date(sub.validUntil).toLocaleDateString('pt-BR')}` : ' · vitalício'}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'suggestions' && (
+          <section className="rs-admin-card" aria-labelledby="admin-suggestions-title">
+            <div className="rs-admin-card-head">
+              <div>
+                <span className="rs-admin-eyebrow">Voz da comunidade</span>
+                <h1 id="admin-suggestions-title">
+                  Sugestões dos alunos ({suggestions.length})
+                </h1>
+                <p>
+                  Ideias, pedidos de melhoria e relatos enviados diretamente pelo campo de sugestões
+                  da Área do aluno.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rs-admin-btn rs-admin-btn--secondary"
+                disabled={loadingSuggestions}
+                onClick={() => { void loadSuggestions() }}
+              >
+                {loadingSuggestions ? 'Carregando…' : 'Atualizar'}
+              </button>
+            </div>
+
+            {suggestionsError && (
+              <p className="rs-admin-error" role="alert" style={{ marginBottom: '12px' }}>
+                {suggestionsError}
+              </p>
+            )}
+
+            {suggestions.length === 0 ? (
+              <div className="rs-admin-empty">
+                <ChatCircleText aria-hidden="true" size={24} weight="duotone" />
+                <p>Nenhuma sugestão recebida ainda.</p>
+              </div>
+            ) : (
+              <div className="rs-admin-notice-list">
+                {suggestions.map((item) => (
+                  <article key={item.id} className="rs-admin-notice-item">
+                    <header className="rs-admin-notice-head">
+                      <div className="rs-admin-notice-tags">
+                        <span className="rs-admin-tag rs-admin-tag--aviso">
+                          {SUGGESTION_CATEGORY_LABELS[item.category]}
+                        </span>
+                        <span className="rs-admin-tag rs-admin-tag--atualizacao">
+                          {item.planLabel}
+                        </span>
+                      </div>
+                      <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+                    </header>
+                    <h3>{item.userEmail}</h3>
+                    <p className="rs-admin-notice-body">{item.message}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {activeTab === 'modules' && (
           <section className="rs-admin-card">
             <span className="rs-admin-eyebrow">Arquitetura expansível</span>
@@ -610,11 +992,11 @@ export function AdminPanel({
                 <p>Publicação manual de comunicados direto no app desktop e portal web.</p>
                 <span>Ativo</span>
               </article>
-              <article className="rs-admin-module-tile">
-                <Wrench aria-hidden="true" size={22} weight="duotone" />
-                <h3>Próximos módulos</h3>
-                <p>Espaço pronto para gestão de recursos Freemium, cupons, comunicados e suporte.</p>
-                <span>Pronto para expansão</span>
+              <article className="rs-admin-module-tile is-active">
+                <Crown aria-hidden="true" size={22} weight="duotone" />
+                <h3>Cortesias &amp; Assinantes Pro</h3>
+                <p>Concessão e revogação instantânea de cortesias Pro por e-mail e acompanhamento de assinantes.</p>
+                <span>Ativo</span>
               </article>
             </div>
           </section>

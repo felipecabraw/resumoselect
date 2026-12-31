@@ -810,3 +810,805 @@
   .web-auth-page { padding: 48px 0 70px; }
   .web-auth-aside h1, .web-checkout-copy h1, .web-account-hero h1 { max-width: 18ch; font-size: clamp(2.5rem, 9vw, 3.5rem); }
 }
+
+/* ==========================================================================
+   Área do Aluno — Opção B (Painel em 4 Abas + Vitrine Interativa Pro)
+   UI/UX Pro Max: superfícies uniformes, formulários padronizados, WCAG AA
+   ========================================================================== */
+.web-account-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px 0 64px;
+}
+
+.web-account-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 26px;
+  border-radius: 16px;
+  border: 1px solid #d5e2db;
+  background: #ffffff;
+  box-shadow: 0 14px 36px -28px rgba(15, 23, 42, 0.25);
+}
+
+.web-summary-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.web-summary-who {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.web-summary-who h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: #0f172a;
+}
+
+.web-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.web-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.web-pill--free {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.web-pill--pro {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.web-pill--amber {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.web-pill--neutral {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.web-win-sync-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #115e59;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.web-win-sync-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.web-win-sync-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  flex-shrink: 0;
+}
+
+.web-win-sync-email {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f766e;
+  overflow-wrap: anywhere;
+}
+
+.web-admin-shortcut-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #0f766e;
+}
+
+.web-admin-shortcut-bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.web-admin-shortcut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.web-btn-compact {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.web-inline-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* 4 Clean Account Tabs */
+.web-account-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.web-account-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.web-account-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 11px;
+  border: 1px solid #d5e2db;
+  background: #ffffff;
+  color: #475569;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.web-account-tabs button:hover {
+  border-color: #0f766e;
+  color: #0f172a;
+}
+
+.web-account-tabs button.is-active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+  box-shadow: 0 6px 16px -10px rgba(15, 118, 110, 0.55);
+}
+
+.web-tab-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.web-panel-head h2 {
+  margin: 4px 0 4px;
+  font-size: 1.35rem;
+  font-weight: 740;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.web-panel-head p {
+  margin: 0;
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+/* Billing Metrics Grid */
+.web-billing-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.web-metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  min-width: 0;
+}
+
+.web-metric-card span {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.web-metric-card strong {
+  font-size: 15px;
+  font-weight: 720;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-metric-card small {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.web-billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.web-billing-soon-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 13.5px;
+  line-height: 1.5;
+  width: 100%;
+}
+
+.web-billing-soon-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #d97706;
+}
+
+/* MIT vs Pro Cards */
+.web-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.web-tier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.web-tier-card--mit {
+  border-color: #99f6e4;
+  background: #f0fdfa;
+}
+
+.web-tier-card--pro {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.web-tier-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 740;
+  color: #0f172a;
+}
+
+.web-tier-card > p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.web-tier-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.web-tier-card li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #1e293b;
+}
+
+.web-tier-card--mit li svg { color: #0d9488; flex-shrink: 0; margin-top: 2px; }
+.web-tier-card--pro li svg { color: #2563eb; flex-shrink: 0; margin-top: 2px; }
+
+.web-tier-card .web-secondary-button {
+  align-self: flex-start;
+}
+
+/* Visual Pro Real-App Gallery (Option B) */
+.web-pro-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.web-pro-showcase-head h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 740;
+  color: #0f172a;
+}
+
+.web-pro-showcase-head p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.web-pro-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.web-pro-shot-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  border: 1px solid #d5e2db;
+  background: #ffffff;
+  overflow: hidden;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.web-pro-shot-card:hover {
+  transform: translateY(-2px);
+  border-color: #0d9488;
+  box-shadow: 0 14px 30px -22px rgba(15, 23, 42, 0.35);
+}
+
+.web-pro-shot-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.web-pro-shot-body {
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.web-pro-shot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.web-pro-shot-head strong {
+  font-size: 14px;
+  font-weight: 720;
+  color: #0f172a;
+}
+
+.web-pro-shot-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+/* Standardized Forms (Profile & Suggestions) */
+.web-profile-form,
+.web-suggestion-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.web-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.web-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.web-field span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.web-field input,
+.web-field select,
+.web-field textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 14px;
+}
+
+.web-field input[readonly] {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.web-field textarea {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.web-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.web-security-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 13px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.web-security-card h3 {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 720;
+  color: #0f172a;
+}
+
+.web-security-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  max-width: 54ch;
+}
+
+/* Updates & Suggestions Tab */
+.web-updates-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.web-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.web-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.web-notice-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.web-notice-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.web-notice-version {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-notice-item strong {
+  font-size: 14.5px;
+  color: #0f172a;
+}
+
+.web-notice-item p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+/* FAQ & Contacts Tab */
+.web-faq-list {
+  border-top: 1px solid #e2e8f0;
+}
+
+.web-faq-item {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.web-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  font-size: 15px;
+  font-weight: 680;
+  color: #0f172a;
+  cursor: pointer;
+  list-style: none;
+}
+
+.web-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.web-faq-item summary::after {
+  content: '+';
+  font-size: 19px;
+  color: #0f766e;
+  font-weight: 400;
+}
+
+.web-faq-item[open] summary::after {
+  content: '−';
+}
+
+.web-faq-item p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #475569;
+  max-width: 68ch;
+}
+
+.web-contacts-block h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 740;
+  color: #0f172a;
+}
+
+.web-contacts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.web-contact-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 11px;
+  border: 1px solid #d5e2db;
+  background: #f8fafc;
+  color: #0f172a;
+  text-decoration: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.web-contact-chip:hover {
+  border-color: #0f766e;
+  background: #f0fdfa;
+}
+
+.web-contact-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f766e;
+  flex-shrink: 0;
+}
+
+.web-contact-chip > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.web-contact-chip small {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.web-contact-chip strong {
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.web-pix-secondary-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(225, 29, 72, 0.22);
+  background: #fffafb;
+}
+
+.web-pix-secondary-copy {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.web-pix-secondary-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 750;
+  color: #be123c;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.web-pix-secondary-copy h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 740;
+  color: #0f172a;
+}
+
+.web-pix-secondary-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.web-pix-key-line code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.web-pix-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.web-pix-qr-img {
+  border-radius: 10px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  padding: 6px;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 900px) {
+  .web-billing-metrics,
+  .web-tier-grid,
+  .web-pro-gallery,
+  .web-updates-grid,
+  .web-contacts-grid,
+  .web-form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .web-account-summary-card {
+    padding: 18px;
+  }
+  .web-summary-actions,
+  .web-summary-actions a,
+  .web-summary-actions button {
+    width: 100%;
+  }
+  .web-pix-secondary-card {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-pro-shot-card:hover {
+    transform: none;
+  }
+}

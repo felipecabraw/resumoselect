@@ -51,6 +51,23 @@ vi.mock('../lib/googleAuth', () => ({
   startGoogleAuth: vi.fn().mockResolvedValue(undefined),
 }))
 
+vi.mock('../lib/suggestions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/suggestions')>()
+  return {
+    ...actual,
+    submitStudentSuggestion: vi.fn(async (input: { category: string; message: string; planLabel?: string }) => ({
+      id: 'sugg-1',
+      userId: 'user-1',
+      userEmail: 'estudante@example.com',
+      planLabel: input.planLabel ?? 'Gratuito (MIT)',
+      category: input.category,
+      message: input.message,
+      status: 'received',
+      createdAt: '2026-12-30T19:45:00Z',
+    })),
+  }
+})
+
 vi.mock('../landing/LandingPage', () => ({ LandingPage: () => <div data-testid="landing" /> }))
 
 import { WebPortal } from './WebPortal'
@@ -207,17 +224,41 @@ describe('WebPortal', () => {
     expect(window.location.hash).toBe('#/conta')
   })
 
-  it('shows MIT free account and voluntary Pix support without paid plans or Mercado Pago', async () => {
+  it('renders Option B 4-tab Área do aluno with MIT license, real Pro gallery, profile, suggestions, FAQ and Pix', async () => {
     state.auth.session = state.session
     renderPortal('#/conta')
     await flush()
 
-    const text = container?.textContent ?? ''
-    expect(text).toContain('Licença MIT')
-    expect(text).toContain('@servidor_ia_br')
-    expect(text).toContain('27b63cef-f146-4ce0-aacf-0590e7f4a13d')
-    expect(text).not.toContain('Mercado Pago')
-    expect(text).not.toContain('Assinar mensal')
-    expect(text).not.toContain('Escolher anual')
+    // Tab 1: Assinatura & Recursos (default)
+    const billingText = container?.textContent ?? ''
+    expect(billingText).toContain('Licença MIT')
+    expect(billingText).toContain('Conectado ao app Windows')
+    expect(billingText).toContain('Configuração da assinatura & pagamento')
+    expect(billingText).toContain('Método de pagamento')
+    expect(billingText).toContain('Mentor & Edital Verticalizado')
+    expect(container?.querySelectorAll('.web-pro-shot-card')).toHaveLength(4)
+    expect(billingText).not.toContain('Mercado Pago')
+
+    // Tab 2: Meus Dados
+    const tabs = [...(container?.querySelectorAll<HTMLButtonElement>('.web-account-tabs button[role="tab"]') ?? [])]
+    expect(tabs).toHaveLength(4)
+    act(() => { tabs[1]?.click() })
+    await flush()
+    expect(container?.textContent).toContain('Dados do usuário')
+    expect(container?.textContent).toContain('Enviar link para trocar senha')
+
+    // Tab 3: Atualizações & Sugestões
+    act(() => { tabs[2]?.click() })
+    await flush()
+    expect(container?.textContent).toContain('Painel de atualizações')
+    expect(container?.textContent).toContain('Campo de sugestões')
+
+    // Tab 4: FAQ & Contatos (with voluntary Pix support)
+    act(() => { tabs[3]?.click() })
+    await flush()
+    const helpText = container?.textContent ?? ''
+    expect(helpText).toContain('Perguntas frequentes (FAQ) e Contatos')
+    expect(helpText).toContain('@servidor_ia_br')
+    expect(helpText).toContain('27b63cef-f146-4ce0-aacf-0590e7f4a13d')
   })
 })

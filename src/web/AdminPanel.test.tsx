@@ -9,6 +9,10 @@ const mocks = vi.hoisted(() => ({
   createAdminAnnouncement: vi.fn(),
   updateAdminAnnouncement: vi.fn(),
   deleteAdminAnnouncement: vi.fn(),
+  fetchAdminProGrants: vi.fn(),
+  grantAdminProCourtesy: vi.fn(),
+  revokeAdminProCourtesy: vi.fn(),
+  fetchAdminSuggestions: vi.fn(),
 }))
 
 vi.mock('../lib/announcements', async (importOriginal) => {
@@ -19,6 +23,24 @@ vi.mock('../lib/announcements', async (importOriginal) => {
     createAdminAnnouncement: mocks.createAdminAnnouncement,
     updateAdminAnnouncement: mocks.updateAdminAnnouncement,
     deleteAdminAnnouncement: mocks.deleteAdminAnnouncement,
+  }
+})
+
+vi.mock('../lib/proAccess', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/proAccess')>()
+  return {
+    ...actual,
+    fetchAdminProGrants: mocks.fetchAdminProGrants,
+    grantAdminProCourtesy: mocks.grantAdminProCourtesy,
+    revokeAdminProCourtesy: mocks.revokeAdminProCourtesy,
+  }
+})
+
+vi.mock('../lib/suggestions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/suggestions')>()
+  return {
+    ...actual,
+    fetchAdminSuggestions: mocks.fetchAdminSuggestions,
   }
 })
 
@@ -129,5 +151,106 @@ describe('AdminPanel', () => {
       }),
     )
     expect(container.textContent).toContain('Aviso teste manual')
+  })
+
+  it('allows creator admin to grant and revoke Pro courtesies by email', async () => {
+    mocks.fetchAdminProGrants.mockResolvedValue({ courtesies: [], subscribers: [] })
+    mocks.grantAdminProCourtesy.mockResolvedValue({
+      email: 'convidado@example.com',
+      notes: 'Parceiro beta',
+      expiresAt: null,
+      createdAt: '2026-12-26T14:00:00.000Z',
+      updatedAt: '2026-12-26T14:00:00.000Z',
+      revokedAt: null,
+      active: true,
+    })
+    mocks.revokeAdminProCourtesy.mockResolvedValue(true)
+
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <AdminPanel userEmail="felipecabraw@gmail.com" isAdmin={true} onSignOut={vi.fn()} />,
+      )
+    })
+
+    const proTab = [...container.querySelectorAll<HTMLButtonElement>('button[role="tab"]')]
+      .find((btn) => btn.textContent?.includes('Cortesias'))
+    expect(proTab).toBeDefined()
+
+    act(() => { proTab?.click() })
+    await flush()
+
+    const emailInput = container.querySelector<HTMLInputElement>('input[type="email"]')!
+    const notesInput = container.querySelector<HTMLInputElement>('input[type="text"]')!
+    act(() => {
+      setInputValue(emailInput, 'convidado@example.com')
+      setInputValue(notesInput, 'Parceiro beta')
+    })
+
+    await act(async () => {
+      container?.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(mocks.grantAdminProCourtesy).toHaveBeenCalledWith({
+      email: 'convidado@example.com',
+      notes: 'Parceiro beta',
+      expiresAt: null,
+    })
+    expect(container.textContent).toContain('convidado@example.com')
+
+    const revokeBtn = [...container.querySelectorAll<HTMLButtonElement>('button')]
+      .find((btn) => btn.textContent?.includes('Revogar cortesia'))
+    expect(revokeBtn).toBeDefined()
+    await act(async () => {
+      revokeBtn?.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(mocks.revokeAdminProCourtesy).toHaveBeenCalledWith('convidado@example.com')
+    expect(container.textContent).toContain('Revogada / Expirada')
+  })
+
+  it('lists student suggestions in the Admin Sugestões tab', async () => {
+    mocks.fetchAdminSuggestions.mockResolvedValue([
+      {
+        id: 'sugg-1',
+        userId: 'u-1',
+        userEmail: 'brenda@example.com',
+        planLabel: 'Gratuito (MIT)',
+        category: 'recurso',
+        message: 'Gostaria de exportar flashcards direto para o Anki.',
+        status: 'received',
+        createdAt: '2026-12-30T19:45:00Z',
+      },
+    ])
+
+    container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    unmount = () => root.unmount()
+
+    act(() => {
+      root.render(
+        <AdminPanel userEmail="felipecabraw@gmail.com" isAdmin={true} onSignOut={vi.fn()} />,
+      )
+    })
+
+    const suggestionsTab = [...container.querySelectorAll<HTMLButtonElement>('button[role="tab"]')]
+      .find((btn) => btn.textContent?.includes('Sugestões'))
+    expect(suggestionsTab).toBeDefined()
+
+    act(() => { suggestionsTab?.click() })
+    await flush()
+
+    expect(mocks.fetchAdminSuggestions).toHaveBeenCalledOnce()
+    expect(container.textContent).toContain('brenda@example.com')
+    expect(container.textContent).toContain('exportar flashcards direto para o Anki')
   })
 })
